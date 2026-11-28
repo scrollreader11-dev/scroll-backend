@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#04070e">
+<meta name="description" content="Add ScrollHub to your home screen so it opens like an app, full screen, no browser bar.">
+<title>Install ScrollHub - ScrollHub</title>
+<link rel="apple-touch-icon" href="/hub/icon-180.png?v=3">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 28px 20px 56px; background: radial-gradient(1200px 600px at 50% -10%, #12306b 0%, #04070e 60%);
+    color: #f2f6ff; font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  }
+  main { max-width: 440px; margin: 0 auto; }
+  .top { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .top img { width: 44px; height: 44px; border-radius: 12px; }
+  .top b { font-size: 19px; letter-spacing: -.01em; }
+  .back { margin-left: auto; color: #9db4de; text-decoration: none; font-size: 14px; }
+  .back:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #bfdbfe; outline-offset: 3px; border-radius: 6px; }
+  h1 { font-size: 26px; line-height: 1.2; letter-spacing: -.015em; margin: 0 0 8px; }
+  .lede { color: #b9c6e4; line-height: 1.5; margin: 0 0 28px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 20px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); border-radius: 12px; padding: 4px; }
+  .tabs button { flex: 1; border: 0; background: transparent; color: #9db4de; font: inherit; font-size: 14px; font-weight: 600; padding: 9px 0; border-radius: 9px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: #1c2b55; color: #fff; }
+  ol { list-style: none; margin: 0 0 26px; padding: 0; counter-reset: step; display: none; }
+  ol.on { display: block; }
+  ol li { counter-increment: step; display: flex; gap: 14px; padding: 16px 0; border-top: 1px solid rgba(255,255,255,.08); }
+  ol li:first-child { border-top: 0; }
+  ol li::before {
+    content: counter(step); flex: none; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(180deg, #5aa0ff, #2358d4);
+    color: #fff; font-weight: 700; font-size: 14px; display: grid; place-items: center;
+  }
+  .step b { display: block; margin-bottom: 3px; }
+  .step span { color: #b9c6e4; font-size: 14.5px; line-height: 1.5; }
+  .icon { display: inline-flex; vertical-align: -6px; margin: 0 2px; }
+  .note { font-size: 13.5px; color: #8294b8; line-height: 1.5; margin: 0; }
+  .why { margin-top: 30px; padding-top: 22px; border-top: 1px solid rgba(255,255,255,.08); }
+  .why h2 { font-size: 15px; color: #9db4de; margin: 0 0 10px; font-weight: 600; }
+  .why ul { margin: 0; padding-left: 20px; color: #b9c6e4; font-size: 14.5px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <img src="/hub/icon-192.png?v=3" alt="">
+    <b>ScrollHub</b>
+    <a class="back" href="/hub/">Back to ScrollHub</a>
+  </div>
+
+  <h1>Put ScrollHub on your home screen</h1>
+  <p class="lede">This adds a real ScrollHub icon to your device. Tap it and ScrollHub opens full screen, like its own app &mdash; no address bar, no App Store needed.</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-ios" aria-selected="true" aria-controls="s-ios">iPhone / iPad</button>
+    <button role="tab" id="t-android" aria-selected="false" aria-controls="s-android">Android</button>
+  </div>
+
+  <ol id="s-ios" class="on" role="tabpanel" aria-labelledby="t-ios">
+    <li class="step"><div>
+      <b>Open ScrollHub in Safari</b>
+      <span>This only works in Safari &mdash; not Chrome, not inside another app. If you got here from somewhere else, open <code>scroll-hub.onrender.com</code> in Safari first.</span>
+    </div></li>
+    <li class="step"><div>
+      <b>Tap the Share button</b>
+      <span>It's the square with an arrow pointing up <svg class="icon" width="16" height="20" viewBox="0 0 16 20" fill="none"><path d="M8 1v11M4 5 8 1l4 4M1 9v8.5A1.5 1.5 0 0 0 2.5 19h11a1.5 1.5 0 0 0 1.5-1.5V9" stroke="#f2f6ff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>, in the toolbar (bottom on iPhone, top on iPad).</span>
+    </div></li>
+    <li class="step"><div>
+      <b>Scroll down and tap "Add to Home Screen"</b>
+      <span>It's in the list of share options, usually a few rows down. The icon looks like a plus on a square.</span>
+    </div></li>
+    <li class="step"><div>
+      <b>Tap "Add" in the top corner</b>
+      <span>The ScrollHub icon shows up right on your home screen, same as any other app.</span>
+    </div></li>
+  </ol>
+
+  <ol id="s-android" role="tabpanel" aria-labelledby="t-android">
+    <li class="step"><div>
+      <b>Open ScrollHub in Chrome</b>
+      <span>Go to <code>scroll-hub.onrender.com</code> in the Chrome app.</span>
+    </div></li>
+    <li class="step"><div>
+      <b>Tap the &vellip; menu</b>
+      <span>Top-right corner of the browser.</span>
+    </div></li>
+    <li class="step"><div>
+      <b>Tap "Add to Home screen" or "Install app"</b>
+      <span>Chrome may show this as a banner at the bottom instead &mdash; either way works.</span>
+    </div></li>
+    <li class="step"><div>
+      <b>Confirm "Add" / "Install"</b>
+      <span>The ScrollHub icon lands on your home screen or app drawer.</span>
+    </div></li>
+  </ol>
+
+  <p class="note">This isn't a download or a separate program &mdash; it's a shortcut that opens the real site, full screen. You still need an internet connection to play, the same as opening it in a browser tab.</p>
+
+  <div class="why">
+    <h2>Why bother?</h2>
+    <ul>
+      <li>Its own icon on your home screen, no bookmarks to dig through</li>
+      <li>Opens full screen with no address bar in the way</li>
+      <li>Loads a little faster after the first time</li>
+    </ul>
+  </div>
+</main>
+<script>
+  (function () {
+    var tabs = [['t-ios', 's-ios'], ['t-android', 's-android']];
+    function select(id) {
+      tabs.forEach(function (pair) {
+        var on = pair[0] === id;
+        document.getElementById(pair[0]).setAttribute('aria-selected', String(on));
+        document.getElementById(pair[1]).classList.toggle('on', on);
+      });
+    }
+    tabs.forEach(function (pair) { document.getElementById(pair[0]).addEventListener('click', function () { select(pair[0]); }); });
+    // Guess a reasonable starting tab from the device, the visitor can still switch.
+    if (/Android/i.test(navigator.userAgent)) select('t-android');
+  })();
+</script>
+</body>
+</html>
