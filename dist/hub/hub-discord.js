@@ -15,8 +15,37 @@
   function timeStr(ts) { var d = new Date(ts), hr = d.getHours(), m = d.getMinutes(); return (hr % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + ' ' + (hr < 12 ? 'AM' : 'PM'); }
   function dayLabel(ts) { var d = new Date(ts), n = new Date(), y = new Date(Date.now() - 864e5); if (d.toDateString() === n.toDateString()) return 'Today'; if (d.toDateString() === y.toDateString()) return 'Yesterday'; return Hub.dateLong(ts); }
   function sameDay(a, b) { return new Date(a).toDateString() === new Date(b).toDateString(); }
-  function totalUnread() { var n = 0, k; for (k in S.unread) n += S.unread[k]; return n; }
+  function totalUnread() { var n = 0, k; for (k in S.unread) if (!isMuted(k)) n += S.unread[k]; return n; }
   function setUnread(cid, n) { if (n) S.unread[cid] = n; else delete S.unread[cid]; Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); }
+
+  // ---------- muting notifications: all of Discord, one server, or one channel/DM (separate from voice mute below) ----------
+  function dcMuted() { return !!Hub.ls.get('sh_dc_muted', false); }
+  function setDcMuted(on) { Hub.ls.set('sh_dc_muted', !!on); Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); paintRail(); paintChannels(); }
+  function mutedGuilds() { return Hub.ls.get('sh_muted_guilds', []) || []; }
+  function isGuildMuted(gid) { return mutedGuilds().indexOf(gid) >= 0; }
+  function setGuildMuted(gid, on) {
+    var list = mutedGuilds(), at = list.indexOf(gid);
+    if (on && at < 0) list.push(gid); else if (!on && at >= 0) list.splice(at, 1);
+    Hub.ls.set('sh_muted_guilds', list); Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); paintRail(); paintChannels();
+  }
+  function mutedChans() { return Hub.ls.get('sh_muted_chans', []) || []; }
+  function isChanMuted(cid) { return mutedChans().indexOf(cid) >= 0; }
+  function setChanMuted(cid, on) {
+    var list = mutedChans(), at = list.indexOf(cid);
+    if (on && at < 0) list.push(cid); else if (!on && at >= 0) list.splice(at, 1);
+    Hub.ls.set('sh_muted_chans', list); Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); paintRail(); paintChannels();
+  }
+  function isMuted(cid) {
+    if (dcMuted()) return true;
+    if (isChanMuted(cid)) return true;
+    var ci = chanInfo(cid);
+    if (ci && isGuildMuted(ci.g.id)) return true;
+    return false;
+  }
+  function muteMenu(anchor, cid, label) {
+    var on = !isChanMuted(cid);
+    Hub.menu(anchor, [{ label: (on ? 'Mute ' : 'Unmute ') + label, icon: on ? 'bell-off' : 'bell', fn: function () { setChanMuted(cid, on); Hub.toast(on ? ("Muted " + label) : ('Unmuted ' + label)); } }]);
+  }
 
   // ---------- data ----------
   function boot() {
@@ -90,6 +119,7 @@
     if (d.dm && !known) { setUnread(d.channel, (S.unread[d.channel] || 0) + 1); refreshDms(); }
     if (Hub.parse().name === 'discord') return;            // already in Discord: stay quiet
     if (Hub.prefs.nDiscord === false) return;
+    if (isMuted(d.channel)) return;                         // muted: all of Discord, this server, or this chat
     var me = (Hub.me && Hub.me.name || '').toLowerCase(), mention = !!me && String(d.text || '').toLowerCase().indexOf('@' + me) >= 0;
     var ci = d.dm ? null : chanInfo(d.channel);
     if (!d.dm && !mention && (!ci || ci.g.builtin)) return; // the big public server only pings you when you are mentioned
@@ -156,17 +186,20 @@
 
   function paintRail() {
     if (!dom.rail) return; var r = Hub.clear(dom.rail);
-    var dmUn = 0; S.dms.forEach(function (d) { dmUn += S.unread[d.id] || 0; });
+    var dmUn = 0; S.dms.forEach(function (d) { if (!isMuted(d.id)) dmUn += S.unread[d.id] || 0; });
     var home = h('button', { type: 'button', class: 'dr-i home' + (S.view === 'dm' ? ' on' : ''), title: 'Direct messages', 'aria-label': 'Direct messages' }, [icon('message-square'), dmUn ? h('i', { class: 'bd', text: dmUn > 9 ? '9+' : String(dmUn) }) : null]);
     home.addEventListener('click', function () { S.view = 'dm'; S.gid = null; var d = S.dms[0]; S.cid = d ? d.id : null; setPane('list'); paintAll(); if (S.cid) loadMsgs(S.cid, true); });
     r.appendChild(home); r.appendChild(h('div', { class: 'dr-sep' }));
     S.guilds.forEach(function (g) {
-      var un = 0; g.channels.forEach(function (c) { un += S.unread[c.id] || 0; });
-      var b = h('button', { type: 'button', class: 'dr-i' + (S.view === 'guild' && S.gid === g.id ? ' on' : ''), title: g.name, 'aria-label': g.name, style: 'background:' + tint(g.id) }, [g.iconUrl ? h('img', { src: g.iconUrl, alt: '', class: 'dr-img', onerror: function (e) { e.target.remove(); } }) : h('span', { text: Hub.initials(g.name) }), un ? h('i', { class: 'bd', text: un > 9 ? '9+' : String(un) }) : null]);
+      var gmut = isGuildMuted(g.id); var un = 0; g.channels.forEach(function (c) { if (!isMuted(c.id)) un += S.unread[c.id] || 0; });
+      var b = h('button', { type: 'button', class: 'dr-i' + (S.view === 'guild' && S.gid === g.id ? ' on' : '') + (gmut ? ' muted' : ''), title: g.name + (gmut ? ' (muted)' : ''), 'aria-label': g.name, style: 'background:' + tint(g.id) + (gmut ? ';opacity:.55' : '') }, [g.iconUrl ? h('img', { src: g.iconUrl, alt: '', class: 'dr-img', onerror: function (e) { e.target.remove(); } }) : h('span', { text: Hub.initials(g.name) }), un ? h('i', { class: 'bd', text: un > 9 ? '9+' : String(un) }) : null]);
       b.addEventListener('click', function () { S.view = 'guild'; S.gid = g.id; var t = (chan(g, S.cid) && chan(g, S.cid).type === 'text') ? chan(g, S.cid) : firstText(g); S.cid = t && t.id; setPane('list'); paintAll(); if (S.cid) loadMsgs(S.cid, true).then(markSeen); loadMembers(g.id); });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); serverMenu(b, g); });
       r.appendChild(b);
     });
     var add = h('button', { type: 'button', class: 'dr-i add', title: 'Create or join a server', 'aria-label': 'Create or join a server' }, icon('plus')); add.addEventListener('click', serverDialog); r.appendChild(add);
+    var mute = h('button', { type: 'button', class: 'dr-i mute' + (dcMuted() ? ' on' : ''), title: dcMuted() ? 'Unmute Discord' : 'Mute Discord', 'aria-label': dcMuted() ? 'Unmute Discord' : 'Mute Discord' }, icon(dcMuted() ? 'bell-off' : 'bell'));
+    mute.addEventListener('click', function () { var on = !dcMuted(); setDcMuted(on); Hub.toast(on ? 'Discord muted. No pop-ups or badges until you turn it back on.' : 'Discord unmuted'); }); r.appendChild(mute);
     var back = h('button', { type: 'button', class: 'dr-i exit', title: 'Back to the hub', 'aria-label': 'Back to the hub' }, icon('house')); back.addEventListener('click', function () { location.hash = '#/home'; }); r.appendChild(back);
   }
   function paintAll() { paintRail(); paintChannels(); paintChat(); paintMembers(); }
@@ -180,7 +213,7 @@
       s.appendChild(h('div', { class: 'ds-find' }, [inp, h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Start conversation', onclick: function () { openDm(inp.value.trim()); } }, icon('send'))]));
       var l = h('div', { class: 'ds-list' });
       if (!S.dms.length) l.appendChild(h('p', { class: 'ds-empty', text: 'No conversations yet. Type a username above to start one.' }));
-      S.dms.forEach(function (d) { var un = S.unread[d.id] || 0; var b = h('button', { type: 'button', class: 'dch dm' + (S.cid === d.id ? ' on' : ''), 'aria-current': S.cid === d.id ? 'true' : null }, [avatar(d.user, 28), h('span', { class: 'cn', text: d.user.username }), un ? h('i', { class: 'bd', text: String(un) }) : null]); b.addEventListener('click', function () { S.cid = d.id; setPane('chat'); paintChannels(); paintChat(); loadMsgs(d.id, true).then(markSeen); }); l.appendChild(b); });
+      S.dms.forEach(function (d) { var mut = isMuted(d.id), un = mut ? 0 : (S.unread[d.id] || 0); var b = h('button', { type: 'button', class: 'dch dm' + (S.cid === d.id ? ' on' : '') + (mut ? ' muted' : ''), 'aria-current': S.cid === d.id ? 'true' : null }, [avatar(d.user, 28), h('span', { class: 'cn', text: d.user.username }), mut ? icon('bell-off', 'mut') : (un ? h('i', { class: 'bd', text: String(un) }) : null)]); b.addEventListener('click', function () { S.cid = d.id; setPane('chat'); paintChannels(); paintChat(); loadMsgs(d.id, true).then(markSeen); }); b.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); muteMenu(b, d.id, '@' + d.user.username); }); l.appendChild(b); });
       s.appendChild(l); if (S.voice) s.appendChild(voiceBar()); return;
     }
     var g = guild(); if (!g) { s.appendChild(h('p', { class: 'ds-empty', text: 'Pick a server on the left.' })); return; }
@@ -190,7 +223,7 @@
       var chs = g.channels.filter(function (c) { return c.type === grp[0]; }); if (!chs.length && !isMgr(g)) return;
       var top = h('div', { class: 'dgh' }, [h('span', { text: grp[1] })]); if (isMgr(g)) top.appendChild(h('button', { type: 'button', class: 'dgp', 'aria-label': 'Add a ' + grp[0] + ' channel', onclick: function () { channelDialog(g, grp[0]); } }, icon('plus'))); list.appendChild(top);
       chs.forEach(function (c) {
-        if (c.type === 'text') { var un = S.unread[c.id] || 0; var b = h('button', { type: 'button', class: 'dch' + (S.cid === c.id ? ' on' : '') + (un ? ' un' : ''), 'aria-current': S.cid === c.id ? 'true' : null }, [h('span', { class: 'hs', text: '#' }), h('span', { class: 'cn', text: c.name }), un ? h('i', { class: 'bd', text: un > 9 ? '9+' : String(un) }) : null]); b.addEventListener('click', function () { S.cid = c.id; setPane('chat'); paintChannels(); paintChat(); loadMsgs(c.id, true).then(markSeen); }); list.appendChild(b); }
+        if (c.type === 'text') { var mut = isMuted(c.id), un = mut ? 0 : (S.unread[c.id] || 0); var b = h('button', { type: 'button', class: 'dch' + (S.cid === c.id ? ' on' : '') + (un ? ' un' : '') + (mut ? ' muted' : ''), 'aria-current': S.cid === c.id ? 'true' : null }, [h('span', { class: 'hs', text: '#' }), h('span', { class: 'cn', text: c.name }), mut ? icon('bell-off', 'mut') : (un ? h('i', { class: 'bd', text: un > 9 ? '9+' : String(un) }) : null)]); b.addEventListener('click', function () { S.cid = c.id; setPane('chat'); paintChannels(); paintChat(); loadMsgs(c.id, true).then(markSeen); }); b.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); muteMenu(b, c.id, '#' + c.name); }); list.appendChild(b); }
         else { var vb = h('button', { type: 'button', class: 'dch voice' + (S.voice && S.voice.cid === c.id ? ' on' : '') }, [icon('volume-2'), h('span', { class: 'cn', text: c.name })]); vb.addEventListener('click', function () { joinVoice(g, c); }); list.appendChild(vb); var roster = (S.voice && S.voice.rooms && S.voice.rooms[c.id]) || []; if (roster.length) { var rl = h('div', { class: 'vroster' }); roster.forEach(function (p) { rl.appendChild(h('div', { class: 'vp' + (p.speaking ? ' sp' : '') }, [h('span', { class: 'avatar', style: 'background:' + tint(p.name), text: Hub.initials(p.name) }), h('span', { text: p.name })])); }); list.appendChild(rl); } }
       });
     });
@@ -359,7 +392,9 @@
   }
   function replaceGuild(ng) { S.guilds = S.guilds.map(function (g) { return g.id === ng.id ? ng : g; }); }
   function serverMenu(anchor, g) {
-    var items = [{ label: 'Invite people', icon: 'user-plus', fn: function () { api('/api/dc/guild/' + g.id + '/invite', {}).then(function (r) { if (!r || !r.code) { Hub.toast('Could not make an invite', { bad: true }); return; } var link = location.origin + '/#/discord/join/' + r.code; var body = h('div', { class: 'mbody' }, [h('h3', { text: 'Invite to ' + g.name }), h('p', { class: 'hint', text: 'Send this link to a friend. They need a ScrollHub account.' }), h('div', { class: 'dc-inv' }, [h('code', { text: link })]), h('div', { class: 'adm-row', style: 'margin-top:14px' }, [h('button', { class: 'btn primary', type: 'button', text: 'Copy link', onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { Hub.toast('Link copied', { icon: 'link' }); }, function () { Hub.toast(link); }); else Hub.toast(link); } }), h('span', { class: 'hint', style: 'margin:0', text: 'Code: ' + r.code })])]); Hub.modal(body, { small: true, label: 'Invite' }); }); } }];
+    var gmut = isGuildMuted(g.id);
+    var items = [{ label: gmut ? 'Unmute server' : 'Mute server', icon: gmut ? 'bell' : 'bell-off', fn: function () { var on = !gmut; setGuildMuted(g.id, on); Hub.toast(on ? ('Muted ' + g.name) : ('Unmuted ' + g.name)); } },
+      { label: 'Invite people', icon: 'user-plus', fn: function () { api('/api/dc/guild/' + g.id + '/invite', {}).then(function (r) { if (!r || !r.code) { Hub.toast('Could not make an invite', { bad: true }); return; } var link = location.origin + '/#/discord/join/' + r.code; var body = h('div', { class: 'mbody' }, [h('h3', { text: 'Invite to ' + g.name }), h('p', { class: 'hint', text: 'Send this link to a friend. They need a ScrollHub account.' }), h('div', { class: 'dc-inv' }, [h('code', { text: link })]), h('div', { class: 'adm-row', style: 'margin-top:14px' }, [h('button', { class: 'btn primary', type: 'button', text: 'Copy link', onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { Hub.toast('Link copied', { icon: 'link' }); }, function () { Hub.toast(link); }); else Hub.toast(link); } }), h('span', { class: 'hint', style: 'margin:0', text: 'Code: ' + r.code })])]); Hub.modal(body, { small: true, label: 'Invite' }); }); } }];
     if (isMgr(g)) { items.push({ label: 'Change server picture', icon: 'image-plus', fn: function () { serverPicture(g); } });
       items.push({ label: 'Rename server', icon: 'pencil', fn: function () { var inp = h('input', { class: 'input', value: g.name, maxlength: '40' }), m; m = Hub.modal(h('div', { class: 'mbody' }, [h('h3', { text: 'Rename server' }), h('label', { class: 'field', style: 'margin-top:14px' }, [h('span', { text: 'Name' }), inp]), h('button', { class: 'btn primary block', type: 'button', text: 'Save', onclick: function () { api('/api/dc/guild/' + g.id + '/rename', { name: inp.value }).then(function (r) { if (r && r.guild) { replaceGuild(r.guild); m.close(); paintAll(); } }); } })]), { small: true, label: 'Rename server' }); } });
       var cur = chan(g, S.cid); if (cur && g.channels.length > 1) items.push({ label: 'Delete channel #' + cur.name, icon: 'trash-2', danger: true, fn: function () { api('/api/dc/guild/' + g.id + '/channel/delete', { channel: cur.id }).then(function (r) { if (r && r.guild) { replaceGuild(r.guild); var t = firstText(r.guild); S.cid = t && t.id; paintAll(); if (S.cid) loadMsgs(S.cid, true); } else Hub.toast('Could not delete that channel', { bad: true }); }); } }); }
