@@ -368,8 +368,28 @@
     Hub.menu(anchor, items);
   }
   function leaveLocal(g) { S.guilds = S.guilds.filter(function (x) { return x.id !== g.id; }); var n = S.guilds[0]; S.gid = n ? n.id : null; var t = n && firstText(n); S.cid = t && t.id; paintAll(); if (S.cid) loadMsgs(S.cid, true); }
+  // ---------- muting a specific person's voice, for yourself only (remembered across calls) ----------
+  function mutedList() { return Hub.ls.get('sh_muted_voice', []) || []; }
+  function isMutedUser(name) { return mutedList().indexOf(String(name || '').toLowerCase()) >= 0; }
+  function setMutedUser(name, on) {
+    name = String(name || '').toLowerCase(); if (!name) return;
+    var list = mutedList(), at = list.indexOf(name);
+    if (on && at < 0) list.push(name); else if (!on && at >= 0) list.splice(at, 1);
+    Hub.ls.set('sh_muted_voice', list);
+    applyMuteToPeers();
+  }
+  // Re-applies the saved mute list to whoever is actually in the call right now (after a toggle, or
+  // right after joining), using the name list that's already kept in sync with who's connected.
+  function applyMuteToPeers() {
+    var v = S.voice; if (!v) return;
+    (v.rooms[v.cid] || []).forEach(function (p) {
+      if (p.me) return;
+      var e = v.peers[p.peer]; if (e && e.audio) e.audio.muted = isMutedUser(p.name);
+    });
+  }
   function memberMenu(anchor, g, u) {
     var items = [{ label: 'Message', icon: 'send', fn: function () { openDm(u.username); } }, { label: 'View profile', icon: 'user', fn: function () { location.hash = '#/profile/' + encodeURIComponent(u.username); } }];
+    items.push({ label: isMutedUser(u.username) ? 'Unmute voice' : 'Mute voice', icon: isMutedUser(u.username) ? 'mic' : 'mic-off', fn: function () { var on = !isMutedUser(u.username); setMutedUser(u.username, on); Hub.toast(on ? ("You won't hear " + u.username + " in voice calls anymore") : ('Unmuted ' + u.username)); } });
     if (isMgr(g) && !u.owner) items.push({ label: 'Remove from server', icon: 'x', danger: true, fn: function () { api('/api/dc/guild/' + g.id + '/kick', { uid: u.id }).then(function (r) { if (r && r.ok) { loadMembers(g.id); Hub.toast('Removed ' + u.username); } else Hub.toast('Could not remove them', { bad: true }); }); } });
     Hub.menu(anchor, items);
   }
@@ -429,6 +449,7 @@
       var st = e.streams[0]; entry.stream = st;
       var a = entry.audio || (entry.audio = h('audio', { autoplay: true, playsinline: true })); a.srcObject = st; if (!a.parentNode) v.audioBox.appendChild(a); a.play && a.play().catch(function () {});
       var r = (v.rooms[v.cid] || []).filter(function (p) { return p.peer === id; })[0]; if (r && !r.an) watch(st, r);
+      a.muted = isMutedUser((r && r.name) || entry.name);
       if (e.track.kind === 'video') { e.track.onmute = e.track.onunmute = e.track.onended = function () { callBar(); }; st.onremovetrack = function () { callBar(); }; }
       callBar();
     };
@@ -441,7 +462,7 @@
     if (initiator) pc.createOffer().then(function (o) { return pc.setLocalDescription(o).then(function () { entry.started = true; wsSend({ t: 'signal', to: id, data: { sdp: pc.localDescription } }); }); });
     return entry;
   }
-  function setRoom(peers) { var v = S.voice; if (!v) return; v.rooms[v.cid] = [{ peer: S.peer, name: S.me.username, speaking: false, me: true, an: (v.rooms[v.cid] && v.rooms[v.cid][0] && v.rooms[v.cid][0].an), buf: (v.rooms[v.cid] && v.rooms[v.cid][0] && v.rooms[v.cid][0].buf) }].concat(peers); if (Hub.parse().name === 'discord') paintChannels(); }
+  function setRoom(peers) { var v = S.voice; if (!v) return; v.rooms[v.cid] = [{ peer: S.peer, name: S.me.username, speaking: false, me: true, an: (v.rooms[v.cid] && v.rooms[v.cid][0] && v.rooms[v.cid][0].an), buf: (v.rooms[v.cid] && v.rooms[v.cid][0] && v.rooms[v.cid][0].buf) }].concat(peers); applyMuteToPeers(); if (Hub.parse().name === 'discord') paintChannels(); }
   function voiceWs(d) {
     var v = S.voice; if (!v || !v.connected) return;
     if (d.t === 'voice-peers') { setRoom((d.peers || []).map(function (p) { return { peer: p.peer, name: p.name, speaking: false }; })); }
