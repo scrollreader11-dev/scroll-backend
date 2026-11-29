@@ -5,7 +5,7 @@
   var h = Hub.h;
 
   // Material per rarity: [highlight, body, shadow].
-  var METAL = { common: ['#f0b78d', '#b9774a', '#5c3720'], uncommon: ['#f1f5fb', '#aab4c8', '#4f5a6e'], rare: ['#b4c6ff', '#5c7cfa', '#243585'], epic: ['#e3d0ff', '#b185ff', '#4e3190'], legendary: ['#fff0bd', '#ffb14e', '#94581a'] };
+  var METAL = { common: ['#ffd9ad', '#cf8a4e', '#6b3c18'], uncommon: ['#f1f5fb', '#aab4c8', '#4f5a6e'], rare: ['#b4c6ff', '#5c7cfa', '#243585'], epic: ['#e3d0ff', '#b185ff', '#4e3190'], legendary: ['#fff0bd', '#ffb14e', '#94581a'] };
   var FORM = { first_bet: 'chip', warmup: 'chip', grinder: 'cup', daily: 'medal', tenk: 'star', fiftyk: 'medal', hundredk: 'crown', jackpot: 'gem', legendluck: 'cup', caseopener: 'crate', casehardened: 'crate', collector: 'star', whale: 'gem', tothemoon: 'rocket', generous: 'crate', sayhi: 'bubble', chatterbox: 'bubble' };
   var GROUPS = [['Casino floor', ['first_bet', 'warmup', 'grinder', 'daily']], ['Stacking Scrolls', ['tenk', 'fiftyk', 'hundredk', 'whale']], ['Big wins', ['jackpot', 'legendluck', 'tothemoon']], ['Cases and style', ['caseopener', 'casehardened', 'collector', 'generous']], ['Chat', ['sayhi', 'chatterbox']]];
 
