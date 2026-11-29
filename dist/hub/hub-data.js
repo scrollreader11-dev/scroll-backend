@@ -69,13 +69,31 @@
   }
   Hub.loadCatalog = function () {
     return fetch('/storage/data/collection.json', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
-      var arr = Array.isArray(d) ? d : (d.games || []), seen = {}, out = [];
+      var arr = Array.isArray(d) ? d : (d.games || []);
+      // Stable ids. The live catalog gets rebuilt from an upstream list whose order (and exact
+      // contents) can change between loads, so an id built from "whichever game happened to load
+      // first" would silently point to a different game later — that's the "Game not found" bug
+      // where an installed/bookmarked/recently-played game stops opening. Instead: one url is one
+      // game (first pass, picking a label deterministically when the same url carries two), and a
+      // title shared by more than one distinct game gets suffixed with that game's own url
+      // (hashed) on every copy — never on "whichever loaded second" — so an id depends only on the
+      // game itself, never on where this load's catalog happens to place it.
+      var byUrlGame = {};
       arr.forEach(function (g) {
         if (!g || !g.label || typeof g.url !== 'string' || g.url.charAt(0) !== '/') return;
         if (/^see all/i.test(g.label) || /request games/i.test(g.label)) return;
-        var cs = (g.categories || []).map(function (c) { return String(c).toLowerCase(); });
-        var base = 'w-' + Hub.slug(Hub.clean(g.label) || g.label), id = base, n = 2; if (!base || base === 'w-') return;
-        while (seen[id]) id = base + '-' + (n++); seen[id] = 1;
+        var cur = byUrlGame[g.url];
+        if (!cur || String(g.label).localeCompare(String(cur.label)) < 0) byUrlGame[g.url] = g;
+      });
+      var baseCount = {}, pairs = [];
+      Object.keys(byUrlGame).forEach(function (url) {
+        var g = byUrlGame[url], base = 'w-' + Hub.slug(Hub.clean(g.label) || g.label); if (!base || base === 'w-') return;
+        baseCount[base] = (baseCount[base] || 0) + 1; pairs.push([g, base]);
+      });
+      var out = [];
+      pairs.forEach(function (pair) {
+        var g = pair[0], base = pair[1];
+        var id = baseCount[base] > 1 ? base + '-' + Hub.hash(g.url).toString(36).slice(0, 5) : base;
         out.push(webGame(g, id));
       });
       Hub.webGames = out;
