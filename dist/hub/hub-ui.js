@@ -61,12 +61,33 @@
     return a;
   }
   function skelCards(n) { var f = document.createDocumentFragment(); for (var i = 0; i < n; i++) f.appendChild(h('div', { class: 'card sk' }, [h('div', { class: 'art skel' }), h('div', { class: 'meta' }, [h('div', { class: 'skel', style: 'height:14px;width:80%' }), h('div', { class: 'skel', style: 'height:11px;width:50%;margin-top:6px' })])])); return f; }
+  // Build a block only when it is about to scroll into view. Until then an empty placeholder of the same
+  // height holds its place, so the page doesn't jump. Heights are learned from the real blocks as they appear.
+  var lazyIO = null, lazyH = { row: 364, genres: 900 };
+  function lazy(kind, build) {
+    if (!window.IntersectionObserver) return build();
+    var ph = h('div', { class: 'lazy-blk', 'aria-hidden': 'true', style: 'min-height:' + (lazyH[kind] || 320) + 'px' });
+    ph._build = build; ph._kind = kind;
+    if (!lazyIO) lazyIO = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return; var el = e.target; lazyIO.unobserve(el);
+        if (!el.isConnected || !el._build) return;
+        var node = el._build(); el._build = null;
+        if (!node) { el.remove(); return; }
+        el.replaceWith(node);
+        requestAnimationFrame(function () { var hh = node.offsetHeight; if (hh > 40) lazyH[el._kind] = hh; });
+      });
+    }, { root: $('#scroll'), rootMargin: '700px 0px' });
+    lazyIO.observe(ph); return ph;
+  }
+  Hub.lazy = lazy;
   function row(title, games, o) {
     o = o || {}; if (!games.length) return null;
     var scroller = h('div', { class: 'row' }); games.forEach(function (g) { scroller.appendChild(card(g)); });
     var l = h('button', { class: 'row-btn l', type: 'button', 'aria-label': 'Scroll left' }, icon('chevron-left')), r = h('button', { class: 'row-btn r', type: 'button', 'aria-label': 'Scroll right' }, icon('chevron-right'));
     function sync() { l.classList.toggle('show', scroller.scrollLeft > 8); r.classList.toggle('show', scroller.scrollLeft < scroller.scrollWidth - scroller.clientWidth - 8); }
-    scroller.addEventListener('scroll', Hub.debounce(sync, 40), { passive: true }); setTimeout(sync, 80); window.addEventListener('resize', sync);
+    scroller.addEventListener('scroll', Hub.debounce(sync, 40), { passive: true }); setTimeout(sync, 80);
+    var onResize = function () { if (!scroller.isConnected) { window.removeEventListener('resize', onResize); return; } sync(); }; window.addEventListener('resize', onResize); // drops itself once the row is gone
     l.addEventListener('click', function () { scroller.scrollBy({ left: -scroller.clientWidth * 0.85, behavior: 'smooth' }); }); r.addEventListener('click', function () { scroller.scrollBy({ left: scroller.clientWidth * 0.85, behavior: 'smooth' }); });
     var head = h('div', { class: 'sec-h' }, [h('h2', { text: title }), o.href ? h('a', { class: 'chev', href: o.href, 'aria-label': 'Show all ' + title }, icon('chevron-right')) : null]);
     return h('section', { class: 'sec' }, [head, o.sub ? h('p', { class: 'sec-sub', text: o.sub }) : h('div', { style: 'height:10px' }), h('div', { class: 'row-wrap' }, [l, scroller, r])]);
@@ -227,7 +248,7 @@
     var feat = fresh || Hub.byId['scrollhub-royale'] || orig[0], second = (Hub.canCasino() ? Hub.byId['scrollhub-casino'] : null) || Hub.byId['scrollhub-bedwars'] || orig[1];
     if (feat === second) second = orig.filter(function (g) { return g !== feat; })[0];
     var jumps = [['Casino', 'dices', '#/game/scrollhub-casino', Hub.canCasino()], ['Discord', 'message-square', '#/discord', Hub.me.kind === 'user'], ['Friends', 'users', '#/friends', Hub.me.kind === 'user'], ['My Library', 'library-big', '#/library'], ['Browse games', 'shopping-bag', '#/store/all', Hub.canStore()]].filter(function (j) { return j[3] !== false && (j[0] !== 'Scroll Racing' || Hub.byId['scrollhub-racing']); });
-    var blocks = []; function blk(id, label, node) { if (node) blocks.push({ id: id, label: label, node: node }); }
+    var blocks = []; function blk(id, label, node, build, kind) { if (node || build) blocks.push({ id: id, label: label, node: node, build: build, kind: kind || 'row' }); }
     blk('jump', 'Quick links', h('nav', { class: 'jump', 'aria-label': 'Quick links' }, jumps.map(function (j) { return h('a', { class: 'chip', href: j[2] }, [icon(j[1]), j[0]]); })));
     if (feat) {
       var hero = h('div', { class: 'hero' }), right = h('div', { class: 'hero-r' }), season = Hub.wallet && Hub.wallet.season, sl = SEASONS[season];
@@ -244,13 +265,13 @@
       pair.appendChild(t2); right.appendChild(pair); hero.appendChild(right); blk('hero', 'Featured games', hero);
     }
     blk('quests', 'Daily quests', Hub.questsBlock ? Hub.questsBlock() : null);
-    var rec = Hub.recents(14); blk('recent', 'Continue playing', row('Continue playing', rec, { href: '#/library/games' }));
-    blk('originals', 'ScrollHub Originals', row('ScrollHub Originals', orig, { href: '#/originals', sub: 'Made by ScrollHub. Updated whenever new code ships.' }));
+    var rec = Hub.recents(14); if (rec.length) blk('recent', 'Continue playing', null, function () { return row('Continue playing', rec, { href: '#/library/games' }); });
+    if (orig.length) blk('originals', 'ScrollHub Originals', null, function () { return row('ScrollHub Originals', orig, { href: '#/originals', sub: 'Made by ScrollHub. Updated whenever new code ships.' }); });
     if (!Hub.locked()) {
-      var top = Hub.webGames.slice(0, 16); blk('top', 'Top games', row('Top games', top, { href: '#/store/all', sub: 'Trending games you do not want to miss' }));
-      var upd = vis.filter(function (g) { return g.ts; }).sort(function (a, b) { return b.ts - a.ts; }).slice(0, 14); blk('updated', 'Recently updated', row('Recently updated', upd, { sub: 'Fresh versions pushed by ScrollHub' }));
-      genreRowList(['Multiplayer', 'Racing', 'Shooter', 'Puzzle', 'Sports', 'Action'], 4).forEach(function (p) { blk('g:' + p[0], p[0] + ' games', row(p[0] + ' games', p[1], { href: '#/store/all/' + encodeURIComponent(p[0]) })); });
-      blk('genres', 'Browse by genre', genrePanel());
+      var top = Hub.webGames.slice(0, 16); if (top.length) blk('top', 'Top games', null, function () { return row('Top games', top, { href: '#/store/all', sub: 'Trending games you do not want to miss' }); });
+      var upd = vis.filter(function (g) { return g.ts; }).sort(function (a, b) { return b.ts - a.ts; }).slice(0, 14); if (upd.length) blk('updated', 'Recently updated', null, function () { return row('Recently updated', upd, { sub: 'Fresh versions pushed by ScrollHub' }); });
+      genreRowList(['Multiplayer', 'Racing', 'Shooter', 'Puzzle', 'Sports', 'Action'], 4).forEach(function (p) { blk('g:' + p[0], p[0] + ' games', null, function () { return row(p[0] + ' games', p[1], { href: '#/store/all/' + encodeURIComponent(p[0]) }); }); });
+      blk('genres', 'Browse by genre', null, genrePanel, 'genres');
     }
     // The player's own order and hidden rows (set under Customize home).
     var saved = Array.isArray(Hub.prefs.homeOrder) ? Hub.prefs.homeOrder : [], hide = Array.isArray(Hub.prefs.homeHide) ? Hub.prefs.homeHide : [];
@@ -259,7 +280,8 @@
     Hub.homeDefault = blocks.map(function (b) { return b.id; });
     Hub.homeBlocks = ordered.map(function (b) { return { id: b.id, label: b.label }; });
     v.appendChild(h('div', { class: 'home-tools' }, h('button', { class: 'btn sm', type: 'button', onclick: function () { Hub.homeLayout(); } }, [icon('layout-grid'), 'Customize home'])));
-    ordered.forEach(function (b) { if (hide.indexOf(b.id) < 0) v.appendChild(b.node); });
+    var built = 0; // the first few blocks are on screen right away; the rest are built as you scroll to them
+    ordered.forEach(function (b) { if (hide.indexOf(b.id) >= 0) return; var n = b.node || (built < 3 ? b.build() : lazy(b.kind, b.build)); built++; if (n) v.appendChild(n); });
     return v;
   };
   // Reorder and hide home rows. Up and down buttons, so it works with a keyboard and on a phone.
@@ -381,8 +403,8 @@
     var q = h('div', { class: 'quick' }); [['All games', 'layout-grid', '#/store/all'], ['Multiplayer', 'users', '#/store/all/Multiplayer'], ['Racing', 'car', '#/store/all/Racing']].forEach(function (x) { q.appendChild(h('button', { type: 'button', onclick: function () { location.hash = x[2]; } }, [icon(x[1]), x[0]])); });
     q.appendChild(h('button', { type: 'button', onclick: function () { Hub.redeemModal(); } }, [icon('ticket'), 'Redeem a code'])); v.appendChild(q);
     var r1 = row('Top games', web.slice(0, 16), { href: '#/store/all', sub: 'Trending games you do not want to miss' }); if (r1) v.appendChild(r1);
-    Hub.genres().slice(0, 9).forEach(function (g) { var l = web.filter(function (x) { return x.cats.indexOf(g) >= 0; }).slice(0, 16); var rr = row(g + ' games', l, { href: '#/store/all/' + encodeURIComponent(g) }); if (rr) v.appendChild(rr); });
-    v.appendChild(genrePanel()); return v;
+    Hub.genres().slice(0, 9).forEach(function (g) { var l = web.filter(function (x) { return x.cats.indexOf(g) >= 0; }).slice(0, 16); var rr = l.length ? lazy('row', function () { return row(g + ' games', l, { href: '#/store/all/' + encodeURIComponent(g) }); }) : null; if (rr) v.appendChild(rr); });
+    v.appendChild(lazy('genres', genrePanel)); return v;
   };
   var allState = { genre: '', sort: 'pop' };
   function storeAll(genre) {
