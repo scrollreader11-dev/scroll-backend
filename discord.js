@@ -26,6 +26,7 @@ const dc = {
   userGuilds: {},    // uid -> [gid]
   files: {},         // fileId -> {ct,b64}  (small; mirrored to KV too)
   settings: { defaultGuild: '' }, // staff-chosen server every account joins
+  mutes: {},         // uid -> {all:bool, guilds:[gid], chans:[cid]} — what that person has muted, so push respects it too
 };
 
 let _dirty = false;
@@ -38,7 +39,7 @@ async function flush() {
     for (const k in dc.messages) trimmed[k] = (dc.messages[k] || []).slice(-400);
     await kvSet('sh:discord', JSON.stringify({
       guilds: dc.guilds, messages: trimmed, rev: dc.rev,
-      channelIndex: dc.channelIndex, dms: dc.dms, userGuilds: dc.userGuilds, settings: dc.settings,
+      channelIndex: dc.channelIndex, dms: dc.dms, userGuilds: dc.userGuilds, settings: dc.settings, mutes: dc.mutes,
     }));
   } catch (e) { _dirty = true; }
 }
@@ -55,6 +56,7 @@ export async function initDiscord(deps) {
       Object.assign(dc, {
         guilds: s.guilds || {}, messages: s.messages || {}, rev: s.rev || {},
         channelIndex: s.channelIndex || {}, dms: s.dms || {}, userGuilds: s.userGuilds || {}, settings: s.settings || { defaultGuild: '' },
+        mutes: s.mutes || {},
         files: {},
       });
     }
@@ -249,6 +251,15 @@ function cosFull(uid) {
 function dmId(a, b) { return 'dm:' + [a, b].sort().join(':'); }
 
 function bumpRev(cid) { dc.rev[cid] = (dc.rev[cid] || 0) + 1; }
+// Has `uid` muted this channel/DM, its server, or Discord entirely? (So a phone push respects the same mute as the in-app one.)
+function isMutedFor(uid, cid) {
+  const m = dc.mutes[uid]; if (!m) return false;
+  if (m.all) return true;
+  if (Array.isArray(m.chans) && m.chans.includes(cid)) return true;
+  const ix = dc.channelIndex[cid];
+  if (ix && Array.isArray(m.guilds) && m.guilds.includes(ix.guildId)) return true;
+  return false;
+}
 
 function guildPublic(g) {
   return { id: g.id, name: g.name, icon: g.icon || '', iconUrl: g.iconUrl || '', ownerId: g.ownerId, channels: g.channels, memberCount: g.memberIds.length, builtin: g.id === GLOBAL_ID };
@@ -349,6 +360,21 @@ export async function handleDiscord(url, req, res) {
     }).sort((a, b) => b.lastTs - a.lastTs);
     const mc = cosFull(me.id);
     return sendJson(res, 200, { me: { id: me.id, username: me.username, role: me.role || null, color: mc.color, title: mc.title, titleFx: mc.titleFx, avatarFx: mc.avatarFx, avatar: mc.avatar }, guilds, dms });
+  }
+
+  if (path === '/api/dc/mutes' && req.method === 'GET') {
+    const m = dc.mutes[me.id] || { all: false, guilds: [], chans: [] };
+    return sendJson(res, 200, { ok: true, mutes: { all: !!m.all, guilds: m.guilds || [], chans: m.chans || [] } });
+  }
+  if (path === '/api/dc/mutes' && req.method === 'POST') {
+    const b = await readBody(req);
+    dc.mutes[me.id] = {
+      all: !!b.all,
+      guilds: Array.isArray(b.guilds) ? b.guilds.slice(0, 200).map((x) => clean(x, 60)) : [],
+      chans: Array.isArray(b.chans) ? b.chans.slice(0, 500).map((x) => clean(x, 80)) : [],
+    };
+    markDirty();
+    return sendJson(res, 200, { ok: true });
   }
 
   if (path === '/api/dc/guild' && req.method === 'POST') {
@@ -498,10 +524,10 @@ export async function handleDiscord(url, req, res) {
       if (set.size) for (const c of conns) if (set.has(c.uid) && c.readyState === 1) { try { c.send(out); } catch {} }
       // Pop-ups for people who are not on the site: every DM, and @mentions in servers.
       const txt = content.slice(0, 120) || 'Sent a file';
-      if (cid.startsWith('dm:')) { for (const u of set) pushTo(u, 'dm', { title: me.username, body: txt, url: '/hub/#/discord/open/' + encodeURIComponent(cid), tag: 'dc-' + cid }); }
+      if (cid.startsWith('dm:')) { for (const u of set) if (!isMutedFor(u, cid)) pushTo(u, 'dm', { title: me.username, body: txt, url: '/hub/#/discord/open/' + encodeURIComponent(cid), tag: 'dc-' + cid }); }
       else {
         const ix = dc.channelIndex[cid], g = ix && dc.guilds[ix.guildId], low = content.toLowerCase();
-        if (g && g.id !== GLOBAL_ID && low.includes('@')) for (const u of set) { const nm = String((g.names || {})[u] || '').toLowerCase(); if (nm && low.includes('@' + nm)) pushTo(u, 'mention', { title: me.username + ' mentioned you', body: where + ': ' + txt, url: '/hub/#/discord/open/' + encodeURIComponent(cid), tag: 'dcm-' + cid }); }
+        if (g && g.id !== GLOBAL_ID && low.includes('@')) for (const u of set) { const nm = String((g.names || {})[u] || '').toLowerCase(); if (nm && low.includes('@' + nm) && !isMutedFor(u, cid)) pushTo(u, 'mention', { title: me.username + ' mentioned you', body: where + ': ' + txt, url: '/hub/#/discord/open/' + encodeURIComponent(cid), tag: 'dcm-' + cid }); }
       }
     } catch {}
     return sendJson(res, 200, { ok: true, message: msg });

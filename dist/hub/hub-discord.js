@@ -20,20 +20,20 @@
 
   // ---------- muting notifications: all of Discord, one server, or one channel/DM (separate from voice mute below) ----------
   function dcMuted() { return !!Hub.ls.get('sh_dc_muted', false); }
-  function setDcMuted(on) { Hub.ls.set('sh_dc_muted', !!on); Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); paintRail(); paintChannels(); }
+  function setDcMuted(on) { Hub.ls.set('sh_dc_muted', !!on); Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); paintRail(); paintChannels(); pushMutes(); }
   function mutedGuilds() { return Hub.ls.get('sh_muted_guilds', []) || []; }
   function isGuildMuted(gid) { return mutedGuilds().indexOf(gid) >= 0; }
   function setGuildMuted(gid, on) {
     var list = mutedGuilds(), at = list.indexOf(gid);
     if (on && at < 0) list.push(gid); else if (!on && at >= 0) list.splice(at, 1);
-    Hub.ls.set('sh_muted_guilds', list); Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); paintRail(); paintChannels();
+    Hub.ls.set('sh_muted_guilds', list); Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); paintRail(); paintChannels(); pushMutes();
   }
   function mutedChans() { return Hub.ls.get('sh_muted_chans', []) || []; }
   function isChanMuted(cid) { return mutedChans().indexOf(cid) >= 0; }
   function setChanMuted(cid, on) {
     var list = mutedChans(), at = list.indexOf(cid);
     if (on && at < 0) list.push(cid); else if (!on && at >= 0) list.splice(at, 1);
-    Hub.ls.set('sh_muted_chans', list); Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); paintRail(); paintChannels();
+    Hub.ls.set('sh_muted_chans', list); Hub.dcUnread = totalUnread(); Hub.emit('dcunread'); paintRail(); paintChannels(); pushMutes();
   }
   function isMuted(cid) {
     if (dcMuted()) return true;
@@ -41,6 +41,15 @@
     var ci = chanInfo(cid);
     if (ci && isGuildMuted(ci.g.id)) return true;
     return false;
+  }
+  // Tell the server what's muted too, so a phone push respects it (not just the in-app pop-up).
+  function pushMutes() { api('/api/dc/mutes', { all: dcMuted(), guilds: mutedGuilds(), chans: mutedChans() }); }
+  function pullMutes() {
+    api('/api/dc/mutes').then(function (r) {
+      if (!r || !r.ok || !r.mutes) return;
+      Hub.ls.set('sh_dc_muted', !!r.mutes.all); Hub.ls.set('sh_muted_guilds', r.mutes.guilds || []); Hub.ls.set('sh_muted_chans', r.mutes.chans || []);
+      if (Hub.parse().name === 'discord') { paintRail(); paintChannels(); }
+    });
   }
   function muteMenu(anchor, cid, label) {
     var on = !isChanMuted(cid);
@@ -56,6 +65,7 @@
       S.me = r.me; S.guilds = r.guilds || []; S.dms = r.dms || []; S.boot = true;
       if (!S.gid && S.view === 'guild') { var g = S.guilds[0]; if (g) { S.gid = g.id; var t = firstText(g); S.cid = t && t.id; } }
       connect();
+      pullMutes();
     }, function () { S.loadingBoot = null; S.boot = 'error'; });
     return S.loadingBoot;
   }
