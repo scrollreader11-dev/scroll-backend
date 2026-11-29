@@ -26,7 +26,7 @@
   }
   function system(title, body, tag) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
-    try { var n = new Notification(title, { body: body, tag: tag, icon: '/logo.png', badge: '/logo.png' }); n.onclick = function () { window.focus(); n.close(); }; return true; } catch (e) { return false; }
+    try { var n = new Notification(title, { body: body, tag: tag, icon: '/logo.png?v=4', badge: '/logo.png?v=4' }); n.onclick = function () { window.focus(); n.close(); }; return true; } catch (e) { return false; }
   }
   function show(title, body, tag) {
     if (!enabled()) return;

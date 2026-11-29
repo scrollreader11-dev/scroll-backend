@@ -35,7 +35,7 @@ export async function createPush(deps) {
       const list = subs.get(uid); if (!list || !list.length || pref(uid)[kind] === false) return;
       const tag = String(p.tag || kind), key = uid + '|' + tag, now = Date.now();
       if (now - (lastSent.get(key) || 0) < 2500) return; lastSent.set(key, now); if (lastSent.size > 4000) lastSent.clear();
-      const body = JSON.stringify({ title: String(p.title || 'ScrollHub').slice(0, 80), body: String(p.body || '').slice(0, 160), url: String(p.url || '/hub/'), tag, kind, icon: '/hub/icon-192.png?v=3' });
+      const body = JSON.stringify({ title: String(p.title || 'ScrollHub').slice(0, 80), body: String(p.body || '').slice(0, 160), url: String(p.url || '/hub/'), tag, kind, icon: '/hub/icon-192.png?v=4' });
       for (const s of list.slice()) {
         webpush.sendNotification(s, body, { TTL: 3600, urgency: kind === 'staff' ? 'normal' : 'high' }).catch((e) => {
           if (e && (e.statusCode === 404 || e.statusCode === 410)) { const cur = (subs.get(uid) || []).filter((x) => x.endpoint !== s.endpoint); if (cur.length) subs.set(uid, cur); else subs.delete(uid); dirty = true; }

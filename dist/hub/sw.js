@@ -2,9 +2,9 @@
    - Pages: network first, so you always get the newest version; if the network is gone, the last page you opened, or a friendly offline page.
    - Hub files (scripts, styles, pictures): shown instantly from the saved copy and refreshed in the background.
    - Never touches /api/, games, chat or voice. Those always go straight to the network. */
-var V = 'sh-hub-v1', OFFLINE = '/hub/offline.html', MAX = 160;
+var V = 'sh-hub-v2', OFFLINE = '/hub/offline.html', MAX = 160;
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(V).then(function (c) { return c.addAll([OFFLINE, '/hub/logo.png?v=3', '/hub/icon-192.png?v=3']).catch(function () {}); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(V).then(function (c) { return c.addAll([OFFLINE, '/hub/logo.png?v=4', '/hub/icon-192.png?v=4']).catch(function () {}); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('sh-hub-') === 0 && k !== V; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
@@ -35,7 +35,7 @@ self.addEventListener('push', function (e) {
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (cs) {
     var front = cs.some(function (c) { return c.visibilityState === 'visible' && c.focused; });
     if (front && d.kind !== 'test' && d.tag !== 'test') { cs.forEach(function (c) { try { c.postMessage({ t: 'push', d: d }); } catch (x) {} }); return; }
-    return self.registration.showNotification(d.title || 'ScrollHub', { body: d.body || '', tag: d.tag || 'sh', renotify: true, icon: d.icon || '/hub/icon-192.png?v=3', badge: '/hub/icon-192.png?v=3', data: { url: d.url || '/hub/' } });
+    return self.registration.showNotification(d.title || 'ScrollHub', { body: d.body || '', tag: d.tag || 'sh', renotify: true, icon: d.icon || '/hub/icon-192.png?v=4', badge: '/hub/icon-192.png?v=4', data: { url: d.url || '/hub/' } });
   }));
 });
 self.addEventListener('notificationclick', function (e) {

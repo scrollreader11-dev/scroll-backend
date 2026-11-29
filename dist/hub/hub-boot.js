@@ -14,7 +14,7 @@
       '<circle cx="120" cy="120" r="112" fill="url(#gb' + (mini ? 'm' : '') + ')"/>' +
       '<g clip-path="url(#gc' + (mini ? 'm' : '') + ')"><ellipse cx="120" cy="236" rx="116" ry="70" fill="url(#gu' + (mini ? 'm' : '') + ')"/><ellipse cx="120" cy="50" rx="82" ry="42" fill="url(#gs' + (mini ? 'm' : '') + ')" opacity=".55"/></g>' +
       '<circle cx="120" cy="120" r="112" fill="url(#gr' + (mini ? 'm' : '') + ')"/><circle cx="120" cy="120" r="111" fill="none" stroke="rgba(200,230,255,.6)" stroke-width="1.4"/></svg>';
-    return h('div', { class: 'gloss' + (mini ? ' mini' : '') }, [h('div', { class: 'floor' }), h('div', { class: 'orb', html: svg }), h('img', { class: 'mk', src: '/hub/logo.png?v=3', alt: '', draggable: 'false' }), h('div', { class: 'mark-sweep' })]);
+    return h('div', { class: 'gloss' + (mini ? ' mini' : '') }, [h('div', { class: 'floor' }), h('div', { class: 'orb', html: svg }), h('img', { class: 'mk', src: '/hub/logo.png?v=4', alt: '', draggable: 'false' }), h('div', { class: 'mark-sweep' })]);
   }
 
   // ---------- background video ----------
@@ -469,17 +469,25 @@
   }
   function boot() {
     Hub.applyPrefs(); Hub.syncVideo();
-    var bl = $('#bootLogo'); bl.replaceWith(Object.assign(glossLogo(false), { id: 'bootLogo' }));
     var seen = false; try { seen = sessionStorage.getItem('sh_hub_booted') === '1'; } catch (e) {}
-    var t0 = Date.now(), minMs = seen ? 500 : 2900;
+    var still = !!(Hub.prefs && (Hub.prefs.reduce || Hub.prefs.motion === 'reduce')) || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var seq = Hub.bootSeq ? Hub.bootSeq({ quick: seen, still: still }) : { done: Hub.sleep(seen ? 500 : 2900), skip: function () {}, waiting: function () {}, exit: function () { return Promise.resolve(); } };
+    var ready = false;
     var load = Promise.all([Hub.loadSchool(), Hub.loadManifest().then(function () { return Hub.loadCatalog(); }), Hub.loadMe()]).catch(function (e) { if (window.console) console.error(e); });
-    load.then(function () { return Hub.sleep(Math.max(0, minMs - (Date.now() - t0))); }).then(function () {
+    load.then(function () { ready = true; });
+    seq.done.then(function () { if (!ready) seq.waiting(); });
+    Promise.all([load, seq.done]).then(function () {
       try { sessionStorage.setItem('sh_hub_booted', '1'); } catch (e) {}
+      return seq.exit();
+    }).then(function () {
       var b = $('#boot'); b.classList.add('out'); setTimeout(function () { b.remove(); }, 800);
+      document.removeEventListener('keydown', onKey);
       if (!Hub.games.length) { showFatal(); return; }
       if (Hub.me.kind === 'none') showLogin(); else startApp(false);
     });
-    $('#boot').addEventListener('click', function () { minMs = 0; });
+    function onKey(e) { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') seq.skip(); }
+    $('#boot').addEventListener('click', function () { seq.skip(); });
+    document.addEventListener('keydown', onKey);
   }
   function showFatal() {
     var host = $('#login'); host.hidden = false; Hub.clear(host);

@@ -12,11 +12,12 @@
 <meta name="apple-mobile-web-app-title" content="ScrollHub">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
-<link rel="apple-touch-icon" href="/hub/icon-180.png?v=3">
-<link rel="icon" type="image/png" sizes="192x192" href="/hub/icon-192.png?v=3">
+<link rel="apple-touch-icon" href="/hub/icon-180.png?v=4">
+<link rel="icon" type="image/png" sizes="192x192" href="/hub/icon-192.png?v=4">
 <link rel="manifest" href="/hub/manifest.webmanifest">
-<link rel="preload" href="/hub/logo.png?v=3" as="image">
-<link rel="stylesheet" href="/hub/hub.css?v=60">
+<link rel="preload" href="/hub/logo.png?v=4" as="image">
+<link rel="preload" href="/hub/fonts/vt323.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/hub/hub.css?v=61">
 </head>
 <body>
 <nav aria-label="Skip links"><a class="skip" href="#" id="skipLink">Skip to main content</a></nav>
@@ -24,9 +25,16 @@
 <div id="bgfx"></div>
 
 <section id="boot" aria-label="Launching ScrollHub">
-  <div class="gloss" id="bootLogo"></div>
-  <p class="boot-text">Launching <b>SCROLLHUB</b></p>
-  <div class="boot-bar"><i></i></div>
+  <div class="bs-dot"></div>
+  <div class="bs-screen">
+    <canvas class="bs-cv" aria-hidden="true"></canvas>
+    <pre class="bs-term" aria-hidden="true"></pre>
+    <div class="bs-art" aria-hidden="true"><pre></pre></div>
+    <div class="bs-word" aria-hidden="true"></div>
+    <div class="bs-start" role="status"></div>
+    <div class="bs-roll"></div><div class="bs-scan"></div><div class="bs-vig"></div><div class="bs-flash"></div>
+  </div>
+  <div class="bs-skip">TAP TO SKIP</div>
 </section>
 
 <section id="login" hidden></section>
@@ -50,10 +58,11 @@
 <script src="/hub/hub-theme.js?v=4"></script>
 <script src="/hub/hub-ui.js?v=20"></script>
 <script src="/hub/hub-tour.js?v=12"></script>
-<script src="/hub/hub-boot.js?v=29"></script>
+<script src="/hub/hub-bootseq.js?v=1"></script>
+<script src="/hub/hub-boot.js?v=30"></script>
 <script src="/hub/hub-hall.js?v=2"></script>
 <script src="/hub/hub-fx.js?v=2"></script>
-<script src="/hub/hub-trophy.js?v=3"></script>
+<script src="/hub/hub-trophy.js?v=4"></script>
 <script src="/hub/hub-fun.js?v=2"></script>
 <script src="/hub/hub-quests.js?v=2"></script>
 <script src="/hub/hub-site.js?v=7"></script>

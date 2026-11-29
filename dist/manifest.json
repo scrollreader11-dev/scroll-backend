@@ -11,18 +11,18 @@
   "theme_color": "#0b1020",
   "icons": [
     {
-      "src": "/logo.svg",
+      "src": "/logo.svg?v=4",
       "type": "image/svg+xml",
       "sizes": "any",
       "purpose": "any maskable"
     },
     {
-      "src": "/logo.png",
+      "src": "/logo.png?v=4",
       "type": "image/png",
       "sizes": "192x192"
     },
     {
-      "src": "/logo.png",
+      "src": "/logo.png?v=4",
       "type": "image/png",
       "sizes": "512x512"
     }
