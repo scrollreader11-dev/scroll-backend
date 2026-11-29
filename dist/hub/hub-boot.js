@@ -19,7 +19,9 @@
 
   // ---------- background video ----------
   Hub.syncVideo = function () {
-    var v = $('#bgv'); if (!v) return; var de0 = document.documentElement, want = (de0.getAttribute('data-bg') || 'video') === 'video'; want = want && Hub.prefs.video === 'on' && !Hub.prefs.reduce && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && Hub.prefs.motion !== 'reduce';
+    var v = $('#bgv'); if (!v) return;
+    if (Hub.booting) { try { v.pause(); } catch (e) {} return; } // the boot screen covers it; don't decode video underneath
+    var de0 = document.documentElement, want = (de0.getAttribute('data-bg') || 'video') === 'video'; want = want && Hub.prefs.video === 'on' && !Hub.prefs.reduce && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && Hub.prefs.motion !== 'reduce';
     if (!want) { try { v.pause(); } catch (e) {} return; }
     var src = window.innerWidth < 900 ? '/hub/bg-m.mp4' : '/hub/bg.mp4';
     if (v.getAttribute('data-src') !== src) { v.setAttribute('data-src', src); v.src = src; v.load(); }
@@ -468,7 +470,7 @@
     setInterval(function () { if (!document.hidden) Hub.loadSchool(); }, 15000);
   }
   function boot() {
-    Hub.applyPrefs(); Hub.syncVideo();
+    Hub.applyPrefs(); Hub.booting = true;
     var seen = false; try { seen = sessionStorage.getItem('sh_hub_booted') === '1'; } catch (e) {}
     var still = !!(Hub.prefs && (Hub.prefs.reduce || Hub.prefs.motion === 'reduce')) || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     var seq = Hub.bootSeq ? Hub.bootSeq({ quick: seen, still: still }) : { done: Hub.sleep(seen ? 500 : 2900), skip: function () {}, waiting: function () {}, exit: function () { return Promise.resolve(); } };
@@ -481,6 +483,7 @@
       return seq.exit();
     }).then(function () {
       var b = $('#boot'); b.classList.add('out'); setTimeout(function () { b.remove(); }, 800);
+      Hub.booting = false; Hub.syncVideo();
       document.removeEventListener('keydown', onKey);
       if (!Hub.games.length) { showFatal(); return; }
       if (Hub.me.kind === 'none') showLogin(); else startApp(false);
