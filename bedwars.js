@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import './dist/arcade/bedwars/racecore.js';
+import './dist/arcade/bedwars/climbcore.js';
 import { MINI, initMini } from './minigames.js';
 import * as GMS from './gamemaps.js';
 import { nextQuestion, SETS as QSETS } from './quizbank.js';

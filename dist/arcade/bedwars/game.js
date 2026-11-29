@@ -110,6 +110,7 @@
     if (t === 'mylook') { if (S.hello) S.hello.look = m.look; var me0 = S.ents.get(S.myId); if (me0) me0.look = m.look; return; }
     if (t === 'cls') { S.cls = m.d; if (admTab === 'class') renderAdmin(); return; }
     if ((t === 'rcf' || t === 'rcfix') && window.RMP) return RMP.msg(m);
+    if ((t === 'clf' || t === 'clfix') && window.CLMP) return CLMP.msg(m);
     if (t === 's') return onSnap(m);
     if (t === 'pong') { var r = Date.now() - m.c; rtt = r; if (r <= bestRtt * 1.3 || !offset) { bestRtt = Math.min(bestRtt, r); offset = m.n + r / 2 - Date.now(); } return; }
     if (t === 'me') return onMe(m);
@@ -548,7 +549,7 @@
     if (!host && r.mapName) $('wHint').innerHTML += '<br><svg class="ui-i" aria-hidden="true"><use href="#ui-map"/></svg> Map: <b>' + esc(r.mapName) + '</b>';
     $('wHint').innerHTML = (rg !== 'bw' ? '<b>' + md.icon + ' ' + esc(md.desc) + '</b><br>' : '') + (r.kind === 'private' && (rg === 'bw' || rg === 'ctf') ? 'Stand on a colored pad to join that team' : r.kind === 'practice' ? 'Bots are getting ready…' : 'Empty slots get filled with bots');
     var html = '';
-    if (rg === 'spleef' || rg === 'hide' || rg === 'duel' || rg === 'murder' || rg === 'build' || rg === 'royale' || rg === 'race') {
+    if (rg === 'spleef' || rg === 'hide' || rg === 'duel' || rg === 'murder' || rg === 'build' || rg === 'royale' || rg === 'race' || rg === 'climb') {
       var row2 = ''; for (var k2 = 0; k2 < (r.slots || r.cap || 8); k2++) { var mm = r.members[k2]; row2 += mm ? '<span class="wp' + (mm.cid === r.you ? ' you' : '') + '">' + esc(mm.nick) + '</span>' : '<span class="wp bot">' + (r.bots === false ? '·' : '') + '</span>'; }
       $('wRoster').innerHTML = '<div class="wt">' + row2 + '</div>' + (rg === 'hide' ? '<div class="whint">Seekers are picked at random when the round starts</div>' : rg === 'murder' ? '<div class="whint">The murderer and detective are secret!</div>' : '');
       r.members.forEach(function (m) { var e = S.ents.get(m.pid); if (e) e.team = rg === 'spleef' || rg === 'duel' ? m.team : -1; });
@@ -586,7 +587,7 @@
   function startGame(m) {
     S.ended = null; closeShop(); closeModals(); if (window.BWV) BWV.reset();
     S.game = m.game || 'bw';
-    ['bw', 'ctf', 'spleef', 'hide', 'duel', 'murder', 'build', 'royale', 'race'].forEach(function (g) { document.body.classList.toggle('g-' + g, g === S.game); });
+    ['bw', 'ctf', 'spleef', 'hide', 'duel', 'murder', 'build', 'royale', 'race', 'climb'].forEach(function (g) { document.body.classList.toggle('g-' + g, g === S.game); });
     document.body.classList.toggle('mg', isMini());
     if (m.cfg && MG.GAMES[S.game]) Object.assign(MG.GAMES[S.game], m.cfg);
     S.custom = m.custom || null;
@@ -629,6 +630,7 @@
     if (me.elim && !S.watching) showDeath(null, true);
     mgHudInit(); tutStart();
     if (S.game === 'race' && window.RMP) RMP.open(m); else if (window.RMP) RMP.close();
+    if (S.game === 'climb' && window.CLMP) CLMP.open(m); else if (window.CLMP) CLMP.close();
   }
   function intro() {
     var el = $('intro'), tm = B.TEAMS[S.team];
@@ -654,6 +656,7 @@
   function onSnap(m) {
     if (S.screen === 'loading') return;
     if (m.rc && S.game === 'race' && window.RMP) RMP.snap(m);
+    if (m.cl && S.game === 'climb' && window.CLMP) CLMP.snap(m);
     var ts = m.n;
     for (var k = 0; k < m.p.length; k++) {
       var a = m.p[k], e = S.ents.get(a[0]); if (!e) continue;
@@ -2085,7 +2088,7 @@
 
   // ------------------------------------------------------------------ end
   var podium = null;
-  function onEnd(m) { if (window.RMP) RMP.close(); if (!m.watch && m.game !== 'race' && potgStart(m)) return; onEndReal(m); }
+  function onEnd(m) { if (window.RMP) RMP.close(); if (window.CLMP) CLMP.close(); if (!m.watch && m.game !== 'race' && m.game !== 'climb' && potgStart(m)) return; onEndReal(m); }
   function onEndReal(m) {
     S.ended = m; mouse.l = mouse.r = false; closeShop();
     if (m.watch) { $('watchBar').classList.add('hidden'); var wn = m.winner >= 0 ? (S.game === 'murder' ? (m.winner ? 'The murderer' : 'The innocents') : S.game === 'hide' ? (m.winner ? 'Seekers' : 'Hiders') : tname(m.winner) + ' team') + ' won!' : 'It’s a draw!'; banner('MATCH OVER', wn + ' Heading back to the hub…', '#9b6bff'); return; }
@@ -2101,7 +2104,7 @@
     if (m.game && m.game !== 'bw') $('eTable').innerHTML = mgEndTable(m); else $('eTable').innerHTML = '<tr><th>#</th><th>Player</th><th>Kills</th><th>Finals</th><th>Beds</th><th>Deaths</th></tr>' + st.map(function (s, i) { return '<tr' + (s.id === m.you ? ' class="you"' : '') + '><td>' + (i + 1) + '</td><td><b style="color:' + teamCol(s.team) + '">' + (s.bot ? '' : '') + esc(s.nick) + '</b></td><td>' + s.kills + '</td><td>' + s.finals + '</td><td>' + s.beds + '</td><td>' + s.deaths + '</td></tr>'; }).join('');
     if (m.quiz && m.quiz.length) $('eTable').innerHTML += '<tr><th colspan="6" style="padding-top:14px;color:#ffd166"><svg class="ui-i" aria-hidden="true"><use href="#ui-pen-line"/></svg> Quiz standings</th></tr><tr><th>#</th><th>Player</th><th><svg class="ui-i" aria-hidden="true"><use href="#ui-circle-check"/></svg> Right</th><th>Wrong</th><th>Best</th><th></th></tr>' + m.quiz.map(function (q, i) { return '<tr><td>' + (['1st', '2nd', '3rd'][i] || (i + 1)) + '</td><td>' + esc(q.nick) + '</td><td>' + q.right + '</td><td>' + q.wrong + '</td><td>' + q.best + '</td><td></td></tr>'; }).join('');
     closeQuiz(true); $('qHud').classList.add('hidden');
-    podium = { team: m.winner, players: m.stats.filter(function (s) { return s.team === m.winner; }), conf: [], t0: now(), label: m.game === 'hide' ? (m.winner === 0 ? 'HIDERS' : 'SEEKERS') : m.game === 'spleef' ? 'LAST ONE STANDING' : m.game === 'race' ? 'RACE WINNER' : null };
+    podium = { team: m.winner, players: m.stats.filter(function (s) { return s.team === m.winner; }), conf: [], t0: now(), label: m.game === 'hide' ? (m.winner === 0 ? 'HIDERS' : 'SEEKERS') : m.game === 'spleef' ? 'LAST ONE STANDING' : m.game === 'race' ? 'RACE WINNER' : m.game === 'climb' ? 'TOP OF THE TOWER' : null };
     if (m.game === 'hide') podium.team = m.winner === 0 ? 2 : 0;
     if (S.hello && rw) { S.hello.stats = Object.assign(S.hello.stats || {}, rw.stats, { coins: rw.coins, earnedToday: rw.stats.earned, cap: (S.hello.stats && S.hello.stats.cap) || 1500 }); }
     setTimeout(function () { show('end'); SC.sfx(win ? 'bigwin' : 'lose'); }, S.potgShown ? 250 : 1600); S.potgShown = false;
@@ -2290,8 +2293,8 @@
     clearTimeout(S.cqT); S.cqT = setTimeout(function () { if (S.qMode === 'cq') closeQuiz(true); }, (m.secs || 45) * 1000);
   }
   // ---- class game vote (cards are little live scenes: each game's portal, with everyone who voted for it lined up in front)
-  var VNAME = { bw: ['BED', 'WARS'], ctf: ['CAPTURE', 'FLAG'], spleef: ['TNT', 'SPLEEF'], hide: ['PROP', 'HUNT'], murder: ['MURDER', 'MYSTERY'], build: ['BUILD', 'BATTLE'], duel: ['', 'DUELS'], royale: ['SCROLL', 'ROYAL'], race: ['SCROLL', 'RACING'] };
-  var VGROUND = { bw: ['#5ccf62', '#52c45a'], ctf: ['#5ccf62', '#52c45a'], spleef: ['#cfe9ff', '#bfe0fb'], hide: ['#8fd16a', '#84c661'], murder: ['#b48a5a', '#a87f50'], build: ['#c8a46a', '#bd9a61'], duel: ['#9aa3b5', '#8e97aa'], royale: ['#7fb35a', '#74a850'], race: ['#6f7a8c', '#657084'] };
+  var VNAME = { bw: ['BED', 'WARS'], ctf: ['CAPTURE', 'FLAG'], spleef: ['TNT', 'SPLEEF'], hide: ['PROP', 'HUNT'], murder: ['MURDER', 'MYSTERY'], build: ['BUILD', 'BATTLE'], duel: ['', 'DUELS'], royale: ['SCROLL', 'ROYAL'], race: ['SCROLL', 'RACING'], climb: ['SCROLL', 'CLIMB'] };
+  var VGROUND = { bw: ['#5ccf62', '#52c45a'], ctf: ['#5ccf62', '#52c45a'], spleef: ['#cfe9ff', '#bfe0fb'], hide: ['#8fd16a', '#84c661'], murder: ['#b48a5a', '#a87f50'], build: ['#c8a46a', '#bd9a61'], duel: ['#9aa3b5', '#8e97aa'], royale: ['#7fb35a', '#74a850'], race: ['#6f7a8c', '#657084'], climb: ['#1d2a4a', '#172240'] };
   function onVote(m) {
     var box = $('voteBox');
     if (m.done) {
@@ -2311,7 +2314,7 @@
       requestAnimationFrame(voteDraw);
     }
     S.voteEnd = now() + (m.left || 0); S.vote = m;
-    var games = m.games || ['bw', 'ctf', 'spleef', 'hide', 'murder', 'build', 'duel', 'royale', 'race'], top = 0;
+    var games = m.games || ['bw', 'ctf', 'spleef', 'hide', 'murder', 'build', 'duel', 'royale', 'race', 'climb'], top = 0;
     games.forEach(function (g) { top = Math.max(top, m.counts[g] || 0); });
     if (!S.voteCards || S.voteCards.join() !== games.join()) {
       S.voteCards = games.slice();
@@ -2936,6 +2939,7 @@
     if (m.game === 'murder') { var mm2 = (m.stats || []).find(function (x) { return x.id === m.murderer; }); $('eSub').innerHTML = (m.winner === 1 ? 'The murderer wins!' : 'The innocents win!') + (mm2 ? ' The murderer was <b style="color:#ff5c6c">' + esc(mm2.nick) + '</b>' : ''); }
     if (m.game === 'royale') { try { RG.end(m); } catch (e9) {} var rw = (m.stats || []).find(function (x) { return x.team === m.winner; }); $('eSub').innerHTML = (rw ? '<span style="color:' + teamCol(rw.team) + '">' + esc(rw.nick) + '</span> wins the match!' : 'Nobody survived!') + ' · You placed <b style="color:#ffd166">#' + (me.place || '?') + '</b>'; }
     if (m.game === 'race') { var rw2 = (m.stats || []).find(function (x) { return x.team === m.winner; }); $('eSub').innerHTML = (rw2 ? '<span style="color:' + teamCol(rw2.team) + '">' + esc(rw2.nick) + '</span> wins on ' + esc(m.trackName || 'the track') : 'Race over') + ' · You placed <b style="color:#ffd166">#' + (me.place || '?') + '</b>'; }
+    if (m.game === 'climb') { var cw2 = (m.stats || []).find(function (x) { return x.team === m.winner; }); $('eSub').innerHTML = (cw2 ? '<span style="color:' + teamCol(cw2.team) + '">' + esc(cw2.nick) + '</span> reaches the top first' : 'Time’s up') + ' · You placed <b style="color:#ffd166">#' + (me.place || '?') + '</b>'; }
     if (m.game === 'build') { var r1 = m.results && m.results[0]; $('eSub').innerHTML = 'Theme: <b>' + esc(m.theme || '') + '</b>' + (r1 ? ' · <span style="color:#ffd166">' + esc(r1.nick) + '</span> won with ' + r1.avg + '' : ''); }
     void win;
   }
@@ -2948,6 +2952,7 @@
     else if (m.game === 'murder') { st.sort(function (a, b) { return (b.role === 'm' ? 5 : 0) + b.kills - ((a.role === 'm' ? 5 : 0) + a.kills); }); head = '<th>Role</th><th>Kills</th><th>Gold</th><th>Survived</th>'; row = function (s) { return '<td>' + (s.role === 'm' ? 'Murderer' : s.role === 'd' ? 'Detective' : 'Innocent') + '</td><td>' + s.kills + '</td><td>' + (s.gold || 0) + '</td><td>' + (s.survived ? '' : '–') + '</td>'; }; }
     else if (m.game === 'royale') { st.sort(function (a, b) { return (a.place || 99) - (b.place || 99); }); head = '<th>Place</th><th>Eliminations</th><th>Shots</th>'; row = function (s) { return '<td>' + (['1st', '2nd', '3rd'][s.place - 1] || '#' + (s.place || '?')) + '</td><td>' + s.kills + '</td><td>' + (s.shots || 0) + '</td>'; }; }
     else if (m.game === 'race') { st.sort(function (a, b) { return (a.place || 99) - (b.place || 99); }); head = '<th>Place</th><th>Time</th>'; row = function (s) { return '<td>' + (['1st', '2nd', '3rd'][s.place - 1] || '#' + (s.place || '?')) + '</td><td>' + (s.ft ? fmtRace(s.ft) : 'DNF') + '</td>'; }; }
+    else if (m.game === 'climb') { st.sort(function (a, b) { return (a.place || 99) - (b.place || 99); }); head = '<th>Place</th><th>Time</th><th>Rows climbed</th><th>Falls</th>'; row = function (s) { return '<td>' + (['1st', '2nd', '3rd'][s.place - 1] || '#' + (s.place || '?')) + '</td><td>' + (s.ft ? fmtRace(s.ft) : '—') + '</td><td>' + Math.round((s.height || 0) / 92) + '</td><td>' + (s.falls || 0) + '</td>'; }; }
     else if (m.game === 'build') { st.sort(function (a, b) { return (a.place || 9) - (b.place || 9); }); head = '<th>Place</th><th>Stars</th><th>Pieces</th>'; row = function (s) { return '<td>' + (['1st', '2nd', '3rd'][s.place - 1] || '#' + (s.place || '?')) + '</td><td>' + (s.score || '–') + '</td><td>' + (s.placed || 0) + '</td>'; }; }
     else { st.sort(function (a, b) { return (b.finds * 3 + b.taunts + (b.survived ? 5 : 0)) - (a.finds * 3 + a.taunts + (a.survived ? 5 : 0)); }); head = '<th>Started as</th><th>Found</th><th>Taunts</th><th>Survived</th>'; row = function (s) { return '<td>' + (s.team === 0 || s.survived ? '' : '') + '</td><td>' + (s.finds || 0) + '</td><td>' + (s.taunts || 0) + '</td><td>' + (s.survived ? '' : '–') + '</td>'; }; }
     return '<tr><th>#</th><th>Player</th>' + head + '</tr>' + st.map(function (s, i) { return '<tr' + (s.id === m.you ? ' class="you"' : '') + '><td>' + (i + 1) + '</td><td><b style="color:' + (m.game === 'hide' ? (s.team === 0 ? '#2bd576' : '#ff8b98') : teamCol(s.team)) + '">' + (s.bot ? '' : '') + esc(s.nick) + '</b></td>' + row(s) + '</tr>'; }).join('');
@@ -2961,6 +2966,7 @@
     if (S.game === 'murder') return S.mrole === 'm' ? ['Shhh… you are the', 'MURDERER', '#ff5c6c', 'F draws your knife. One hit kills. Don’t get seen!'] : S.mrole === 'd' ? ['You are the', 'DETECTIVE', '#3fa9ff', 'You have a bow. Find the murderer and don’t miss!'] : ['You are', 'INNOCENT', '#2bd576', 'Collect 10 for a bow. Stay with people you trust…'];
     if (S.game === 'royale') return ['Welcome to', 'SCROLL ROYALE', '#ffb02e', 'Jump from the bus · loot chests · beat the storm · last one standing wins!'];
     if (S.game === 'build') return ['Build this theme:', (S.theme || '???').toUpperCase() + '', '#ffd166', MG.GAMES.build.buildSec + ' seconds on your plot — then everyone votes!'];
+    if (S.game === 'climb') return ['Welcome to', 'SCROLL CLIMB', '#38bdf8', 'Race to the top! Fall and you drop to your last checkpoint, not the bottom.'];
     return ['You are on the', tm.name.toUpperCase() + ' TEAM', tm.color, 'Protect your bed · Destroy the others'];
   }
   function mgEvent(k, ev) {
@@ -3303,6 +3309,11 @@
     { h: 'Drift and items', p: 'Hold <kbd>Space</kbd> in a turn to drift, then let go for a mini turbo. Drive through the glowing boxes for items, and use them with <kbd>E</kbd>.', art: function (x, t) { artBg(x, '#2a3350'); x.fillStyle = '#60a5fa'; x.fillRect(70, 100, 40, 40); x.fillStyle = '#fff'; x.font = '700 28px system-ui'; x.fillText('?', 82, 130); } },
     { h: 'Scrolls for finishing', p: 'Everyone who races earns Scrolls, and the higher you place the more you get. Bots fill empty places.', art: function (x, t) { artBg(x, '#3a2a6a'); x.font = '900 60px system-ui'; x.fillStyle = '#ffd166'; x.fillText('1st', 60, 140); } },
   ] };
+  HELP.climb = { name: 'Scroll Climb', icon: '', pages: [
+    { h: 'Get to the top', p: 'Race up to 8 players to the top of a tall tower before the clock runs out. <kbd>A</kbd>/<kbd>D</kbd> or the arrow keys move, <kbd>Space</kbd> jumps.', tk: 'Drag on the left to move. Tap JUMP to jump.', art: function (x, t) { artBg(x, '#16213f'); for (var k = 0; k < 4; k++) { x.fillStyle = k % 2 ? '#3fae55' : '#9aa3b5'; x.fillRect(40 + (k % 2 ? 60 : 0), 230 - k * 55, 90, 16); } gimAt(x, 90, 150 - (t % 1) * 30, YOU(), t); } },
+    { h: 'Don’t look down', p: 'Fall off a platform and you drop back to your <b>last checkpoint</b> — never all the way to the bottom. Watch for platforms that move or crumble underfoot.', art: function (x, t) { artBg(x, '#16213f'); x.fillStyle = '#ffd166'; x.fillRect(110, 200, 80, 14); x.fillStyle = '#eaf6ff'; x.font = '700 20px Fredoka, sans-serif'; x.fillText('CHECKPOINT', 112, 196); } },
+    { h: 'Scrolls for climbing', p: 'Reach the top first for the biggest reward — everyone who climbs earns something for how high they got. Bots fill empty places.', art: function (x, t) { artBg(x, '#3a2a6a'); x.font = '900 60px system-ui'; x.fillStyle = '#ffd166'; x.fillText('1st', 60, 140); } },
+  ] };
   HELP.build = { name: 'Build Battle', icon: '', pages: [
     { h: 'One theme, one plot', p: 'Everyone gets the same theme and their own plot. You have ' + MG.GAMES.build.buildSec + ' seconds — make something amazing.', art: function (x, t) { artBg(x, '#1d4a3a'); x.strokeStyle = '#2bd576'; x.lineWidth = 5; x.strokeRect(40, 90, 100, 100); x.strokeStyle = 'rgba(255,255,255,.3)'; x.strokeRect(160, 90, 100, 100); D.prop(x, 'snowman', 90, 180, t, { sc: 1.4 }); D.tag && null; } },
     { h: 'The palette', p: 'Pick ground, walls and props from the palette. <b>Left click</b> places, <b>right click</b> erases, <kbd>R</kbd> cycles. Dig pits, build walls, place pumpkins!', tk: 'Tap a palette item, then tap your plot. erases.', art: function (x, t) { artBg(x); ['wool', 'wood', 'end'].forEach(function (id, k) { itemAt(x, id, 70 + k * 80, 130 + Math.sin(t * 3 + k) * 6, 2, { team: 0 }); }); D.prop(x, 'pot', 110, 250, t, { sc: 1.3 }); D.prop(x, 'lamp', 190, 250, t, { sc: 1.2 }); } },
@@ -3311,7 +3322,7 @@
   var help = { g: 'bw', i: 0, raf: 0 };
   function openHelp(g) {
     help.g = HELP[g] ? g : 'bw'; help.i = 0; S.helpGame = help.g;
-    $('hGames').innerHTML = ['bw', 'ctf', 'spleef', 'hide', 'duel', 'murder', 'build', 'royale', 'race'].map(function (k) { return '<button data-hg="' + k + '"' + (k === help.g ? ' class="on"' : '') + '>' + HELP[k].icon + ' ' + HELP[k].name + '</button>'; }).join('');
+    $('hGames').innerHTML = ['bw', 'ctf', 'spleef', 'hide', 'duel', 'murder', 'build', 'royale', 'race', 'climb'].map(function (k) { return '<button data-hg="' + k + '"' + (k === help.g ? ' class="on"' : '') + '>' + HELP[k].icon + ' ' + HELP[k].name + '</button>'; }).join('');
     openModal('mHelp'); helpRender();
     cancelAnimationFrame(help.raf); (function loop() { if ($('mHelp').classList.contains('hidden')) return; var cvh = $('hArt'); if (cvh) { var x = cvh.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 300, 300); try { HELP[help.g].pages[help.i].art(x, now() / 1000); } catch (e) {} } help.raf = requestAnimationFrame(loop); })();
   }
@@ -3338,6 +3349,7 @@
   // debug hook for automated tests
   D.gunCol = function (e) { return S.game === 'royale' && window.MG && MG.RRAR[e.rrar | 0] ? MG.RRAR[e.rrar | 0].c : null; };
   if (window.RMP) RMP.attach({ S: S, send: send, toast: toast });
+  if (window.CLMP) CLMP.attach({ S: S, send: send, toast: toast });
   if (window.RG) RG.attach({ S: S, getP: function () { return P; }, ctx: c, cam: cam, send: send, now: now, snow: snow, toast: toast, toastBig: toastBig, mouse: mouse, keys: keys, entPos: entPos, playAgain: playAgain, shake: function (v) { S.shake = Math.max(S.shake, v); }, get touch() { return touch; } });
   window.BWG = { openHelp: function (g) { openHelp(g); }, skinShop: function () { openSkinShop(); }, viewZ: function () { return viewZ(); }, dbg: function () { return { ct: cursorTile(), act: canAct(), r: mouse.r, wx: mouse.wx, wy: mouse.wy }; }, S: S, get P() { return P; }, send: send, cam: cam, mouse: mouse, keys: keys, openShop: openShop, selectSlot: selectSlot };
 

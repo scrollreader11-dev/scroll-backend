@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#060b18">
+<title>Scroll Climb</title>
+<link rel="icon" type="image/png" href="/hub/icon-192.png">
+<style>
+:root { --ink: #060b18; --blue: #38bdf8; --blue-hi: #7dd3fc; --gold: #ffd166; --text: #f2f6ff; --text2: #b9c6e4; --text3: #8294b8; --stroke: rgba(150, 195, 255, .22); --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, system-ui, sans-serif; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--ink); color: var(--text); font-family: var(--font); overflow: hidden; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body { position: fixed; inset: 0; width: 100%; }
+canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #060b18; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-appearance: none; appearance: none; touch-action: manipulation; }
+.layer { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; padding: calc(24px + var(--safe-t)) calc(20px + var(--safe-r)) calc(24px + var(--safe-b)) calc(20px + var(--safe-l)); overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.layer.on { display: flex; animation: fadeIn .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes fadeIn { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
+.glass { background: linear-gradient(180deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .03) 40%), rgba(8, 14, 32, .78); border: 1px solid var(--stroke); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 24px 60px rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); border-radius: 26px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 50px; padding: 0 26px; border-radius: 14px; font-weight: 650; font-size: 16px; background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .06)); border: 1px solid rgba(255, 255, 255, .2); transition: transform .15s, background .15s; white-space: nowrap; }
+.btn:hover { background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .09)); } .btn:active { transform: scale(.97); }
+.btn.primary { background: linear-gradient(180deg, #5ad0ff, #2f9ff0 55%, #2378d4); border-color: rgba(147, 221, 253, .55); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 10px 26px rgba(37, 160, 235, .5); }
+.btn.big { height: 60px; font-size: 19px; padding: 0 40px; border-radius: 18px; }
+#title { background: radial-gradient(120% 90% at 50% 0%, rgba(56, 189, 248, .3), rgba(3, 6, 13, 0) 60%), linear-gradient(180deg, rgba(4, 8, 20, .55), rgba(2, 5, 11, .88)); text-align: center; gap: 0; }
+#title .sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: .6; }
+#title .sky canvas { width: 100%; height: 100%; display: block; }
+.logo { position: relative; font-size: clamp(44px, 9vw, 96px); font-weight: 900; font-style: italic; letter-spacing: -.03em; line-height: .95; text-transform: uppercase; background: linear-gradient(180deg, #ffffff 0%, #bfe8ff 40%, #38bdf8 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 24px rgba(56, 189, 248, .65)); transform: skewX(-6deg); }
+.logo small { display: block; font-size: .36em; letter-spacing: .5em; margin-bottom: .2em; font-style: normal; color: var(--blue-hi); -webkit-text-fill-color: var(--blue-hi); }
+.tag { position: relative; margin: 14px 0 30px; color: var(--text2); font-size: clamp(15px, 2.4vw, 19px); max-width: 480px; }
+.menu-row { position: relative; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.panel { width: min(520px, 100%); padding: 26px; }
+.panel h2 { margin: 0 0 4px; font-size: 28px; font-weight: 700; letter-spacing: -.01em; } .panel .sub { margin: 0 0 20px; color: var(--text2); }
+.foot { display: flex; gap: 12px; justify-content: space-between; margin-top: 22px; flex-wrap: wrap; }
+#results .panel { width: min(640px, 100%); } .res-place { font-size: clamp(54px, 12vw, 92px); font-weight: 900; font-style: italic; line-height: 1; letter-spacing: -.03em; background: linear-gradient(180deg, #fff, #7dd3fc); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 20px rgba(56, 189, 248, .6)); }
+.board { margin: 16px 0; display: flex; flex-direction: column; gap: 6px; }
+.board .r { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .05); font-variant-numeric: tabular-nums; } .board .r.me { background: linear-gradient(90deg, rgba(56, 189, 248, .38), rgba(56, 189, 248, .12)); border: 1px solid rgba(125, 211, 252, .4); }
+.board .n { width: 28px; font-weight: 800; color: var(--text2); } .board .nm { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .board .t { color: var(--text2); font-size: 14px; }
+.reward { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; background: linear-gradient(160deg, rgba(251, 191, 36, .22), rgba(251, 191, 36, .06)); border: 1px solid rgba(251, 191, 36, .38); margin-bottom: 14px; font-weight: 650; }
+/* hud */
+#hud { position: absolute; inset: 0; pointer-events: none; display: none; } #hud.on { display: block; }
+#hTop { position: absolute; left: 0; right: 0; top: calc(14px + var(--safe-t)); display: flex; justify-content: center; }
+#hTimer { background: rgba(6, 11, 24, .6); border: 1px solid var(--stroke); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); padding: 8px 18px; border-radius: 14px; font-weight: 800; font-variant-numeric: tabular-nums; font-size: 18px; }
+#hProg { position: absolute; left: calc(14px + var(--safe-l)); top: calc(14px + var(--safe-t)); width: 150px; background: rgba(6, 11, 24, .6); border: 1px solid var(--stroke); border-radius: 12px; padding: 8px 12px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+#hProg .lbl { font-size: 11px; color: var(--text3); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+#hProg .bar { height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .12); overflow: hidden; } #hProg .bar i { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #7dd3fc); border-radius: 4px; }
+#hLb { position: absolute; right: calc(14px + var(--safe-r)); top: calc(14px + var(--safe-t)); width: 168px; background: rgba(6, 11, 24, .6); border: 1px solid var(--stroke); border-radius: 12px; padding: 8px 10px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: 12.5px; }
+#hLb .row { display: flex; gap: 6px; align-items: center; padding: 2px 0; }
+#hLb .row b { width: 16px; color: var(--text3); } #hLb .row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #hLb .row.me span { color: var(--blue-hi); font-weight: 700; }
+#toast { position: absolute; left: 50%; top: 26%; transform: translate(-50%, 0); padding: 9px 20px; border-radius: 14px; font-weight: 700; font-size: 15px; background: rgba(6, 11, 24, .72); border: 1px solid var(--stroke); opacity: 0; transition: opacity .25s, transform .25s; white-space: nowrap; }
+#toast.on { opacity: 1; transform: translate(-50%, 6px); }
+#toast.fall { color: #ff8b98; } #toast.cp { color: #ffd166; }
+#count { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 72px; font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 6px 30px rgba(56, 189, 248, .7); }
+#touch { position: absolute; inset: 0; display: none; } #touch.on { display: block; }
+#touch .tb { position: absolute; display: grid; place-items: center; border-radius: 50%; font-weight: 800; font-size: 13px; letter-spacing: .06em; background: rgba(8, 14, 32, .6); border: 2px solid rgba(255, 255, 255, .35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); touch-action: none; pointer-events: auto; }
+#touch .tb.on { background: rgba(56, 189, 248, .75); border-color: #bfe8ff; }
+#tLeft { left: calc(20px + var(--safe-l)); bottom: calc(26px + var(--safe-b)); width: 78px; height: 78px; } #tRight { left: calc(108px + var(--safe-l)); bottom: calc(26px + var(--safe-b)); width: 78px; height: 78px; } #tJump { right: calc(22px + var(--safe-r)); bottom: calc(30px + var(--safe-b)); width: 96px; height: 96px; }
+#pauseBtn { position: absolute; right: calc(14px + var(--safe-r)); top: calc(70px + var(--safe-t)); width: 40px; height: 40px; border-radius: 13px; display: none; place-items: center; pointer-events: auto; background: rgba(8, 14, 32, .6); border: 1px solid var(--stroke); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } #pauseBtn.on { display: grid; } #pauseBtn svg { width: 19px; height: 19px; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; background: #040810; z-index: 5; transition: opacity .5s; } .loading.done { opacity: 0; pointer-events: none; }
+.loading .logo { font-size: 40px; }
+@media (prefers-reduced-motion: reduce) { .layer.on { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="Scroll Climb game"></canvas>
+<div id="hud">
+  <div id="hTop"><div id="hTimer">0:00</div></div>
+  <div id="hProg"><div class="lbl">Height</div><div class="bar"><i id="hProgBar" style="width:0%"></i></div></div>
+  <div id="hLb"></div>
+  <div id="toast"></div>
+  <div id="count"></div>
+</div>
+<div id="touch"><button class="tb" id="tLeft" type="button" aria-label="Left">◀</button><button class="tb" id="tRight" type="button" aria-label="Right">▶</button><button class="tb" id="tJump" type="button" aria-label="Jump">JUMP</button></div>
+<button id="pauseBtn" type="button" aria-label="Leave match"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 16l4-4-4-4M20 12H9"/></svg></button>
+
+<section class="layer" id="title">
+  <div class="sky"><canvas id="titleSky"></canvas></div>
+  <div class="logo"><small>ScrollHub Original</small>Scroll<br>Climb</div>
+  <p class="tag">Race up to seven rivals to the top of a tall tower. Fall and you only drop to your last checkpoint — never the bottom.</p>
+  <div class="menu-row"><button class="btn primary big" id="bBack" type="button">Back to the hub</button></div>
+</section>
+
+<section class="layer" id="results">
+  <div class="glass panel">
+    <div class="res-place" id="resPlace">1st</div><p class="sub" id="resSub" style="margin:4px 0 6px">Climb complete</p>
+    <div class="reward" id="resReward"></div>
+    <div class="board" id="resBoard"></div>
+    <div class="foot" style="margin-top:6px"><button class="btn primary big" id="bResBack" type="button" style="width:100%">Back to the hub</button></div>
+  </div>
+</section>
+<div class="loading" id="loading"><div class="logo">Scroll Climb</div></div>
+
+<script src="/stealth.js?v=1"></script>
+<script src="/casino/art.js?v=11"></script>
+<script src="/arcade/bedwars/climbcore.js?v=1"></script>
+<script src="/climb/climb.js?v=1"></script>
+</body>
+</html>
