@@ -207,7 +207,11 @@
     Hub.closeMenu(); Hub.closeFly();
     var host = $('#view'), sc = $('#scroll'), top = sc.scrollTop; Hub.clear(host);
     var node; try { node = view(r.args); } catch (e) { if (window.console) console.error(e); node = emptyState('triangle-alert', 'Something went wrong', 'This page could not be shown. Try again.', h('a', { class: 'btn primary', href: '#/home', text: 'Back to Home' })); }
-    host.appendChild(node); host.style.animation = 'none'; void host.offsetWidth; host.style.animation = ''; host.className = 'view';
+    host.appendChild(node); host.className = 'view';
+    // fade the new page in without forcing a synchronous layout of the whole view (the old offsetWidth restart did)
+    if (host.animate && !document.documentElement.classList.contains('rm') && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      try { host.getAnimations().forEach(function (a) { a.cancel(); }); host.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' }); } catch (e) {}
+    }
     sc.scrollTop = keepScroll ? top : 0; renderTop(); renderSide(); renderTabbar();
     var ttl = { home: 'Home', originals: 'Originals', library: 'My Library', casino: 'Casino', store: 'Store', profile: 'Profile', search: 'Search', discord: 'Discord', friends: 'Friends', hall: 'Hall of creations', trophies: 'Trophy room', admin: 'Admin tools', news: "What's New", status: 'Site status', apply: 'Apply to be a mod' }[name];
     if (!Hub.playing) document.title = (name === 'game' && Hub.byId[r.args[0]] ? Hub.byId[r.args[0]].title : (ttl || (Hub.siteName ? Hub.siteName() : 'ScrollHub'))) + ' - ' + (Hub.siteName ? Hub.siteName() : 'ScrollHub');

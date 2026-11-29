@@ -68,12 +68,19 @@
   };
 
   // ---------- preferences ----------
-  var PREF_DEFAULT = { bg: 'auto', accent: 'auto', dim: 0, bgUrl: '', video: 'on', size: 'md', motion: 'auto', contrast: false, auto: true, nUpd: true, nDaily: true, nFriends: true, nDiscord: true, nNews: true, recents: true, panicOn: true, panicKey: null, panicUrl: 'https://www.google.com/', cloakTitle: '', cloakAuto: false, mood: 'off', moodAmt: 'mid', sound: 'off', soundVol: 65, soundMute: true, homeOrder: [], homeHide: [], trail: 'off' };
+  var PREF_DEFAULT = { bg: 'auto', accent: 'auto', dim: 0, bgUrl: '', video: 'on', size: 'md', motion: 'auto', contrast: false, auto: true, nUpd: true, nDaily: true, nFriends: true, nDiscord: true, nNews: true, recents: true, panicOn: true, panicKey: null, panicUrl: 'https://www.google.com/', cloakTitle: '', cloakAuto: false, mood: 'off', moodAmt: 'mid', sound: 'off', soundVol: 65, soundMute: true, homeOrder: [], homeHide: [], trail: 'off', perf: 'auto' };
   Hub.prefs = (function () { var p = Hub.ls.get('sh_hub_prefs', {}) || {}, o = {}, k; for (k in PREF_DEFAULT) o[k] = k in p ? p[k] : PREF_DEFAULT[k]; return o; })();
   Hub.setPref = function (k, v) { Hub.prefs[k] = v; Hub.ls.set('sh_hub_prefs', Hub.prefs); Hub.applyPrefs(); Hub.emit('prefs', k); };
+  // Smooth mode on Auto: slower devices (few cores / little memory) or a device that measured itself as slow.
+  Hub.slowDevice = function () {
+    try { if (localStorage.getItem('sh_perf_slow') === '1') return true; } catch (e) {}
+    var n = navigator, cores = n.hardwareConcurrency || 8, mem = n.deviceMemory || 8;
+    return (cores <= 4 && mem <= 4) || cores <= 2 || mem <= 2 || !!(n.connection && n.connection.saveData);
+  };
+  Hub.lite = function () { var v = Hub.prefs.perf; return v === 'lite' || (v !== 'full' && Hub.slowDevice()); };
   Hub.applyPrefs = function () {
-    var c = document.documentElement.classList, p = Hub.prefs;
-    c.toggle('still', p.video !== 'on'); c.toggle('rm', p.motion === 'reduce'); c.toggle('hc', !!p.contrast);
+    var c = document.documentElement.classList, p = Hub.prefs, lite = Hub.lite();
+    c.toggle('lite', lite); c.toggle('still', p.video !== 'on' || lite); c.toggle('rm', p.motion === 'reduce'); c.toggle('hc', !!p.contrast);
     c.remove('size-lg', 'size-sm'); if (p.size === 'lg') c.add('size-lg'); if (p.size === 'sm') c.add('size-sm');
     Hub.syncVideo && Hub.syncVideo();
   };

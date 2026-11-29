@@ -37,7 +37,7 @@
   // ---------- streamed background video ----------
   var wv = null, wvKey = '';
   function webStop() { if (wv) { try { wv.pause(); wv.removeAttribute('src'); wv.load(); } catch (e) {} if (wv.parentNode) wv.parentNode.removeChild(wv); } wv = null; wvKey = ''; document.documentElement.removeAttribute('data-bgfail'); }
-  function webWanted() { return Hub.prefs.video !== 'still' && !Hub.prefs.reduce && Hub.prefs.motion !== 'reduce' && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function webWanted() { return !Hub.playing && !(Hub.lite && Hub.lite()) && Hub.prefs.video !== 'still' && !Hub.prefs.reduce && Hub.prefs.motion !== 'reduce' && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
   function webSync(T) {
     var clip = WEB[T.bg] ? T.bg : '', custom = T.bg === 'custom' && isVideoUrl(T.url) ? T.url : '';
     if (!(clip || custom) || !webWanted()) { webStop(); return; }
@@ -69,7 +69,7 @@
     var bgv = document.getElementById('bgv'); if (bgv && bgv.parentNode) bgv.parentNode.insertBefore(wv, bgv.nextSibling); else document.body.insertBefore(wv, document.body.firstChild);
     var p = wv.play(); if (p && p.catch) p.catch(function () { var once = function () { if (wv) wv.play().catch(function () {}); document.removeEventListener('pointerdown', once); }; document.addEventListener('pointerdown', once, { once: true }); });
   }
-  document.addEventListener('visibilitychange', function () { if (!wv) return; if (document.hidden) { try { wv.pause(); } catch (e) {} } else { var p = wv.play(); if (p && p.catch) p.catch(function () {}); } });
+  document.addEventListener('visibilitychange', function () { if (!wv) return; if (document.hidden || Hub.playing) { try { wv.pause(); } catch (e) {} } else { var p = wv.play(); if (p && p.catch) p.catch(function () {}); } });
   Hub.applyTheme = function () {
     var T = Hub.themeNow(), de = document.documentElement, st = de.style;
     de.setAttribute('data-bg', T.bg);

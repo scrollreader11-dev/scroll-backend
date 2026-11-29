@@ -20,8 +20,8 @@
   // ---------- background video ----------
   Hub.syncVideo = function () {
     var v = $('#bgv'); if (!v) return;
-    if (Hub.booting) { try { v.pause(); } catch (e) {} return; } // the boot screen covers it; don't decode video underneath
-    var de0 = document.documentElement, want = (de0.getAttribute('data-bg') || 'video') === 'video'; want = want && Hub.prefs.video === 'on' && !Hub.prefs.reduce && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && Hub.prefs.motion !== 'reduce';
+    if (Hub.booting || Hub.playing) { try { v.pause(); } catch (e) {} return; } // something covers it; don't decode video underneath
+    var de0 = document.documentElement, want = (de0.getAttribute('data-bg') || 'video') === 'video'; want = want && Hub.prefs.video === 'on' && !(Hub.lite && Hub.lite()) && !Hub.prefs.reduce && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && Hub.prefs.motion !== 'reduce';
     if (!want) { try { v.pause(); } catch (e) {} return; }
     var src = window.innerWidth < 900 ? '/hub/bg-m.mp4' : '/hub/bg.mp4';
     if (v.getAttribute('data-src') !== src) { v.setAttribute('data-src', src); v.src = src; v.load(); }
@@ -289,6 +289,8 @@
       b.appendChild(Hub.themePicker({ bg: Hub.prefs.bg || 'auto', accent: Hub.prefs.accent || 'auto', dim: Hub.prefs.dim || 0, url: Hub.ls.raw('sh_hub_bg') || Hub.prefs.bgUrl || '', auto: 'Site default', upload: true,
         onChange: function (part) { if ('bg' in part) Hub.setPref('bg', part.bg); if ('accent' in part) Hub.setPref('accent', part.accent); if ('dim' in part) Hub.setPref('dim', part.dim); if ('url' in part && /^https:/.test(part.url)) Hub.setPref('bgUrl', part.url); } }));
       b.appendChild(h('h4', { text: 'Motion and size' }));
+      var autoNote = Hub.slowDevice() ? 'Auto picked Smooth for this device.' : 'Auto picked Fancy for this device.';
+      b.appendChild(kv('Performance', 'Smooth turns off the glass blur and the video background so menus and games run better on slower computers. ' + autoNote, Hub.seg([['auto', 'Auto'], ['lite', 'Smooth'], ['full', 'Fancy']], Hub.prefs.perf || 'auto', function (v) { if (v === 'full') { try { localStorage.removeItem('sh_perf_slow'); } catch (e) {} } Hub.setPref('perf', v); })));
       b.appendChild(kv('Background', 'Looping video behind the hub.', Hub.seg([['on', 'Animated'], ['still', 'Still']], Hub.prefs.video, function (v) { Hub.setPref('video', v); })));
       b.appendChild(kv('Interface size', 'Make everything a little smaller or larger.', Hub.seg([['sm', 'Small'], ['md', 'Default'], ['lg', 'Large']], Hub.prefs.size, function (v) { Hub.setPref('size', v); })));
       b.appendChild(h('h4', { text: 'Ambient mood' }));
@@ -432,16 +434,24 @@
   }
 
   // ---------- player ----------
+  // While a game is open the hub is fully covered, so stop it costing anything: pause the background
+  // videos and stop painting the hub (html.playing hides it), then bring it all back on close.
+  function gameMode(on) {
+    document.documentElement.classList.toggle('playing', on);
+    ['bgv', 'bgweb'].forEach(function (id) { var v = document.getElementById(id); if (!v) return; if (on) { try { v.pause(); } catch (e) {} } });
+    if (!on) { Hub.syncVideo(); Hub.applyTheme && Hub.applyTheme(); }
+  }
   var player = null;
   Hub.play = function (g) {
     if (player) return; Hub.record(g); Hub.playing = true; document.title = 'Playing ' + g.title;
+    gameMode(true);
     var frame = h('iframe', { allow: 'autoplay; fullscreen; gamepad; clipboard-write; microphone; accelerometer; gyroscope', allowfullscreen: '', title: g.title, referrerpolicy: 'no-referrer-when-downgrade' });
     var load = buildLoader(g);
     var bar = h('div', { class: 'pbar' }), tab = h('button', { class: 'ptab', type: 'button', 'aria-label': 'Show game bar' }, icon('chevron-down'));
     var el = h('div', { id: 'player', role: 'dialog', 'aria-label': 'Playing ' + g.title }, [frame, load, tab, bar]), timer;
     function showBar() { bar.classList.remove('hide'); tab.classList.remove('show'); clearTimeout(timer); timer = setTimeout(hideBar, 3200); }
     function hideBar() { if (bar.matches(':hover')) { timer = setTimeout(hideBar, 2000); return; } bar.classList.add('hide'); tab.classList.add('show'); }
-    function close() { clearTimeout(timer); document.removeEventListener('keydown', onKey, true); try { frame.src = 'about:blank'; } catch (e) {} el.remove(); player = null; Hub.playing = false; Hub.render(true); try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (e) {} }
+    function close() { clearTimeout(timer); document.removeEventListener('keydown', onKey, true); try { frame.src = 'about:blank'; } catch (e) {} el.remove(); player = null; Hub.playing = false; gameMode(false); Hub.render(true); try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (e) {} }
     function onKey(e) { if (e.key === 'Escape' && !document.fullscreenElement) { e.stopPropagation(); close(); } }
     var fsOk = !!(el.requestFullscreen || el.webkitRequestFullscreen) && !/iPhone|iPod/.test(navigator.userAgent);
     bar.appendChild(h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Back to ScrollHub', title: 'Back to ScrollHub', onclick: close }, icon('arrow-left'))); bar.appendChild(h('span', { class: 'ttl', text: g.title }));
@@ -465,9 +475,9 @@
     Hub.loadWallet().then(function () { Hub.renderChrome(); }); Hub.loadFriends();
     if (!Hub.lib.checked || Date.now() - Hub.lib.checked > 120000) Hub.checkUpdates(true);
     setInterval(function () { if (!document.hidden) { Hub.checkUpdates(true); Hub.loadSchool(); } }, 5 * 60000);
-    setInterval(function () { if (!document.hidden && Hub.me.kind === 'user') Hub.loadFriends(); }, 30000);
+    setInterval(function () { if (!document.hidden && !Hub.playing && Hub.me.kind === 'user') Hub.loadFriends(); }, 30000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { Hub.loadSchool(); if (Date.now() - (Hub.lib.checked || 0) > 60000) Hub.checkUpdates(true); } });
-    setInterval(function () { if (!document.hidden) Hub.loadSchool(); }, 15000);
+    var schoolTick = 0; setInterval(function () { schoolTick++; if (!document.hidden && (!Hub.playing || schoolTick % 4 === 0)) Hub.loadSchool(); }, 15000); // every 60s during a game
   }
   function boot() {
     Hub.applyPrefs(); Hub.booting = true;
@@ -484,6 +494,7 @@
     }).then(function () {
       var b = $('#boot'); b.classList.add('out'); setTimeout(function () { b.remove(); }, 800);
       Hub.booting = false; Hub.syncVideo();
+      setTimeout(perfProbe, 1500);
       document.removeEventListener('keydown', onKey);
       if (!Hub.games.length) { showFatal(); return; }
       if (Hub.me.kind === 'none') showLogin(); else startApp(false);
@@ -491,6 +502,19 @@
     function onKey(e) { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') seq.skip(); }
     $('#boot').addEventListener('click', function () { seq.skip(); });
     document.addEventListener('keydown', onKey);
+  }
+  // One quick look at real frame times right after the hub opens. Auto mode only, and only ever downgrades.
+  function perfProbe() {
+    if ((Hub.prefs.perf || 'auto') !== 'auto' || Hub.lite() || document.hidden || !window.requestAnimationFrame) return;
+    var ft = [], last = 0;
+    function f(t) {
+      if (last) ft.push(t - last); last = t;
+      if (ft.length < 90 && !document.hidden) return requestAnimationFrame(f);
+      if (ft.length < 60) return;
+      ft.sort(function (a, b) { return a - b; });
+      if (ft[Math.floor(ft.length / 2)] > 26) { try { localStorage.setItem('sh_perf_slow', '1'); } catch (e) {} Hub.applyPrefs(); Hub.applyTheme && Hub.applyTheme(); }
+    }
+    requestAnimationFrame(f);
   }
   function showFatal() {
     var host = $('#login'); host.hidden = false; Hub.clear(host);

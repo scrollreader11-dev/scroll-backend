@@ -13,7 +13,7 @@
   --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, system-ui, sans-serif;
   --glass: linear-gradient(180deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .03) 38%, rgba(255, 255, 255, .02)), rgba(10, 16, 32, .58);
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .20), inset 0 0 0 1px rgba(255, 255, 255, .04), 0 24px 60px rgba(0, 0, 0, .50);
-  --blur: blur(30px) saturate(1.55);
+  --blur: blur(20px) saturate(1.5);
   --ease: cubic-bezier(.2, .8, .2, 1);
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -211,7 +211,7 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; min-height:
 
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding: 6px clamp(18px, 3vw, 44px) calc(120px + var(--safe-b)); scroll-behavior: smooth; }
 .scroll::-webkit-scrollbar { width: 10px; } .scroll::-webkit-scrollbar-thumb { background: rgba(160, 190, 255, .20); border-radius: 6px; border: 3px solid transparent; background-clip: padding-box; }
-.view { max-width: 1480px; margin: 0 auto; animation: viewIn .45s var(--ease) both; }
+.view { max-width: 1480px; margin: 0 auto; }
 @keyframes viewIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 h1.page { margin: 6px 0 4px; font-size: 40px; font-weight: 600; letter-spacing: -.02em; }
 .page-sub { color: var(--text2); margin: 0 0 18px; }
@@ -247,7 +247,7 @@ h1.page { margin: 6px 0 4px; font-size: 40px; font-weight: 600; letter-spacing: 
 .row { display: flex; gap: 16px; overflow-x: auto; padding: 6px 6px 18px; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
 .row::-webkit-scrollbar { display: none; }
 .row > * { scroll-snap-align: start; }
-.row-btn { position: absolute; top: 38%; width: 42px; height: 42px; border-radius: 50%; display: none; place-items: center; z-index: 4; background: rgba(8, 14, 30, .85); border: 1px solid var(--stroke2); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff; box-shadow: 0 8px 22px rgba(0, 0, 0, .5); }
+.row-btn { position: absolute; top: 38%; width: 42px; height: 42px; border-radius: 50%; display: none; place-items: center; z-index: 4; background: rgba(8, 14, 30, .85); border: 1px solid var(--stroke2); color: #fff; box-shadow: 0 8px 22px rgba(0, 0, 0, .5); }
 .row-btn.l { left: -8px; } .row-btn.r { right: -8px; }
 @media (hover: hover) and (pointer: fine) { .row-wrap:hover .row-btn.show { display: grid; } .row-btn:hover { background: rgba(37, 99, 235, .9); } }
 .card { --cw: clamp(152px, 14.2vw, 206px); width: var(--cw); flex: none; display: flex; flex-direction: column; text-align: left; border-radius: 15px; overflow: hidden; background: rgba(12, 19, 36, .86); border: 1px solid rgba(150, 185, 255, .11); transition: transform .22s var(--ease), box-shadow .22s, border-color .22s; position: relative; }
@@ -257,7 +257,7 @@ h1.page { margin: 6px 0 4px; font-size: 40px; font-weight: 600; letter-spacing: 
 .card .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s var(--ease); }
 .card:hover .art img { transform: scale(1.05); }
 .card .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3, 6, 13, 0) 55%, rgba(3, 6, 13, .78)); pointer-events: none; }
-.pill { position: absolute; left: 10px; bottom: 9px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 12px; font-weight: 600; background: rgba(10, 16, 32, .72); border: 1px solid rgba(255, 255, 255, .14); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.pill { position: absolute; left: 10px; bottom: 9px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 12px; font-weight: 600; background: rgba(10, 16, 32, .86); border: 1px solid rgba(255, 255, 255, .14); }
 .pill .ic { width: 14px; height: 14px; }
 .pill.up { background: rgba(37, 99, 235, .85); border-color: rgba(147, 197, 253, .5); }
 .card .meta { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 2px; flex: 1; }
@@ -445,6 +445,9 @@ a.lrow:active, button.lrow:active { transform: scale(.985); }
 
 /* ---------- game player ---------- */
 #player { position: fixed; inset: 0; z-index: 120; background: #000; display: flex; flex-direction: column; }
+/* a game is open: the hub underneath is fully covered, so don't paint or animate any of it */
+html.playing #app, html.playing #bgv, html.playing #bgweb, html.playing #bgfx, html.playing #mood { visibility: hidden !important; }
+html.playing #app * { animation-play-state: paused !important; }
 #player iframe { flex: 1; width: 100%; border: 0; background: #000; min-height: 0; }
 .pbar { position: absolute; left: 50%; top: calc(10px + var(--safe-t)); transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 18px; background: var(--glass); background-color: rgba(8, 13, 28, .78); box-shadow: var(--glass-edge); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid rgba(255, 255, 255, .12); transition: transform .35s var(--ease), opacity .35s; max-width: calc(100vw - 20px); }
 .pbar.hide { transform: translate(-50%, -140%); opacity: 0; pointer-events: none; }
@@ -550,6 +553,12 @@ html.rm .mark-sweep, html.rm .boot-bar i { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-delay: 0s !important; transition-duration: .001s !important; scroll-behavior: auto !important; } .mark-sweep, .boot-bar i, .pl-cover, .pl-cover::after, .pl-bar i::after { animation: none !important; } }
 html.hc { --stroke: rgba(190, 215, 255, .38); --stroke2: rgba(210, 228, 255, .6); --text2: #e0e9ff; --text3: #c3d1ee; }
 html.hc .card, html.hc .panel, html.hc .lrow, html.hc .stat { background: #070c1a; }
+/* Smooth (performance) mode: no glass blur and no video. Every blurred panel would otherwise be re-blurred on
+   each video frame and each scroll step, which is what makes slower computers stutter. */
+html.lite * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.lite .side, html.lite .modal, html.lite .fly, html.lite .menu, html.lite .login-card, html.lite .genre-panel, html.lite .suggest, html.lite .toast, html.lite .pbar, html.lite .tabbar,
+html.lite .adm-hero, html.lite .adm-nav, html.lite .adm-card, html.lite .dc, html.lite .dcp, html.lite .dc-ring, html.lite .tour .tip, html.lite .livebar, html.lite .search .field-s { background-color: rgba(8, 13, 28, .95) !important; }
+html.lite .scrim { background-color: rgba(2, 4, 10, .72) !important; }
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .side, .modal, .fly, .menu, .login-card, .genre-panel, .suggest, .toast, .pbar, .tabbar { background-color: rgba(8, 13, 28, .96) !important; }
 }

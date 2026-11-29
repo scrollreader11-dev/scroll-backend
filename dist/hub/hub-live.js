@@ -36,7 +36,7 @@
     if (L.countdown) bar.appendChild(h('span', { class: 'lv cd' }, [icon('timer'), h('b', { text: L.countdown.label }), h('span', { class: 'lv-t', 'data-at': String(L.countdown.at), text: L.countdown.at > now ? fmt(L.countdown.at - now) : 'Now' })]));
     if (L.poll) { var pl = L.poll, tot = pl.counts.reduce(function (a, b) { return a + b; }, 0); bar.appendChild(h('button', { type: 'button', class: 'lv poll', onclick: function () { var P = Hub.school.live && Hub.school.live.poll; if (P) pollModal(P); } }, [icon('circle-check'), h('b', { text: 'Poll' }), h('span', { class: 'lv-t', text: pl.q }), h('span', { class: 'lv-go', text: pl.mine >= 0 ? 'Voted · ' + tot : 'Vote' })])); }
     if (!tick) tick = setInterval(function () {
-      if (!bar) return; var n = Date.now();
+      if (!bar || Hub.playing) return; var n = Date.now();
       [].forEach.call(bar.querySelectorAll('[data-at]'), function (e) { var at = +e.getAttribute('data-at'); e.textContent = at > n ? fmt(at - n) : 'Now'; });
       [].forEach.call(bar.querySelectorAll('[data-until]'), function (e) { var u = +e.getAttribute('data-until'); if (u <= n) { Hub.school.live = Object.assign({}, Hub.school.live, { boost: null }); render(); } else e.textContent = e.textContent.replace(/[\d:dhm ]+ left$/, fmt(u - n) + ' left'); });
     }, 1000);

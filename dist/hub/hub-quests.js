@@ -59,7 +59,7 @@
     paint(); load(); loadSurvey();
     return sec;
   };
-  setInterval(function () { if (box && box.isConnected && !document.hidden) load(); }, 30000);
+  setInterval(function () { if (box && box.isConnected && !document.hidden && !Hub.playing) load(); }, 30000);
 
   // ---------- questionnaire ----------
   function loadSurvey() { return Hub.api('/api/feedback').then(function (r) { if (r && r.ok) { survey = r; if (view) paint(); } return survey; }); }
