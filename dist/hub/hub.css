@@ -57,49 +57,25 @@ html.still body { background: #04070e url(/hub/bg-poster.jpg) center / cover no-
 .gloss .mark-sweep { background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .95) 50%, transparent 62%) 0 0 / 260% 100% no-repeat; background-position: 160% 0; animation: sweep 3.2s ease-in-out 1.1s infinite; }
 .gloss .floor { position: absolute; left: -35%; right: -35%; bottom: -34%; height: 34%; background: radial-gradient(ellipse at 50% 50%, rgba(59, 130, 246, .65), rgba(29, 78, 216, .22) 45%, transparent 70%); filter: blur(10px); transform: scaleY(.55); }
 .gloss.mini .floor { display: none; }
-/* Launch sequence: a CRT tube that boots ScrollHub OS (hub-bootseq.js drives it). */
-@font-face { font-family: 'VT323'; src: url(/hub/fonts/vt323.woff2) format('woff2'); font-display: swap; }
-.bs-dot { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 22px 8px rgba(160, 220, 255, .9); opacity: 0; }
-.bs-screen { position: absolute; inset: max(2.5%, 10px); border-radius: 28px / 36px; overflow: hidden; transform: scale(0, .004);
-  background: radial-gradient(110% 100% at 50% 45%, #06223a 0%, #03111f 45%, #010509 100%); box-shadow: inset 0 0 80px rgba(0, 0, 0, .85); }
-.bs-screen.on { animation: bsFlick 4s steps(1) infinite; }
-@keyframes bsFlick { 0% { opacity: 1; } 31% { opacity: .93; } 32% { opacity: 1; } 64% { opacity: .97; } 65% { opacity: 1; } }
-.bs-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.bs-term { position: absolute; left: 7%; right: 7%; top: 9%; margin: 0; font-family: 'VT323', ui-monospace, Menlo, Consolas, monospace; font-size: clamp(18px, 3.4vmin, 32px); line-height: 1.22; color: #7fd2ff;
-  text-shadow: 0 0 5px rgba(56, 189, 248, .9), 0 0 16px rgba(56, 189, 248, .4); white-space: pre-wrap; transition: opacity .2s; }
-.bs-term .hd { color: #d6f1ff; }
-.bs-term .dim { color: #2f6c93; text-shadow: none; }
-.bs-term .ok { color: #a8ffd6; text-shadow: 0 0 6px rgba(120, 255, 190, .9), 0 0 16px rgba(120, 255, 190, .4); }
-.bs-term .tc { animation: bsBlink 1s steps(1) infinite; }
-.bs-term.blast { animation: bsGlitch .08s steps(1) 3; }
-@keyframes bsLit { from { filter: brightness(2.2); } to { filter: brightness(1); } }
-@keyframes bsGlitch { 0% { transform: translate(-7px, 0) skewX(-8deg); clip-path: inset(0 0 55% 0); } 33% { transform: translate(9px, 2px); clip-path: inset(35% 0 20% 0); } 66% { transform: translate(-4px, -1px) skewX(6deg); clip-path: inset(60% 0 0 0); } 100% { transform: none; clip-path: none; } }
-.bs-term .art { display: block; white-space: pre; line-height: 1.04; margin: .3em 0 .45em; color: #8fdcff; font-variant-ligatures: none; }
-.bs-term .art .hot { color: #fff; text-shadow: 0 0 8px #fff, 0 0 20px rgba(140, 215, 255, .95); }
-.bs-term .art.lit { animation: bsLit .7s ease-out; }
-.bs-brand { position: absolute; left: 0; right: 0; bottom: 10%; display: flex; flex-direction: column; align-items: center; text-align: center; pointer-events: none; }
-.bs-word { font-family: 'VT323', ui-monospace, Menlo, Consolas, monospace; font-size: clamp(42px, 10.5vmin, 104px); line-height: 1; letter-spacing: .16em; padding-left: .16em; color: #dcf4ff;
-  -webkit-text-stroke: .035em currentColor; text-shadow: 0 0 10px rgba(56, 189, 248, .85), 0 0 34px rgba(56, 189, 248, .35); }
-.bs-word .k { display: inline-block; position: relative; visibility: hidden; }
-.bs-word .k.h { color: #62b6ff; text-shadow: 0 0 12px rgba(59, 130, 246, 1), 0 0 38px rgba(59, 130, 246, .55); }
-.bs-word .k.in { visibility: visible; animation: bsKey .42s cubic-bezier(.2, .9, .3, 1); }
-.bs-word .k.now { animation: none; }
-.bs-word .k.last::after { content: ""; position: absolute; left: 100%; top: .1em; width: .5em; height: .8em; margin-left: .06em; background: currentColor; box-shadow: 0 0 14px rgba(56, 189, 248, .95); animation: bsBlink 1s steps(1) infinite; }
-@keyframes bsKey { 0% { color: #fff; transform: translateY(-.08em) scale(1.3); text-shadow: 0 0 18px #fff, 0 0 44px rgba(140, 215, 255, 1); } 100% { transform: none; } }
-.bs-rule { display: block; width: 0; height: 2px; margin-top: .9em; border-radius: 2px; background: linear-gradient(90deg, transparent, #7cc4ff, transparent); box-shadow: 0 0 12px rgba(96, 165, 250, .8); transition: width .7s cubic-bezier(.2, .8, .2, 1); }
-.bs-rule.show { width: min(66vw, 440px); }
-.bs-start { margin-top: .85em; min-height: 1.2em; font-family: 'VT323', ui-monospace, monospace; font-size: clamp(16px, 2.8vmin, 24px); letter-spacing: .42em; padding-left: .42em; color: #a8ffd6;
-  text-shadow: 0 0 8px rgba(120, 255, 190, .8); opacity: 0; transition: opacity .45s; }
-.bs-start.show { opacity: 1; }
-.bs-start.wait { color: #7fd2ff; text-shadow: 0 0 8px rgba(56, 189, 248, .8); animation: bsBlink 1.1s steps(1) infinite; }
-@keyframes bsBlink { 0% { opacity: 1; } 50% { opacity: 0; } }
-.bs-scan { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, rgba(0, 0, 0, .42) 0 1px, transparent 1px 3px); pointer-events: none; }
-.bs-vig { position: absolute; inset: 0; background: radial-gradient(120% 110% at 50% 50%, transparent 58%, rgba(0, 0, 0, .8) 100%); pointer-events: none; }
-.bs-roll { position: absolute; left: 0; right: 0; top: 0; height: 26%; background: linear-gradient(180deg, transparent, rgba(140, 210, 255, .07), transparent); transform: translateY(-100%); animation: bsRoll 6s linear infinite; pointer-events: none; will-change: transform; }
-@keyframes bsRoll { to { transform: translateY(385%); } }
-.bs-flash { position: absolute; inset: 0; background: #eaf7ff; opacity: 0; pointer-events: none; }
-.bs-skip { position: absolute; right: calc(max(2.5%, 10px) + 18px); bottom: calc(max(2.5%, 10px) + 14px + env(safe-area-inset-bottom, 0px)); font-family: 'VT323', ui-monospace, monospace; font-size: 17px; letter-spacing: .2em; color: rgba(127, 210, 255, .6); opacity: 0; transition: opacity .4s; pointer-events: none; }
-.bs-skip.show { opacity: 1; }
+/* Launch sequence ("Hyperjump"): a canvas shot driven by hub-bootseq.js, then the wordmark. */
+@font-face { font-family: 'Unbounded'; src: url(/hub/fonts/unbounded-700.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+.hj-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hj-wm { position: absolute; left: 0; right: 0; bottom: 9%; display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: none; }
+@media (max-width: 540px) { .hj-wm { bottom: 15%; } }
+.hj-word { display: flex; font-family: 'Unbounded', var(--font); font-weight: 700; font-size: clamp(22px, 4.6vmin, 48px); letter-spacing: .2em; padding-left: .2em; color: #eef5ff; text-shadow: 0 0 22px rgba(59, 130, 246, .45); }
+.hj-word .ch { display: inline-block; opacity: 0; }
+.hj-word .ch.h { color: #7cbcff; }
+.hj-wm.on .ch { animation: hjCh .6s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i) * 55ms); }
+@keyframes hjCh { 0% { opacity: 0; transform: scaleX(2.3); text-shadow: -18px 0 rgba(255, 45, 111, .95), 18px 0 rgba(31, 224, 255, .95); } 40% { opacity: 1; } 100% { opacity: 1; transform: none; text-shadow: 0 0 22px rgba(59, 130, 246, .45); } }
+.hj-sub { font-size: 11.5px; font-weight: 600; letter-spacing: .38em; padding-left: .38em; text-transform: uppercase; color: #8ea4cc; opacity: 0; }
+.hj-wm.on .hj-sub { animation: hjSub .8s cubic-bezier(.2, .8, .2, 1) .65s both; }
+.hj-sub.wait { color: #9fd0ff; }
+.hj-wm.on .hj-sub.wait { animation: hjSub .8s cubic-bezier(.2, .8, .2, 1) both, hjBlink 1.1s steps(1) .8s infinite; }
+@keyframes hjSub { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes hjBlink { 50% { opacity: .25; } }
+.hj-wm.now .ch, .hj-wm.now .hj-sub { animation: none !important; opacity: 1; }
+.hj-skip { position: absolute; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); font-size: 12px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: rgba(160, 190, 235, .55); opacity: 0; transition: opacity .4s; pointer-events: none; }
+.hj-skip.show { opacity: 1; }
 #boot { cursor: pointer; }
 @keyframes glossIn { to { opacity: 1; transform: none; } }
 @keyframes sweep { 0% { background-position: 160% 0; } 55%, 100% { background-position: -60% 0; } }

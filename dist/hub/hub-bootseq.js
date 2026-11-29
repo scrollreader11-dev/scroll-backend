@@ -1,260 +1,262 @@
-/* ScrollHub Hub: the launch sequence. A CRT tube powers on, boots ScrollHub OS, loads the proxy, games and scrolls,
-   blows up, prints PROXY MOUNTED as ASCII art in the terminal, then a scan beam draws the emblem and the wordmark types in.
+/* ScrollHub Hub: the launch sequence ("Hyperjump"). One continuous shot: you jump to hyperspace, the light streaks
+   slow and swirl into a spiral galaxy, the galaxy collapses onto the emblem pixel by pixel, and it locks in.
    Hub.bootSeq({ quick, still }) -> { done, skip(), waiting(), exit() }
-     done      resolves once the emblem and wordmark are on screen (or right away when skipped)
-     skip()    jumps to the end state
-     waiting() shows a blinking LOADING line while the hub data is still arriving
-     exit()    switches the tube off; resolves when the screen has collapsed */
+     done      resolves once the emblem and wordmark are up (or right away when skipped)
+     skip()    jumps to the end frame
+     waiting() shows LOADING under the wordmark while hub data is still arriving
+     exit()    resolves when the boot screen may fade out
+   quick: a short version for reloads in the same tab (just the lock). still: reduced motion, end frame only. */
 (function () {
   'use strict';
   var Hub = window.Hub; if (!Hub) return;
-
-  // figlet "banner3"
-  var ART = [
-    "########  ########   #######  ##     ## ##    ##",
-    "##     ## ##     ## ##     ##  ##   ##   ##  ##",
-    "##     ## ##     ## ##     ##   ## ##     ####",
-    "########  ########  ##     ##    ###       ##",
-    "##        ##   ##   ##     ##   ## ##      ##",
-    "##        ##    ##  ##     ##  ##   ##     ##",
-    "##        ##     ##  #######  ##     ##    ##",
-    "",
-    "##     ##  #######  ##     ## ##    ## ######## ######## ########",
-    "###   ### ##     ## ##     ## ###   ##    ##    ##       ##     ##",
-    "#### #### ##     ## ##     ## ####  ##    ##    ##       ##     ##",
-    "## ### ## ##     ## ##     ## ## ## ##    ##    ######   ##     ##",
-    "##     ## ##     ## ##     ## ##  ####    ##    ##       ##     ##",
-    "##     ## ##     ## ##     ## ##   ###    ##    ##       ##     ##",
-    "##     ##  #######   #######  ##    ##    ##    ######## ########"
-  ];
-  var LINES = [['SCROLLHUB OS  v3.1', 'hd'], ['', ''], ['> loading proxy', 'ok'], ['> loading games', 'ok'], ['> loading scrolls', 'ok']];
-
-  function rand(a, b) { return a + Math.random() * (b - a); }
+  var TWO = Math.PI * 2;
   function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function rand(a, b) { return a + Math.random() * (b - a); }
   function eOut(t) { return 1 - Math.pow(1 - t, 3); }
-  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function eInOut(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function smooth(t) { t = clamp(t); return t * t * (3 - 2 * t); }
 
   Hub.bootSeq = function (opts) {
     opts = opts || {};
-    var boot = document.getElementById('boot');
-    var scr = boot.querySelector('.bs-screen'), term = boot.querySelector('.bs-term');
-    var word = boot.querySelector('.bs-word'), rule = boot.querySelector('.bs-rule'), tag = boot.querySelector('.bs-start');
-    var flash = boot.querySelector('.bs-flash'), dot = boot.querySelector('.bs-dot'), skipHint = boot.querySelector('.bs-skip'), cvs = boot.querySelector('.bs-cv');
-    var alive = true, ended = false, timers = [], resolveDone, T = 0;
+    var boot = document.getElementById('boot'), cvs = boot.querySelector('.hj-cv'), wmEl = boot.querySelector('.hj-wm'), sub = boot.querySelector('.hj-sub'), skipHint = boot.querySelector('.hj-skip');
+    var lite = !!(Hub.lite && Hub.lite()), alive = true, ended = false, resolveDone, timers = [];
     var done = new Promise(function (r) { resolveDone = r; });
-    function wait(ms) { return new Promise(function (r) { timers.push(setTimeout(r, ms)); }); }
+    function finish() { if (ended) return; ended = true; timers.forEach(clearTimeout); skipHint.classList.remove('show'); resolveDone(); }
 
-    // ---- canvas: noise, the blast, and the emblem ----
-    var w = scr.clientWidth || window.innerWidth, h = scr.clientHeight || window.innerHeight, dpr = Math.min(1.5, window.devicePixelRatio || 1);
-    cvs.width = Math.round(w * dpr); cvs.height = Math.round(h * dpr);
-    var ctx = cvs.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var SZ = Math.min(w * .5, h * .42), cx = w / 2, cy = h * .39, lx = cx - SZ / 2, ly = cy - SZ / 2;
-    var L = null, RC = null, CC = null, GL = null, sd = 1;
+    var w = window.innerWidth, h = window.innerHeight, d = Math.min(lite ? 1 : 1.5, window.devicePixelRatio || 1);
+    cvs.width = Math.round(w * d); cvs.height = Math.round(h * d);
+    var ctx = cvs.getContext('2d'); ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.fillStyle = '#03060d'; ctx.fillRect(0, 0, w, h);
+    var cx0 = w / 2, cy0 = h * .44, S = Math.min(w * .6, h * .48), big = Math.max(w, h), fov = big * .33;
+
+    function showWordmark(instant) { if (instant) wmEl.classList.add('now'); wmEl.classList.add('on'); }
+
     var logo = new Image();
-    var logoReady = new Promise(function (res) { logo.onload = res; logo.onerror = res; });
+    var ready = new Promise(function (res) { logo.onload = res; logo.onerror = res; });
     logo.src = '/hub/logo.png?v=4';
-    logoReady.then(function () {
-      if (!logo.naturalWidth) return;
-      L = document.createElement('canvas'); L.width = L.height = Math.max(1, Math.round(SZ * dpr)); L.getContext('2d').drawImage(logo, 0, 0, L.width, L.height);
-      RC = tintOf(L, '#ff3366'); CC = tintOf(L, '#22e5ff'); sd = L.width / SZ;
-      // a soft halo: the emblem drawn tiny, then stretched back up
-      var gl = document.createElement('canvas'), gn = Math.max(10, Math.round(SZ / 12)); gl.width = gl.height = gn; gl.getContext('2d').drawImage(logo, gn * .2, gn * .2, gn * .6, gn * .6); GL = tintOf(gl, '#2f7bff');
-    });
-    function tintOf(src, col) { var c = document.createElement('canvas'); c.width = src.width; c.height = src.height; var x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return c; }
 
-    var noiseUntil = -1, boomAt = -1, logoAt = -1, nextMicro = 0, t0 = null, REV = .8, dirty = false;
-    function frame(now) {
-      if (!alive) return;
-      if (t0 === null) t0 = now;
-      var t = T = (now - t0) / 1000;
-      var busy = t < noiseUntil || (boomAt >= 0 && t - boomAt < 1.15) || (logoAt >= 0 && L);
-      if (!busy) { if (dirty) { ctx.clearRect(0, 0, w, h); dirty = false; } requestAnimationFrame(frame); return; }
-      dirty = true; ctx.clearRect(0, 0, w, h);
-      if (t < noiseUntil) {
-        for (var i = 0; i < 18; i++) { ctx.fillStyle = Math.random() < .5 ? 'rgba(56,189,248,.5)' : 'rgba(255,255,255,.35)'; ctx.fillRect(0, Math.random() * h, w, rand(1, 6)); }
+    if (opts.still) {
+      ready.then(function () {
+        if (logo.naturalWidth) { var s = S; ctx.drawImage(logo, cx0 - s / 2, cy0 - s / 2, s, s); }
+        showWordmark(true); finish();
+      });
+      return api();
+    }
+
+    ready.then(function () { if (alive) start(); });
+    if (!opts.quick) timers.push(setTimeout(function () { if (!ended) skipHint.classList.add('show'); }, 1400));
+
+    var skipNow = false;
+    function start() {
+      if (!logo.naturalWidth) { showWordmark(true); finish(); return; }
+      // timeline (seconds)
+      var WP = 1.0, WE = 1.22, ME = 1.9, C0 = 1.82, DUR = 1.0, TILT = .48, Rmax = big * .5, ARMS = 3;
+      function logoCanvas(size) { var c = document.createElement('canvas'); c.width = c.height = Math.max(1, Math.round(size * d)); c.getContext('2d').drawImage(logo, 0, 0, c.width, c.height); return c; }
+      function tint(src, col) { var c = document.createElement('canvas'); c.width = src.width; c.height = src.height; var x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return c; }
+      var L = logoCanvas(S), RC = tint(L, '#ff2d6f'), CC = tint(L, '#1fe0ff');
+
+      // emblem targets: every few pixels of the real logo becomes one particle
+      var P = [], buckets = [], maxEnd = 0, N = 0, i;
+      var PAL = ['#2f56c4', '#2f6ff0', '#3f8dff', '#5aaeff', '#86ccff', '#b4e1ff'];
+      function sprite(col) {
+        var n = Math.round(16 * d), c = document.createElement('canvas'); c.width = c.height = n;
+        var x = c.getContext('2d'), g = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+        g.addColorStop(0, col); g.addColorStop(.28, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, n, n); return c;
       }
-      if (boomAt >= 0 && t - boomAt < 1.15) {
-        [[0, 9], [.12, 4]].forEach(function (rw) {
-          var q = (t - boomAt - rw[0]) / 1.0; if (q <= 0 || q >= 1) return;
-          ctx.strokeStyle = 'rgba(170,225,255,' + (1 - q) + ')'; ctx.lineWidth = rw[1] * (1 - q) + 1;
-          ctx.beginPath(); ctx.arc(w / 2, h * .45, 10 + eOut(q) * Math.hypot(w, h) * .7, 0, Math.PI * 2); ctx.stroke();
-        });
-        var fl = 1 - (t - boomAt) / .28;
-        if (fl > 0) { ctx.fillStyle = 'rgba(235,248,255,' + fl + ')'; ctx.fillRect(0, 0, w, h); }
+      var SPR = PAL.map(sprite), WHITE = sprite('#ffffff');
+      if (!opts.quick) {
+        var res = Math.max(60, Math.round(S)), off = document.createElement('canvas'); off.width = off.height = res;
+        var o = off.getContext('2d'); o.drawImage(logo, 0, 0, res, res);
+        var px = o.getImageData(0, 0, res, res).data, opaque = 0;
+        for (i = 3; i < px.length; i += 4) if (px[i] > 150) opaque++;
+        var want = lite ? 700 : Math.round(Math.min(1700, Math.max(900, w * h / 520))), step = Math.max(1, Math.sqrt(opaque / want)), sc = S / res, targets = [];
+        for (var y = 0; y < res; y += step) for (var x = 0; x < res; x += step) {
+          var xi = x | 0, yi = y | 0, k = (yi * res + xi) * 4; if (px[k + 3] <= 150) continue;
+          var lum = (px[k] * .3 + px[k + 1] * .59 + px[k + 2] * .11) / 255, tx = cx0 - S / 2 + xi * sc, ty = cy0 - S / 2 + yi * sc;
+          targets.push({ tx: tx, ty: ty, r1: Math.hypot(tx - cx0, ty - cy0), a1: Math.atan2(ty - cy0, tx - cx0), b: Math.min(PAL.length - 1, Math.floor(lum * PAL.length * 1.15)) });
+        }
+        N = targets.length;
+        var gal = [];
+        for (i = 0; i < N; i++) {
+          var rr = Rmax * (.03 + .97 * Math.pow(Math.random(), 1.35)), f01 = rr / Rmax, spread = (Math.random() + Math.random() + Math.random() - 1.5) * (.55 - .3 * f01);
+          gal.push({ rg: rr * (1 + rand(-.05, .05)), th0: (i % ARMS) * TWO / ARMS + f01 * 4.6 + spread, om: .3 + 1.3 * Math.pow(1 - f01, 1.6) });
+        }
+        // inner galaxy stars land on inner emblem pixels, so nothing crosses on the way in
+        gal.sort(function (a, b) { return a.rg - b.rg; }); targets.sort(function (a, b) { return a.r1 - b.r1; });
+        buckets = PAL.map(function () { return []; });
+        for (i = 0; i < N; i++) {
+          var g0 = gal[i], T0 = targets[i], del = (T0.r1 / (S * .72)) * .42 + Math.random() * .14, ts = C0 + del, ths = g0.th0 + g0.om * (ts - WE);
+          var p = { tx: T0.tx, ty: T0.ty, r1: T0.r1, rg: g0.rg, th0: g0.th0, om: g0.om, ts: ts, ths: ths, land: -1, b: T0.b, sx: 0, sy: 0, fresh: true,
+            dA: (((T0.a1 - ths) % TWO) + TWO) % TWO + TWO * (g0.rg > Rmax * .4 ? 1 : 0),
+            gsz: 1.1 + 2.2 * Math.random() * (1 - g0.rg / Rmax * .6), lsz: Math.max(1.5, step * sc * .78),
+            x3: rand(-1, 1) * 1600, y3: rand(-1, 1) * 1600, z: rand(40, 1000) };
+          maxEnd = Math.max(maxEnd, ts + DUR); P.push(p); buckets[p.b].push(p);
+        }
       }
-      if (logoAt >= 0 && L) drawLogo(t);
-      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      function warpStar(p) { p.x3 = rand(-1, 1) * 1600; p.y3 = rand(-1, 1) * 1600; p.z = 1000; p.fresh = true; }
+      var orb = []; for (i = 0; i < (lite ? 36 : 64); i++) orb.push({ th: rand(0, TWO), sp: rand(.35, .8), rx: S * rand(.62, .84), sz: rand(1.1, 2.2) });
+      var sparks = [], stride = lite ? 2 : 1, ft1 = [], ft2 = [], landed = 0, G = 4, lines = [[], [], [], []];
+      var XF = opts.quick ? 0 : null, LOCK = opts.quick ? .12 : null, wmShown = false, doneAt = -1;
+
+      function orbiters(front, t, a) {
+        if (a <= 0) return; ctx.fillStyle = '#c4e9ff';
+        for (var i = 0; i < orb.length; i++) {
+          var O = orb[i], th = O.th + t * O.sp, s = Math.sin(th), c = Math.cos(th); if ((s > 0) !== front) continue;
+          var z = s > 0 ? 1.35 : .7; ctx.globalAlpha = a * (s > 0 ? .95 : .35);
+          ctx.fillRect(cx0 + c * O.rx - O.sz * z / 2, cy0 + s * O.rx * .22 - c * O.rx * .16 - O.sz * z / 2, O.sz * z, O.sz * z);
+        }
+        ctx.globalAlpha = 1;
+      }
+      function flare(fi, cy) {
+        if (fi < .01) return;
+        var gr = ctx.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(.5, 'rgba(205,235,255,' + (.9 * fi) + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gr; ctx.fillRect(0, cy - 1.3, w, 2.6); ctx.globalAlpha = .25; ctx.fillRect(0, cy - 18, w, 36); ctx.globalAlpha = 1;
+      }
+
+      var t0 = null, last = 0;
+      function frame(now) {
+        if (!alive) return;
+        if (t0 === null) { t0 = last = now; }
+        var dt = Math.min(.05, (now - last) / 1000), f = dt * 60; last = now;
+        var t = (now - t0) / 1000;
+        if (skipNow) { skipNow = false; XF = t - 1; LOCK = t - 5; P.length = 0; buckets = []; sparks = []; }
+        var after = LOCK === null ? -1 : t - LOCK;
+
+        // drop quality if the device is struggling (once during the jump, once with the galaxy on screen)
+        if (!opts.quick) {
+          if (t > .25 && t < 1.1) { ft1.push(dt); if (ft1.length === 30) { var m1 = ft1.slice().sort()[15]; if (m1 > .028) stride = Math.max(stride, 2); if (m1 > .045) stride = 3; } }
+          if (t > ME && t < ME + .7) { ft2.push(dt); if (ft2.length === 20) { var m2 = ft2.slice().sort()[10]; if (m2 > .03) stride = Math.max(stride, 2); if (m2 > .045) stride = 3; } }
+        }
+
+        var v = t < WP ? 1.5 + Math.pow(t / WP, 2.6) * 110 : .3 + 110 * Math.exp(-(t - WP) * 13), k = clamp((v - 1.5) / 110);
+        var mo = smooth((t - WE) / (ME - WE)), live = !opts.quick && P.length > 0;
+        var shake = live && t < WE ? (k > .4 ? k * 2.2 : 0) : after > 0 && after < .35 ? 6 * (1 - after / .35) : 0;
+        var sx = shake ? rand(-1, 1) * shake : 0, sy = shake ? rand(-1, 1) * shake : 0, cx = cx0 + sx, cy = cy0 + sy;
+
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(3,6,13,' + (!live ? .72 : t < WE ? .45 : after > 0 ? .72 : t < ME ? lerp(.4, .26, mo) : .26) + ')'; ctx.fillRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'lighter';
+
+        if (live) {
+          var gk = t < WP ? k : t < WE ? lerp(1, .9, (t - WP) / (WE - WP)) : (1 - mo) * .9;
+          if (gk > .02) {
+            var rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, big * .6);
+            rg.addColorStop(0, 'rgba(190,225,255,' + (.03 + .26 * gk * gk) + ')'); rg.addColorStop(.1, 'rgba(96,165,250,' + (.09 * gk) + ')'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+          }
+          if (t > WP - .2 && t < WP + .9) flare(t < WP ? (t - (WP - .2)) / .2 * .8 : .8 * Math.exp(-(t - WP) * 4), cy0);
+        }
+
+        var la = XF === null ? 0 : clamp((t - XF) / (opts.quick ? .35 : .5));
+        var pa = (1 - la * .85) * (after > 0 ? clamp(1 - after / .35) : 1);
+        if (live && pa > 0) {
+          for (var g = 0; g < G; g++) lines[g].length = 0;
+          for (var pass = 0; pass < 2; pass++) {
+            ctx.globalCompositeOperation = pass ? 'source-over' : 'lighter';
+            for (var bi = 0; bi < buckets.length; bi++) {
+              var bk = buckets[bi], spr = SPR[bi], base = pa * (bi === 0 ? .75 : 1);
+              for (var j = 0; j < bk.length; j += stride) {
+                var q = bk[j], u = (t - q.ts) / DUR, X, Y, sz, al = base;
+                if (pass === 0 && u >= 1) continue; if (pass === 1 && u < 1) continue;
+                if (u <= 0) {
+                  var th = q.th0 + q.om * (t - WE);
+                  if (t < WE) {
+                    q.z -= v * f;
+                    if (t < WP && q.z < 1) warpStar(q); else if (q.z < 40) q.z = 40;
+                    X = cx + q.x3 / q.z * fov; Y = cy + q.y3 / q.z * fov;
+                    if (t < WP && (X < -80 || X > w + 80 || Y < -80 || Y > h + 80)) { warpStar(q); X = cx + q.x3 / q.z * fov; Y = cy + q.y3 / q.z * fov; }
+                    sz = 0; al = 0;
+                  } else {
+                    if (q.wr0 == null) {
+                      var ox = q.x3 / q.z * fov, oy = q.y3 / q.z * fov;
+                      q.wr0 = Math.min(Math.hypot(ox, oy), big * .72);
+                      q.off = (((th - Math.atan2(oy, ox)) % TWO) + TWO) % TWO;
+                    }
+                    var mo2 = smooth((t - WE) / (ME - WE)), an0 = th - q.off * (1 - mo2), r0 = lerp(q.wr0, q.rg, mo2);
+                    X = cx + r0 * Math.cos(an0); Y = cy + r0 * Math.sin(an0) * lerp(1, TILT, mo2); sz = q.gsz * Math.min(1, .35 + mo2); al = base * Math.pow(mo2, .6);
+                  }
+                } else if (u < 1) {
+                  var e = eInOut(u), ang = q.ths + q.om * u * DUR * (1 - e) + q.dA * e, r = lerp(q.rg, q.r1, e);
+                  X = cx + r * Math.cos(ang); Y = cy + r * Math.sin(ang) * lerp(TILT, 1, e); sz = lerp(q.gsz, q.lsz, e); al = base * (1 - .4 * e);
+                } else {
+                  if (q.land < 0) { q.land = t; landed++; }
+                  X = q.tx + sx; Y = q.ty + sy; sz = q.lsz; al = base * .9;
+                }
+                if (pass === 0 && mo < 1 && !q.fresh) lines[Math.min(G - 1, Math.floor(clamp(1 - q.z / 1000) * G))].push(q.sx, q.sy, X, Y);
+                q.fresh = false; q.sx = X; q.sy = Y;
+                if (al > .01 && sz > .3) { if (stride > 1) sz *= 1.3; ctx.globalAlpha = al; ctx.drawImage(spr, X - sz, Y - sz, sz * 2, sz * 2); }
+              }
+            }
+          }
+          if (mo < 1) {
+            ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+            ctx.strokeStyle = 'rgb(' + Math.round(lerp(235, 120, k)) + ',' + Math.round(lerp(245, 200, k)) + ',255)';
+            for (g = 0; g < G; g++) {
+              var arr = lines[g]; if (!arr.length) continue; var nr = (g + .5) / G;
+              ctx.globalAlpha = clamp(nr * 1.5) * (1 - mo); ctx.lineWidth = .5 + nr * 2.2 * (.4 + k);
+              ctx.beginPath(); for (var a = 0; a < arr.length; a += 4) { ctx.moveTo(arr[a], arr[a + 1]); ctx.lineTo(arr[a + 2], arr[a + 3]); } ctx.stroke();
+            }
+          }
+          ctx.globalCompositeOperation = 'lighter';
+          for (var j2 = 0; j2 < P.length; j2 += stride) {
+            var q3 = P[j2]; if (q3.land < 0 || t - q3.land >= .22) continue;
+            ctx.globalAlpha = pa * (1 - (t - q3.land) / .22) * .32; var z3 = q3.lsz * 1.5;
+            ctx.drawImage(WHITE, q3.tx + sx - z3, q3.ty + sy - z3, z3 * 2, z3 * 2);
+          }
+          ctx.globalAlpha = 1;
+          if (XF === null && landed > N * .6 / stride) XF = t;
+          if (XF !== null && LOCK === null && t - XF > .45) LOCK = t;
+        }
+
+        if (la > 0) {
+          var bob = after > 1 ? Math.sin((after - 1) * 1.3) * 3 : 0, scl = after > 0 ? 1 + .1 * Math.exp(-after * 5) * Math.cos(after * 12) : 1, s2 = S * scl, fy = cy + bob;
+          var hg = ctx.createRadialGradient(cx, fy, S * .1, cx, fy, S * .8 * scl);
+          hg.addColorStop(0, 'rgba(47,123,255,' + (la * (.085 + .02 * Math.sin(t * 2))) + ')'); hg.addColorStop(1, 'rgba(47,123,255,0)');
+          ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = hg; ctx.fillRect(cx - S, fy - S, S * 2, S * 2);
+          if (after > 0) orbiters(false, t, clamp((after - .2) / .7));
+          var dd = after > 0 ? 16 * Math.exp(-after * 4.5) : 0;
+          if (dd > .5) { ctx.globalAlpha = la * .7; ctx.drawImage(RC, cx - s2 / 2 - dd, fy - s2 / 2, s2, s2); ctx.drawImage(CC, cx - s2 / 2 + dd, fy - s2 / 2, s2, s2); }
+          ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = la; ctx.drawImage(L, cx - s2 / 2, fy - s2 / 2, s2, s2);
+          if (la < 1) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (1 - la) * la * .8; ctx.drawImage(L, cx - s2 / 2, fy - s2 / 2, s2, s2); }
+          ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
+          if (after > 0) orbiters(true, t, clamp((after - .2) / .7));
+        }
+        if (after >= 0) {
+          if (live && !sparks.length && after < .05) for (var n2 = 0; n2 < (stride > 1 ? 60 : 110); n2++) {
+            var Q = P[(Math.random() * N) | 0], ang2 = Math.atan2(Q.ty - cy0, Q.tx - cx0) + rand(-.3, .3), spd = rand(2, 9);
+            sparks.push({ x: Q.tx, y: Q.ty, vx: Math.cos(ang2) * spd, vy: Math.sin(ang2) * spd, life: rand(.5, 1.1), age: 0 });
+          }
+          [[0, 7], [.12, 3]].forEach(function (rw) {
+            var q2 = clamp((after - rw[0]) / .95); if (q2 <= 0 || q2 >= 1) return;
+            ctx.strokeStyle = 'rgba(150,210,255,' + ((1 - q2) * .45) + ')'; ctx.lineWidth = rw[1] * (1 - q2) + .6;
+            ctx.beginPath(); ctx.arc(cx, cy, S * .32 + eOut(q2) * Math.hypot(w, h) * .7, 0, TWO); ctx.stroke();
+          });
+          ctx.lineWidth = 1.4;
+          sparks = sparks.filter(function (sp) {
+            sp.age += dt; if (sp.age > sp.life) return false;
+            sp.vx *= Math.pow(.95, f); sp.vy *= Math.pow(.95, f); sp.x += sp.vx * f; sp.y += sp.vy * f;
+            ctx.strokeStyle = 'rgba(190,230,255,' + (1 - sp.age / sp.life) + ')'; ctx.beginPath(); ctx.moveTo(sp.x, sp.y); ctx.lineTo(sp.x - sp.vx * 2.2, sp.y - sp.vy * 2.2); ctx.stroke(); return true;
+          });
+          var fl2 = clamp(1 - after / .22);
+          if (fl2 > 0) { var fg = ctx.createRadialGradient(cx, cy, 0, cx, cy, S * 1.1); fg.addColorStop(0, 'rgba(160,205,255,' + (.3 * fl2) + ')'); fg.addColorStop(1, 'rgba(120,180,255,0)'); ctx.fillStyle = fg; ctx.fillRect(0, 0, w, h); }
+          if (!wmShown && after > .2) { wmShown = true; showWordmark(after > 2); doneAt = t + (after > 2 ? 0 : .75); }
+        }
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+        if (doneAt >= 0 && t >= doneAt) finish();
+        requestAnimationFrame(frame);
+      }
       requestAnimationFrame(frame);
     }
 
-    function floorGlow(a) {
-      if (a <= 0) return;
-      ctx.save(); ctx.translate(cx, ly + SZ * 1.02); ctx.scale(1, .14);
-      var g = ctx.createRadialGradient(0, 0, 0, 0, 0, SZ * .62);
-      g.addColorStop(0, 'rgba(96,165,250,' + a + ')'); g.addColorStop(.5, 'rgba(37,99,235,' + (a * .4) + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(-SZ, -SZ, SZ * 2, SZ * 2); ctx.restore();
+    function api() {
+      return {
+        done: done,
+        skip: function () { if (ended) return; skipNow = true; skipHint.classList.remove('show'); },
+        waiting: function () { sub.textContent = 'Loading'; sub.classList.add('wait'); },
+        exit: function () { skipHint.classList.remove('show'); setTimeout(function () { alive = false; }, 900); return Promise.resolve(); }
+      };
     }
-
-    // The emblem is drawn on by a scan beam, blooms once, then sits with a slow phosphor glow.
-    function drawLogo(t) {
-      var u = t - logoAt; if (u < 0) return;
-      floorGlow(clamp((u - .35) / .6) * (.5 + .08 * Math.sin(t * 1.8)));
-      if (u < REV) {
-        var p = u / REV, by = SZ * (1 - Math.pow(1 - p, 2)), d = 8 * (1 - p);
-        if (by > 1) {
-          ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .55 * (1 - p);
-          ctx.drawImage(RC, 0, 0, L.width, by * sd, lx - d, ly, SZ, by); ctx.drawImage(CC, 0, 0, L.width, by * sd, lx + d, ly, SZ, by);
-          ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-          ctx.drawImage(L, 0, 0, L.width, by * sd, lx, ly, SZ, by);
-          var hb = Math.min(by, SZ * .09);
-          ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .75;
-          ctx.drawImage(L, 0, (by - hb) * sd, L.width, hb * sd, lx, ly + by - hb, SZ, hb);
-        }
-        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1;
-        var g = ctx.createLinearGradient(lx - SZ * .3, 0, lx + SZ * 1.3, 0);
-        g.addColorStop(0, 'rgba(160,220,255,0)'); g.addColorStop(.5, 'rgba(225,245,255,.95)'); g.addColorStop(1, 'rgba(160,220,255,0)');
-        ctx.fillStyle = g; ctx.fillRect(lx - SZ * .3, ly + by - 1.5, SZ * 1.6, 3);
-        ctx.globalAlpha = .28; ctx.fillRect(lx - SZ * .3, ly + by - 9, SZ * 1.6, 18);
-        return;
-      }
-      var v = u - REV, bloom = v < .7 ? Math.sin(clamp(v / .7) * Math.PI) : 0, sc = 1 + .03 * bloom, s2 = SZ * sc;
-      var breathe = .08 * Math.sin(t * 1.8), rg = ctx.createRadialGradient(cx, cy, SZ * .1, cx, cy, SZ * .78 * sc);
-      rg.addColorStop(0, 'rgba(47,123,255,' + (.26 + breathe + .3 * bloom) + ')'); rg.addColorStop(1, 'rgba(47,123,255,0)');
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1; ctx.fillStyle = rg; ctx.fillRect(cx - SZ, cy - SZ, SZ * 2, SZ * 2);
-      ctx.globalAlpha = .16 + breathe * .6 + .35 * bloom;
-      ctx.drawImage(GL, cx - SZ * sc, cy - SZ * sc, SZ * 2 * sc, SZ * 2 * sc);
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-      ctx.drawImage(L, cx - s2 / 2, cy - s2 / 2, s2, s2);
-      if (bloom > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .4 * bloom; ctx.drawImage(L, cx - s2 / 2, cy - s2 / 2, s2, s2); }
-      // a rare, tiny CRT hiccup keeps the glass feeling alive
-      if (t > nextMicro + .07) nextMicro = t + rand(5, 9);
-      else if (t > nextMicro) {
-        var my = rand(0, SZ * .85), mh = rand(5, 16), mo = rand(-10, 10);
-        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(lx - 14, ly + my, SZ + 28, mh);
-        ctx.drawImage(L, 0, my * sd, L.width, mh * sd, lx + mo, ly + my, SZ, mh);
-        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .6;
-        ctx.drawImage(RC, 0, my * sd, L.width, mh * sd, lx + mo - 4, ly + my, SZ, mh); ctx.drawImage(CC, 0, my * sd, L.width, mh * sd, lx + mo + 4, ly + my, SZ, mh);
-      }
-    }
-    requestAnimationFrame(frame);
-
-    // ---- terminal ----
-    function render(lines, partial) { term.innerHTML = lines.join('\n') + (partial != null ? (lines.length ? '\n' : '') + partial : '') + '<span class="tc">\u2588</span>'; }
-    function artSize() {
-      var probe = document.createElement('span'); probe.className = 'art'; probe.style.fontSize = '20px'; probe.style.display = 'inline-block';
-      probe.textContent = ART.reduce(function (a, b) { return b.length > a.length ? b : a; }, ''); term.appendChild(probe);
-      var pw = probe.offsetWidth || 1; probe.remove();
-      var base = parseFloat(getComputedStyle(term).fontSize) || 24;
-      return Math.max(6, Math.min(base * 1.05, 20 * (term.clientWidth * .98) / pw));
-    }
-    function artBlock(n, fs, hot) {
-      return '<span class="art' + (hot ? '' : ' lit') + '" style="font-size:' + fs.toFixed(2) + 'px">' + ART.slice(0, n).map(function (l, k) { return k === n - 1 && hot ? '<span class="hot">' + esc(l) + '</span>' : esc(l); }).join('\n') + '</span>';
-    }
-
-    // ---- wordmark: letters built once so each can land on its own ----
-    word.textContent = '';
-    var keys = 'SCROLLHUB'.split('').map(function (ch, i) { var s = document.createElement('span'); s.className = 'k' + (i >= 6 ? ' h' : ''); s.textContent = ch; word.appendChild(s); return s; });
-    function typeWord(n, instant) { keys.forEach(function (k, i) { if (i < n && !k.classList.contains('in')) { k.classList.add('in'); if (instant) k.classList.add('now'); } k.classList.toggle('last', i === n - 1); }); }
-    function finishBrand() { keys.forEach(function (k) { k.classList.remove('last'); }); rule.classList.add('show'); tag.textContent = 'SYSTEM READY'; tag.className = 'bs-start show'; }
-
-    function endState() {
-      if (ended) return; ended = true;
-      timers.forEach(clearTimeout); timers = [];
-      try { [scr, flash, dot].forEach(function (el) { el.getAnimations().forEach(function (a) { a.finish(); }); }); } catch (e) {}
-      scr.style.transform = 'none'; flash.style.opacity = '0'; dot.style.opacity = '0'; scr.classList.add('on');
-      term.style.opacity = '0'; skipHint.classList.remove('show');
-      noiseUntil = -1; boomAt = -1; logoAt = T - 5; nextMicro = T + 4;
-      typeWord(9, true); finishBrand();
-      resolveDone();
-    }
-
-    async function full() {
-      dot.animate([{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1)', offset: .6 }, { opacity: 0, transform: 'scale(3,.2)' }], { duration: 420, easing: 'ease-out', fill: 'both' });
-      scr.animate([
-        { transform: 'scale(0,.004)' },
-        { transform: 'scale(1,.004)', offset: .4 },
-        { transform: 'scale(1,1.03)', offset: .82 },
-        { transform: 'scale(1,1)' }
-      ], { duration: 820, delay: 300, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
-      flash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, delay: 700, fill: 'both' });
-      timers.push(setTimeout(function () { if (!ended) skipHint.classList.add('show'); }, 1600));
-      await wait(1150); scr.classList.add('on');
-
-      var lines = [];
-      for (var li = 0; li < LINES.length; li++) {
-        var txt = LINES[li][0], kind = LINES[li][1], s = '';
-        for (var c = 0; c < txt.length; c++) { s += txt[c]; render(lines, kind === 'hd' ? '<span class="hd">' + s + '</span>' : esc(s)); await wait(kind === 'hd' ? 26 : 15); }
-        if (kind === 'ok') {
-          var dots = '', nd = Math.max(2, 26 - txt.length);
-          for (var q = 0; q < nd; q++) { dots += '.'; render(lines, esc(s) + '<span class="dim">' + dots + '</span>'); await wait(6); }
-          await wait(110);
-          lines.push(esc(s) + '<span class="dim">' + dots + '</span> <span class="ok">OK</span>'); render(lines, null); await wait(90);
-        } else { lines.push(kind === 'hd' ? '<span class="hd">' + s + '</span>' : s); render(lines, null); await wait(110); }
-      }
-      await wait(260);
-
-      // BOOM
-      boomAt = T; noiseUntil = T + .45; term.classList.add('blast');
-      scr.animate([
-        { transform: 'translate(0,0) scale(1)' }, { transform: 'translate(-14px,9px) scale(1.035)', offset: .1 }, { transform: 'translate(12px,-10px) scale(1.02)', offset: .25 },
-        { transform: 'translate(-8px,5px) scale(1.01)', offset: .45 }, { transform: 'translate(5px,-3px)', offset: .7 }, { transform: 'translate(0,0) scale(1)' }
-      ], { duration: 520, easing: 'ease-out' });
-      await wait(240); term.style.opacity = '0';
-      await wait(420);
-
-      // the terminal comes back and mounts the proxy
-      term.classList.remove('blast'); lines = []; render(lines, ''); term.style.opacity = '1';
-      var fs = artSize(), cmd = '> mount proxy', s2 = '';
-      await wait(160);
-      for (var c2 = 0; c2 < cmd.length; c2++) { s2 += cmd[c2]; render(lines, esc(s2)); await wait(30); }
-      lines.push(esc(s2)); render(lines, null); await wait(200);
-      for (var r = 1; r <= ART.length; r++) { render(lines.concat([artBlock(r, fs, true)]), null); await wait(ART[r - 1] ? 55 : 30); }
-      lines.push(artBlock(ART.length, fs, false)); render(lines, null);
-      await wait(800);
-      var cmd2 = '> launch scrollhub', s3 = '';
-      for (var c3 = 0; c3 < cmd2.length; c3++) { s3 += cmd2[c3]; render(lines, esc(s3)); await wait(28); }
-      await wait(380);
-
-      // emblem
-      term.classList.add('blast'); noiseUntil = T + .22;
-      await wait(220); term.style.opacity = '0';
-      await logoReady; if (ended) return; logoAt = T; nextMicro = T + 6;
-      await wait(900);
-      for (var wi = 1; wi <= 9; wi++) { typeWord(wi); await wait(75); }
-      skipHint.classList.remove('show');
-      await wait(650); finishBrand();
-      await wait(550);
-      ended = true; resolveDone();
-    }
-
-    async function quick() {
-      scr.animate([{ transform: 'scale(1,.004)' }, { transform: 'scale(1,1)' }], { duration: 320, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
-      flash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, fill: 'both' });
-      scr.classList.add('on'); term.style.opacity = '0';
-      await wait(160); await logoReady; if (ended) return; logoAt = T; nextMicro = T + 6;
-      await wait(450); typeWord(9, true); finishBrand();
-      await wait(650);
-      ended = true; resolveDone();
-    }
-
-    if (opts.still) { endState(); }
-    else (opts.quick ? quick() : full()).catch(function () { endState(); });
-
-    return {
-      done: done,
-      skip: function () { if (!ended) endState(); },
-      waiting: function () { tag.textContent = 'LOADING'; tag.className = 'bs-start show wait'; },
-      exit: function () {
-        skipHint.classList.remove('show');
-        if (opts.still) { alive = false; return Promise.resolve(); }
-        flash.animate([{ opacity: 0 }, { opacity: 1, offset: .55 }, { opacity: 1 }], { duration: 440, fill: 'forwards' });
-        var a = scr.animate([
-          { transform: 'scale(1,1)' },
-          { transform: 'scale(1,.004)', offset: .6 },
-          { transform: 'scale(0,.004)' }
-        ], { duration: 440, easing: 'cubic-bezier(.6,0,.8,.4)', fill: 'forwards' });
-        return new Promise(function (res) { a.onfinish = function () { alive = false; res(); }; setTimeout(function () { alive = false; res(); }, 700); });
-      }
-    };
+    return api();
   };
 })();
