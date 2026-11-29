@@ -1864,9 +1864,6 @@ const HUB_ORIGINALS = [
   { id: 'scrollhub-racing', title: 'Scroll Racing', dev: 'ScrollHub Studios', tagline: 'Drift. Grab items. Beat seven rivals online.',
     desc: 'A top-down kart racer starring your own gim. Race up to eight players (bots fill empty places) across four tracks, drift through corners for mini turbos, grab item boxes and fire Pulses, Seekers and Zaps. Finish high to earn Scrolls.',
     tags: ['Racing', 'Multiplayer', 'Arcade'], players: '1 to 8', url: '/arcade?play=race', entry: '/arcade/bedwars/index.html', art: '/hub/art/racing.jpg', accent: '#3b82f6' },
-  { id: 'scrollhub-climb', title: 'Scroll Climb', dev: 'ScrollHub Studios', tagline: 'Climb. Don’t look down.',
-    desc: 'An Only Up-style vertical platformer starring your own gim. Race up to eight players to the top of a tall, procedurally built tower before the clock runs out. Jump between platforms, dodge movers and crumblers, and fall only drops you back to your last checkpoint, not the bottom.',
-    tags: ['Platformer', 'Multiplayer', 'Arcade'], players: '1 to 8', url: '/arcade?play=climb', entry: '/arcade/bedwars/index.html', art: '/hub/art/climb.jpg', accent: '#38bdf8' },
 ];
 const _hubHash = new Map(); // file -> { sig, h }
 function hubFileHash(rel) {
