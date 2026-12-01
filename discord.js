@@ -653,13 +653,7 @@ function voiceBroadcast(cid, obj, except) {
   const s = JSON.stringify(obj);
   for (const c of set) { if (c !== except && c.readyState === 1) { try { c.send(s); } catch {} } }
 }
-// Calls in text channels and DMs: everyone reading that chat sees who is in the call, so they can join.
-function roomUpdate(cid) {
-  if (!cid) return;
-  if (!cid.startsWith('dm:')) { const i = dc.channelIndex[cid], g = i && dc.guilds[i.guildId], c = g && (g.channels || []).find((x) => x.id === cid); if (!c || c.type === 'voice') return; }
-  const peers = voiceRoster(cid).map((p) => ({ uid: p.uid, name: p.name, avatar: p.avatar }));
-  wsBroadcastChannel(cid, { t: 'room', channel: cid, peers });
-}
+function roomUpdate() {} // (calls live in voice channels and DMs; nothing to announce in text channels)
 // People added to a call get a pass for that call's room, even if they can't open the chat it lives in (a DM between two others).
 const callPass = new Map(); // roomId -> Map(uid -> expiresAt)
 function hasPass(cid, uid) { const m = callPass.get(cid); const t = m && m.get(uid); return !!(t && t > Date.now()); }
@@ -715,7 +709,7 @@ export function handleDiscordUpgrade(req, socket, head) {
       ws.on('message', (raw) => {
         let d; try { d = JSON.parse(raw.toString()); } catch { return; }
         if (d.t === 'sub' && typeof d.channel === 'string') {
-          if (canAccessChannel(d.channel, ws.uid)) { ws.subs.add(d.channel); if (voiceRooms.has(d.channel)) { try { ws.send(JSON.stringify({ t: 'room', channel: d.channel, peers: voiceRoster(d.channel).map((p) => ({ uid: p.uid, name: p.name, avatar: p.avatar })) })); } catch {} } }
+          if (canAccessChannel(d.channel, ws.uid)) ws.subs.add(d.channel);
         } else if (d.t === 'unsub') { ws.subs.delete(d.channel); }
         else if (d.t === 'typing' && typeof d.channel === 'string') {
           if (canAccessChannel(d.channel, ws.uid)) { const o = JSON.stringify({ t: 'typing', channel: d.channel, uid: ws.uid, name: ws.uname }); for (const c of conns) if (c !== ws && c.readyState === 1 && c.subs && c.subs.has(d.channel)) { try { c.send(o); } catch {} } }

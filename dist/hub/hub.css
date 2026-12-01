@@ -1270,3 +1270,12 @@ button.nav-g .ic { width: 14px; height: 14px; transition: transform .18s var(--e
   .side { scrollbar-width: thin; } .side::-webkit-scrollbar { display: block; width: 6px; }
 }
 .addp-n span.any { color: var(--text2); }
+
+/* voice channel page: everyone as tiles, camera and screen share on top of regular voice */
+.dc-callpanel.stage { flex: 1; height: auto; min-height: 0; border-bottom: 0; background: rgba(2, 6, 16, .35); padding: 14px 16px 76px; }
+.dc-vjoin { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
+.dc-vjoin .vj-ic { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: rgba(59, 130, 246, .14); border: 1px solid rgba(96, 165, 250, .3); } .dc-vjoin .vj-ic svg { width: 34px; height: 34px; color: #93c5fd; }
+.dc-vjoin h3 { margin: 8px 0 0; font-size: 22px; } .dc-vjoin p { margin: 0 0 10px; color: var(--text2); max-width: 46ch; }
+.dc-vjoin .vj-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.dc-top .hs svg { width: 20px; height: 20px; vertical-align: -3px; }
+.dc-callbar .iconbtn.on { background: #2563eb; color: #fff; }
