@@ -34,7 +34,7 @@
 
     var logo = new Image();
     var ready = new Promise(function (res) { logo.onload = res; logo.onerror = res; });
-    logo.src = '/hub/logo.png?v=4';
+    logo.src = '/hub/logo-hd.png?v=1'; // lossless and big enough for 2x screens (the .webp copy of logo.png is lossy)
 
     if (opts.still) {
       ready.then(function () {
@@ -94,7 +94,7 @@
           var g0 = gal[i], T0 = targets[i], del = (T0.r1 / (S * .72)) * .42 + Math.random() * .14, ts = C0 + del, ths = g0.th0 + g0.om * (ts - WE);
           var p = { tx: T0.tx, ty: T0.ty, r1: T0.r1, rg: g0.rg, th0: g0.th0, om: g0.om, ts: ts, ths: ths, land: -1, b: T0.b, sx: 0, sy: 0, fresh: true,
             dA: (((T0.a1 - ths) % TWO) + TWO) % TWO + TWO * (g0.rg > Rmax * .4 ? 1 : 0),
-            gsz: 1.1 + 2.2 * Math.random() * (1 - g0.rg / Rmax * .6), lsz: Math.max(1.5, step * sc * .78),
+            gsz: 1.1 + 2.2 * Math.random() * (1 - g0.rg / Rmax * .6), lsz: Math.max(1.2, step * sc * .5), // small, separate dots: big overlapping glows read as a blur
             x3: rand(-1, 1) * 1600, y3: rand(-1, 1) * 1600, z: rand(40, 1000) };
           maxEnd = Math.max(maxEnd, ts + DUR); P.push(p); buckets[p.b].push(p);
         }
@@ -154,8 +154,8 @@
           if (t > WP - .2 && t < WP + .9) flare(t < WP ? (t - (WP - .2)) / .2 * .8 : .8 * Math.exp(-(t - WP) * 4), cy0);
         }
 
-        var la = XF === null ? 0 : clamp((t - XF) / (opts.quick ? .35 : .5));
-        var pa = (1 - la * .85) * (after > 0 ? clamp(1 - after / .35) : 1);
+        var la = XF === null ? 0 : clamp((t - XF) / (opts.quick ? .3 : .4));
+        var pa = (1 - la) * (after > 0 ? clamp(1 - after / .25) : 1);
         if (live && pa > 0) {
           for (var g = 0; g < G; g++) lines[g].length = 0; for (g = 0; g < gl.length; g++) gl[g].length = 0;
           for (var pass = 0; pass < 2; pass++) {
@@ -192,7 +192,7 @@
                 if (pass === 0 && u <= 0 && t >= WE && !q.fresh && al > .02) { var gb = gl[bi]; gb.push(q.sx, q.sy, X, Y); } // galaxy: a smooth streak from last frame, not a row of dots
                 if (pass === 0 && mo < 1 && !q.fresh) lines[Math.min(G - 1, Math.floor(clamp(1 - q.z / 1000) * G))].push(q.sx, q.sy, X, Y);
                 q.fresh = false; q.sx = X; q.sy = Y;
-                if (al > .01 && sz > .3) { if (stride > 1) sz *= 1.3; ctx.globalAlpha = al; ctx.drawImage(spr, X - sz, Y - sz, sz * 2, sz * 2); }
+                if (al > .01 && sz > .3) { if (stride > 1 && u < 1) sz *= 1.3; ctx.globalAlpha = al; ctx.drawImage(spr, X - sz, Y - sz, sz * 2, sz * 2); }
               }
             }
           }
@@ -220,7 +220,7 @@
             ctx.drawImage(WHITE, q3.tx + sx - z3, q3.ty + sy - z3, z3 * 2, z3 * 2);
           }
           ctx.globalAlpha = 1;
-          if (XF === null && landed > N * .6 / stride) XF = t;
+          if (XF === null && landed > N * .4 / stride) XF = t; // bring the sharp logo in early
           if (XF !== null && LOCK === null && t - XF > .45) LOCK = t;
         }
 
@@ -231,9 +231,9 @@
           ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = hg; ctx.fillRect(cx - S, fy - S, S * 2, S * 2);
           if (after > 0) orbiters(false, t, clamp((after - .2) / .7));
           var dd = after > 0 ? 16 * Math.exp(-after * 4.5) : 0;
-          if (dd > .5) { ctx.globalAlpha = la * .7; ctx.drawImage(RC, cx - s2 / 2 - dd, fy - s2 / 2, s2, s2); ctx.drawImage(CC, cx - s2 / 2 + dd, fy - s2 / 2, s2, s2); }
+          
           ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = la; ctx.drawImage(L, cx - s2 / 2, fy - s2 / 2, s2, s2);
-          if (la < 1) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (1 - la) * la * .8; ctx.drawImage(L, cx - s2 / 2, fy - s2 / 2, s2, s2); }
+          
           ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
           if (after > 0) orbiters(true, t, clamp((after - .2) / .7));
         }
