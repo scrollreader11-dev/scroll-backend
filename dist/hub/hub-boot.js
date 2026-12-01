@@ -36,12 +36,45 @@
     return h('div', { class: 'rc-box' }, [h('code', { class: 'rc-code', text: code }), copy]);
   };
 
+  // The sign-in and error screens use the boot's look: the scroll logo over the same deep-space galaxy.
+  function brandMark() {
+    var word = h('div', { class: 'lg-word', 'aria-hidden': 'true' });
+    'SCROLLHUB'.split('').forEach(function (c, i) { word.appendChild(h('span', { class: 'ch' + (i > 5 ? ' h' : ''), style: '--i:' + i, text: c })); });
+    return h('div', { class: 'lg-brand' }, [h('div', { class: 'lg-glow' }), h('img', { class: 'lg-logo', src: '/hub/logo.png?v=4', alt: 'ScrollHub', draggable: 'false' }), word]);
+  }
+  function spaceBg(host) {
+    var cv = $('.lg-space', host); if (cv) return; cv = h('canvas', { class: 'lg-space', 'aria-hidden': 'true' }); host.insertBefore(cv, host.firstChild);
+    var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; } // same sky every time
+    function draw() {
+      if (!cv.isConnected) { window.removeEventListener('resize', onR); return; }
+      var w = window.innerWidth, ht = window.innerHeight, d = Math.min(2, window.devicePixelRatio || 1); seed = 7;
+      cv.width = Math.round(w * d); cv.height = Math.round(ht * d); var x = cv.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0);
+      x.fillStyle = '#03060d'; x.fillRect(0, 0, w, ht);
+      var cx = w / 2, cy = ht * .44, big = Math.max(w, ht), R = big * .5, i;
+      var gl = x.createRadialGradient(cx, cy, 0, cx, cy, big * .55); gl.addColorStop(0, 'rgba(59,130,246,.22)'); gl.addColorStop(.35, 'rgba(37,99,235,.08)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = gl; x.fillRect(0, 0, w, ht);
+      var n = Math.min(900, Math.round(w * ht / 2600));
+      for (i = 0; i < n; i++) { x.globalAlpha = .15 + rnd() * .55; x.fillStyle = rnd() < .2 ? '#9fd0ff' : '#dbe8ff'; var r = rnd() < .08 ? 1.3 : .7; x.beginPath(); x.arc(rnd() * w, rnd() * ht, r, 0, 6.283); x.fill(); }
+      // the galaxy from the boot, resting: three arms, tilted, dim enough that the form reads on top
+      var PAL = ['#2f56c4', '#2f6ff0', '#3f8dff', '#5aaeff', '#86ccff', '#b4e1ff'];
+      x.globalCompositeOperation = 'lighter';
+      for (i = 0; i < 1400; i++) {
+        var f = .03 + .97 * Math.pow(rnd(), 1.35), rr = R * f, sp = (rnd() + rnd() + rnd() - 1.5) * (.55 - .3 * f), th = (i % 3) * 2.094 + f * 4.6 + sp;
+        var px = cx + rr * Math.cos(th), py = cy + rr * Math.sin(th) * .48;
+        x.globalAlpha = Math.min(1, (.3 + .6 * (1 - f)) * (.6 + rnd() * .4)); x.fillStyle = PAL[Math.min(5, Math.floor((1 - f) * 6.5))];
+        x.beginPath(); x.arc(px, py, .6 + 1.4 * rnd() * (1 - f * .6), 0, 6.283); x.fill();
+      }
+      x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    }
+    var onR = Hub.debounce ? Hub.debounce(draw, 150) : draw; window.addEventListener('resize', onR); draw();
+  }
+
   // ---------- sign in ----------
   function showLogin(opts) {
-    opts = opts || {}; var host = $('#login'); Hub.clear(host); host.hidden = false; $('#app').classList.remove('on');
+    opts = opts || {}; var host = $('#login'); Hub.clear(host); host.hidden = false; $('#app').classList.remove('on'); spaceBg(host);
     var mode = Hub.locked() ? 'guest' : 'signin', card = h('div', { class: 'login-card' }), shownCode = '';
     function build() {
-      Hub.clear(card); card.appendChild(glossLogo(true));
+      Hub.clear(card); card.appendChild(brandMark());
       if (mode === 'guest') {
         var nick = h('input', { class: 'input', id: 'lgNick', placeholder: 'Pick a nickname', maxlength: '16', autocomplete: 'nickname', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Nickname' }), err = h('div', { class: 'err', role: 'alert' });
         var f = h('form', { novalidate: true }, [h('label', { class: 'field' }, [h('span', { text: 'Nickname' }), nick]), err, h('button', { class: 'btn primary block', type: 'submit', style: 'height:48px' }, 'Continue')]);
@@ -438,6 +471,7 @@
   // videos and stop painting the hub (html.playing hides it), then bring it all back on close.
   function gameMode(on) {
     document.documentElement.classList.toggle('playing', on);
+    Hub.emit && Hub.emit('playing', on);
     ['bgv', 'bgweb'].forEach(function (id) { var v = document.getElementById(id); if (!v) return; if (on) { try { v.pause(); } catch (e) {} } });
     if (!on) { Hub.syncVideo(); Hub.applyTheme && Hub.applyTheme(); }
   }
@@ -517,8 +551,8 @@
     requestAnimationFrame(f);
   }
   function showFatal() {
-    var host = $('#login'); host.hidden = false; Hub.clear(host);
-    host.appendChild(h('div', { class: 'login-card' }, [glossLogo(true), h('h1', { text: 'Cannot reach ScrollHub' }), h('p', { class: 'sub', text: 'Check your connection and try again.' }), h('button', { class: 'btn primary block', type: 'button', style: 'height:48px', text: 'Try again', onclick: function () { location.reload(); } })]));
+    var host = $('#login'); host.hidden = false; Hub.clear(host); spaceBg(host);
+    host.appendChild(h('div', { class: 'login-card' }, [brandMark(), h('h1', { text: 'Cannot reach ScrollHub' }), h('p', { class: 'sub', text: 'Check your connection and try again.' }), h('button', { class: 'btn primary block', type: 'button', style: 'height:48px', text: 'Try again', onclick: function () { location.reload(); } })]));
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

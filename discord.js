@@ -653,12 +653,24 @@ function voiceBroadcast(cid, obj, except) {
   const s = JSON.stringify(obj);
   for (const c of set) { if (c !== except && c.readyState === 1) { try { c.send(s); } catch {} } }
 }
+// Calls in text channels and DMs: everyone reading that chat sees who is in the call, so they can join.
+function roomUpdate(cid) {
+  if (!cid) return;
+  if (!cid.startsWith('dm:')) { const i = dc.channelIndex[cid], g = i && dc.guilds[i.guildId], c = g && (g.channels || []).find((x) => x.id === cid); if (!c || c.type === 'voice') return; }
+  const peers = voiceRoster(cid).map((p) => ({ uid: p.uid, name: p.name, avatar: p.avatar }));
+  wsBroadcastChannel(cid, { t: 'room', channel: cid, peers });
+}
+// People added to a call get a pass for that call's room, even if they can't open the chat it lives in (a DM between two others).
+const callPass = new Map(); // roomId -> Map(uid -> expiresAt)
+function hasPass(cid, uid) { const m = callPass.get(cid); const t = m && m.get(uid); return !!(t && t > Date.now()); }
+function canJoinCall(cid, uid) { return canAccessChannel(cid, uid) || hasPass(cid, uid); }
 function leaveVoice(conn) {
   if (!conn.voiceCid) return;
   const cid = conn.voiceCid; conn.voiceCid = null;
   const set = voiceRooms.get(cid);
   if (set) { set.delete(conn); if (!set.size && !hasPending(cid)) voiceRooms.delete(cid); }
   voiceBroadcast(cid, { t: 'voice-leave', peer: conn.peerId });
+  roomUpdate(cid); if (!voiceRooms.has(cid)) callPass.delete(cid);
 }
 // Pending-leave grace: when a socket just drops (reconnect/blip) we DON'T tell
 // the room immediately. We wait a few seconds; if the same user rejoins the same
@@ -674,6 +686,7 @@ function leaveVoiceGraceful(conn) {
     pendingLeaves.delete(pid);
     voiceBroadcast(cid, { t: 'voice-leave', peer: pid });
     const s = voiceRooms.get(cid); if (s && !s.size && !hasPending(cid)) voiceRooms.delete(cid);
+    roomUpdate(cid); if (!voiceRooms.has(cid)) callPass.delete(cid);
   }, 6000);
   pendingLeaves.set(pid, { timer, cid, uid });
 }
@@ -702,13 +715,13 @@ export function handleDiscordUpgrade(req, socket, head) {
       ws.on('message', (raw) => {
         let d; try { d = JSON.parse(raw.toString()); } catch { return; }
         if (d.t === 'sub' && typeof d.channel === 'string') {
-          if (canAccessChannel(d.channel, ws.uid)) ws.subs.add(d.channel);
+          if (canAccessChannel(d.channel, ws.uid)) { ws.subs.add(d.channel); if (voiceRooms.has(d.channel)) { try { ws.send(JSON.stringify({ t: 'room', channel: d.channel, peers: voiceRoster(d.channel).map((p) => ({ uid: p.uid, name: p.name, avatar: p.avatar })) })); } catch {} } }
         } else if (d.t === 'unsub') { ws.subs.delete(d.channel); }
         else if (d.t === 'typing' && typeof d.channel === 'string') {
           if (canAccessChannel(d.channel, ws.uid)) { const o = JSON.stringify({ t: 'typing', channel: d.channel, uid: ws.uid, name: ws.uname }); for (const c of conns) if (c !== ws && c.readyState === 1 && c.subs && c.subs.has(d.channel)) { try { c.send(o); } catch {} } }
         }
         else if (d.t === 'voice-join' && typeof d.channel === 'string') {
-          if (!canAccessChannel(d.channel, ws.uid)) return;
+          if (!canJoinCall(d.channel, ws.uid)) return;
           if (dc.settings.flags && dc.settings.flags.voiceOff && !ws.staff) { try { ws.send(JSON.stringify({ t: 'voice-off' })); } catch {} return; }
           leaveVoice(ws);
           clearGhosts(ws.uid, d.channel); // drop any stale copy of us from a dropped socket
@@ -727,12 +740,32 @@ export function handleDiscordUpgrade(req, socket, head) {
           ws.send(JSON.stringify({ t: 'voice-peers', channel: d.channel, peers: voiceRoster(d.channel).filter((p) => p.peer !== ws.peerId) }));
           // tell everyone else a newcomer arrived (they will initiate the offer)
           { const cc = cosFull(ws.uid); voiceBroadcast(d.channel, { t: 'voice-join', peer: ws.peerId, uid: ws.uid, name: ws.uname, color: cc.color, avatarFx: cc.avatarFx, avatar: cc.avatar }, ws); }
+          roomUpdate(d.channel);
         } else if (d.t === 'voice-leave') { leaveVoice(ws); }
         else if (d.t === 'signal' && d.to) {
           // relay WebRTC offer/answer/ICE to the target peer in the same room
           const set = ws.voiceCid && voiceRooms.get(ws.voiceCid);
           if (!set) return;
           for (const c of set) { if (c.peerId === d.to && c.readyState === 1) { try { c.send(JSON.stringify({ t: 'signal', from: ws.peerId, data: d.data })); } catch {} break; } }
+        } else if (d.t === 'voice-state') {
+          // camera / screen share on or off, so the others show a shared screen whole instead of cropped
+          if (ws.voiceCid) voiceBroadcast(ws.voiceCid, { t: 'voice-state', peer: ws.peerId, screen: !!d.screen }, ws);
+        } else if (d.t === 'call-invite' && (typeof d.toUid === 'string' || typeof d.toName === 'string')) {
+          // add someone to the call you're in (by id, or by typing their username): they get rung and may join this room
+          const room = ws.voiceCid; if (!room) return;
+          const now = Date.now(); ws.inv = (ws.inv || []).filter((t) => t > now - 60000); if (ws.inv.length >= 20) return; ws.inv.push(now);
+          const reply = (o) => { try { ws.send(JSON.stringify(Object.assign({ t: 'call-invite-res' }, o))); } catch {} };
+          Promise.resolve(typeof d.toUid === 'string' ? { id: d.toUid, username: '' } : accountByName(String(d.toName).trim().slice(0, 40))).then((acct) => {
+            if (!acct || !acct.id) return reply({ ok: false, name: String(d.toName || '').slice(0, 40), error: 'no-user' });
+            if (acct.id === ws.uid || ws.voiceCid !== room) return;
+            const m = callPass.get(room) || new Map(); m.set(acct.id, Date.now() + 2 * 3600e3); callPass.set(room, m);
+            const out = JSON.stringify({ t: 'call-invite', room, fromUid: ws.uid, fromName: ws.uname, where: String(d.where || '').slice(0, 60), video: !!d.video, avatar: cosFull(ws.uid).avatar });
+            let live = 0; for (const c of conns) { if (c.uid === acct.id && c.readyState === 1) { live++; try { c.send(out); } catch {} } }
+            reply({ ok: true, uid: acct.id, name: acct.username || '', online: live > 0 });
+          }).catch(() => {});
+        } else if (d.t === 'call-invite-decline' && typeof d.toUid === 'string') {
+          const out = JSON.stringify({ t: 'call-invite-decline', fromUid: ws.uid, fromName: ws.uname });
+          for (const c of conns) { if (c.uid === d.toUid && c.readyState === 1) { try { c.send(out); } catch {} } }
         } else if (d.t === 'voice-mute') {
           if (ws.voiceCid) voiceBroadcast(ws.voiceCid, { t: 'voice-mute', peer: ws.peerId, muted: !!d.muted }, ws);
         } else if ((d.t === 'call-ring' || d.t === 'call-accept' || d.t === 'call-decline' || d.t === 'call-cancel') && typeof d.toUid === 'string' && typeof d.dmId === 'string') {

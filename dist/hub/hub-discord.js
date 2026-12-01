@@ -117,6 +117,7 @@
     if (d.t === 'edit') { var a3 = S.msgs[d.channel]; if (a3) { for (var i = 0; i < a3.length; i++) if (a3[i].id === d.message.id) a3[i] = d.message; if (d.channel === S.cid) paintMsgs(false); } return; }
     if (d.t === 'typing') { if (d.channel === S.cid) { S.typing[d.uid] = { name: d.name, until: Date.now() + 4000 }; paintTyping(); setTimeout(paintTyping, 4200); } return; }
     if (d.t === 'voice-off') { Hub.toast('Voice chat is switched off right now', { bad: true }); leaveVoice(); return; }
+    if (d.t === 'room') { onRoom(d); return; }
     if (d.t.indexOf('call-') === 0) { callWs(d); return; }
     if (d.t.indexOf('voice') === 0 || d.t === 'signal') { voiceWs(d); return; }
   }
@@ -223,7 +224,7 @@
       s.appendChild(h('div', { class: 'ds-find' }, [inp, h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Start conversation', onclick: function () { openDm(inp.value.trim()); } }, icon('send'))]));
       var l = h('div', { class: 'ds-list' });
       if (!S.dms.length) l.appendChild(h('p', { class: 'ds-empty', text: 'No conversations yet. Type a username above to start one.' }));
-      S.dms.forEach(function (d) { var mut = isMuted(d.id), un = mut ? 0 : (S.unread[d.id] || 0); var b = h('button', { type: 'button', class: 'dch dm' + (S.cid === d.id ? ' on' : '') + (mut ? ' muted' : ''), 'aria-current': S.cid === d.id ? 'true' : null }, [avatar(d.user, 28), h('span', { class: 'cn', text: d.user.username }), mut ? icon('bell-off', 'mut') : (un ? h('i', { class: 'bd', text: String(un) }) : null)]); b.addEventListener('click', function () { S.cid = d.id; setPane('chat'); paintChannels(); paintChat(); loadMsgs(d.id, true).then(markSeen); }); b.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); muteMenu(b, d.id, '@' + d.user.username); }); l.appendChild(b); });
+      S.dms.forEach(function (d) { var mut = isMuted(d.id), un = mut ? 0 : (S.unread[d.id] || 0); var b = h('button', { type: 'button', class: 'dch dm' + (S.cid === d.id ? ' on' : '') + (mut ? ' muted' : ''), 'aria-current': S.cid === d.id ? 'true' : null }, [avatar(d.user, 28), h('span', { class: 'cn', text: d.user.username }), liveDot(d.id), mut ? icon('bell-off', 'mut') : (un ? h('i', { class: 'bd', text: String(un) }) : null)]); b.addEventListener('click', function () { S.cid = d.id; setPane('chat'); paintChannels(); paintChat(); loadMsgs(d.id, true).then(markSeen); }); b.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); muteMenu(b, d.id, '@' + d.user.username); }); l.appendChild(b); });
       s.appendChild(l); if (S.voice) s.appendChild(voiceBar()); return;
     }
     var g = guild(); if (!g) { s.appendChild(h('p', { class: 'ds-empty', text: 'Pick a server on the left.' })); return; }
@@ -233,7 +234,7 @@
       var chs = g.channels.filter(function (c) { return c.type === grp[0]; }); if (!chs.length && !isMgr(g)) return;
       var top = h('div', { class: 'dgh' }, [h('span', { text: grp[1] })]); if (isMgr(g)) top.appendChild(h('button', { type: 'button', class: 'dgp', 'aria-label': 'Add a ' + grp[0] + ' channel', onclick: function () { channelDialog(g, grp[0]); } }, icon('plus'))); list.appendChild(top);
       chs.forEach(function (c) {
-        if (c.type === 'text') { var mut = isMuted(c.id), un = mut ? 0 : (S.unread[c.id] || 0); var b = h('button', { type: 'button', class: 'dch' + (S.cid === c.id ? ' on' : '') + (un ? ' un' : '') + (mut ? ' muted' : ''), 'aria-current': S.cid === c.id ? 'true' : null }, [h('span', { class: 'hs', text: '#' }), h('span', { class: 'cn', text: c.name }), mut ? icon('bell-off', 'mut') : (un ? h('i', { class: 'bd', text: un > 9 ? '9+' : String(un) }) : null)]); b.addEventListener('click', function () { S.cid = c.id; setPane('chat'); paintChannels(); paintChat(); loadMsgs(c.id, true).then(markSeen); }); b.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); muteMenu(b, c.id, '#' + c.name); }); list.appendChild(b); }
+        if (c.type === 'text') { var mut = isMuted(c.id), un = mut ? 0 : (S.unread[c.id] || 0); var b = h('button', { type: 'button', class: 'dch' + (S.cid === c.id ? ' on' : '') + (un ? ' un' : '') + (mut ? ' muted' : ''), 'aria-current': S.cid === c.id ? 'true' : null }, [h('span', { class: 'hs', text: '#' }), h('span', { class: 'cn', text: c.name }), liveDot(c.id), mut ? icon('bell-off', 'mut') : (un ? h('i', { class: 'bd', text: un > 9 ? '9+' : String(un) }) : null)]); b.addEventListener('click', function () { S.cid = c.id; setPane('chat'); paintChannels(); paintChat(); loadMsgs(c.id, true).then(markSeen); }); b.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); muteMenu(b, c.id, '#' + c.name); }); list.appendChild(b); }
         else { var vb = h('button', { type: 'button', class: 'dch voice' + (S.voice && S.voice.cid === c.id ? ' on' : '') }, [icon('volume-2'), h('span', { class: 'cn', text: c.name })]); vb.addEventListener('click', function () { joinVoice(g, c); }); list.appendChild(vb); var roster = (S.voice && S.voice.rooms && S.voice.rooms[c.id]) || []; if (roster.length) { var rl = h('div', { class: 'vroster' }); roster.forEach(function (p) { rl.appendChild(h('div', { class: 'vp' + (p.speaking ? ' sp' : '') }, [h('span', { class: 'avatar', style: 'background:' + tint(p.name), text: Hub.initials(p.name) }), h('span', { text: p.name })])); }); list.appendChild(rl); } }
       });
     });
@@ -271,7 +272,9 @@
     else { var ch = chan(g, S.cid); title = ch ? ch.name : ''; sub = ch && ch.topic || ''; }
     if (!S.cid) { c.appendChild(h('div', { class: 'dc-none' }, [icon('message-square'), h('h3', { text: S.view === 'dm' ? 'Your messages' : 'Pick a channel' }), h('p', { text: S.view === 'dm' ? 'Start a conversation with a username in the box on the left.' : 'Choose a text channel to start chatting.' })])); return; }
     var back = h('button', { type: 'button', class: 'iconbtn dc-back', 'aria-label': 'Back to channels', onclick: function () { setPane('list'); } }, icon('arrow-left'));
-    c.appendChild(h('div', { class: 'dc-top' }, [back, h('span', { class: 'hs', text: S.view === 'dm' ? '@' : '#' }), h('h2', { text: title }), sub ? h('span', { class: 'tp', text: sub }) : null, h('span', { class: 'grow' }), S.view === 'dm' && curDm() ? h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Voice call', title: 'Voice call', onclick: function () { toggleCall(curDm(), false); } }, icon('phone')) : null, S.view === 'dm' && curDm() ? h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Video call', title: 'Video call', onclick: function () { toggleCall(curDm(), true); } }, icon('video')) : null, h('button', { type: 'button', class: 'iconbtn only-m2', 'aria-label': 'Members', onclick: function () { dom.root.classList.toggle('show-mem'); } }, icon('users'))]));
+    c.appendChild(h('div', { class: 'dc-top' }, [back, h('span', { class: 'hs', text: S.view === 'dm' ? '@' : '#' }), h('h2', { text: title }), sub ? h('span', { class: 'tp', text: sub }) : null, h('span', { class: 'grow' }), S.view === 'dm' && curDm() ? h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Voice call', title: 'Voice call', onclick: function () { toggleCall(curDm(), false); } }, icon('phone')) : null, S.view === 'dm' && curDm() ? h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Video call', title: 'Video call', onclick: function () { toggleCall(curDm(), true); } }, icon('video')) : null,
+      S.view !== 'dm' && ch ? h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Start a voice call in #' + ch.name, title: 'Voice call', onclick: function () { roomCall(g, ch, false); } }, icon('phone')) : null, S.view !== 'dm' && ch ? h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Start a video call in #' + ch.name, title: 'Video call', onclick: function () { roomCall(g, ch, true); } }, icon('video')) : null, h('button', { type: 'button', class: 'iconbtn only-m2', 'aria-label': 'Members', onclick: function () { dom.root.classList.toggle('show-mem'); } }, icon('users'))]));
+    dom.callbanner = h('div', { class: 'dc-callbanner', hidden: true }); c.appendChild(dom.callbanner); paintBanner();
     dom.callpanel = h('div', { class: 'dc-callpanel', hidden: true }); c.appendChild(dom.callpanel); paintCallPanel();
     dom.scroller = h('div', { class: 'dc-msgs', role: 'log', 'aria-live': 'polite' }); c.appendChild(dom.scroller);
     dom.typing = h('div', { class: 'dc-typing', 'aria-live': 'polite' }); c.appendChild(dom.typing);
@@ -466,7 +469,7 @@
     }
     Promise.all([getMedia(), Hub.api('/api/ice')]).then(function (rs) {
       if (S.voice !== v) { rs[0].getTracks().forEach(function (t) { t.stop(); }); return; }
-      v.stream = rs[0]; v.ice = (rs[1] && rs[1].iceServers) || [{ urls: 'stun:stun.l.google.com:19302' }]; v.connected = true;
+      v.stream = rs[0]; v.vkind = rs[0].getVideoTracks().length ? 'cam' : null; v.ice = (rs[1] && rs[1].iceServers) || [{ urls: 'stun:stun.l.google.com:19302' }]; v.connected = true;
       v.rooms[c.id] = [{ peer: S.peer, name: S.me.username, speaking: false, me: true }]; watch(v.stream, v.rooms[c.id][0]);
       wsSend({ t: 'voice-join', channel: c.id }); paintChannels(); paintMembers(); callBar(); if (opts.onJoined) opts.onJoined(v);
     }, function () { Hub.toast('Microphone access was blocked', { bad: true }); leaveVoice(); });
@@ -510,9 +513,10 @@
   function setRoom(peers) { var v = S.voice; if (!v) return; v.rooms[v.cid] = [{ peer: S.peer, name: S.me.username, speaking: false, me: true, an: (v.rooms[v.cid] && v.rooms[v.cid][0] && v.rooms[v.cid][0].an), buf: (v.rooms[v.cid] && v.rooms[v.cid][0] && v.rooms[v.cid][0].buf) }].concat(peers); applyMuteToPeers(); if (Hub.parse().name === 'discord') paintChannels(); }
   function voiceWs(d) {
     var v = S.voice; if (!v || !v.connected) return;
-    if (d.t === 'voice-peers') { setRoom((d.peers || []).map(function (p) { return { peer: p.peer, name: p.name, speaking: false }; })); }
-    else if (d.t === 'voice-join') { var rm = (v.rooms[v.cid] || []).filter(function (p) { return p.peer !== d.peer; }); rm.push({ peer: d.peer, name: d.name, speaking: false }); v.rooms[v.cid] = rm; mkPeer(d.peer, d.name, true); if (Hub.parse().name === 'discord') paintChannels(); }
-    else if (d.t === 'voice-leave') { var e = v.peers[d.peer]; if (e) { try { e.pc.close(); } catch (x) {} if (e.audio && e.audio.parentNode) e.audio.parentNode.removeChild(e.audio); delete v.peers[d.peer]; } v.rooms[v.cid] = (v.rooms[v.cid] || []).filter(function (p) { return p.peer !== d.peer; }); if (S.call && !S.call.ringing && v.rooms[v.cid].length <= 1) { Hub.toast('Call ended'); leaveVoice(); return; } if (Hub.parse().name === 'discord') paintChannels(); }
+    if (d.t === 'voice-peers') { setRoom((d.peers || []).map(function (p) { return { peer: p.peer, uid: p.uid, name: p.name, avatar: p.avatar, speaking: false }; })); }
+    else if (d.t === 'voice-join') { var rm = (v.rooms[v.cid] || []).filter(function (p) { return p.peer !== d.peer; }); rm.push({ peer: d.peer, uid: d.uid, name: d.name, avatar: d.avatar, speaking: false }); v.rooms[v.cid] = rm; mkPeer(d.peer, d.name, true); if (S.call && S.call.ringing) { S.call.ringing = false; clearTimeout(S.call.timer); } callBar(); if (Hub.parse().name === 'discord') paintChannels(); }
+    else if (d.t === 'voice-leave') { var e = v.peers[d.peer]; if (e) { try { e.pc.close(); } catch (x) {} if (e.audio && e.audio.parentNode) e.audio.parentNode.removeChild(e.audio); delete v.peers[d.peer]; } v.rooms[v.cid] = (v.rooms[v.cid] || []).filter(function (p) { return p.peer !== d.peer; }); if (S.call && !S.call.ringing && String(v.cid).indexOf('dm:') === 0 && v.rooms[v.cid].length <= 1) { Hub.toast('Call ended'); leaveVoice(); return; } if (Hub.parse().name === 'discord') paintChannels(); callBar(); }
+    else if (d.t === 'voice-state') { (v.rooms[v.cid] || []).forEach(function (p) { if (p.peer === d.peer) p.screen = !!d.screen; }); callBar(); }
     else if (d.t === 'signal') {
       var ent = v.peers[d.from] || mkPeer(d.from, '', false); if (!ent) return; var pc = ent.pc, data = d.data || {};
       if (data.sdp) {
@@ -557,17 +561,17 @@
       beep(); ringTone = { ctx: ctx, t: setInterval(beep, 1800) };
     } catch (e) {}
   }
-  function incoming(d) {
+  function incoming(d, invite) {
     stopRing();
-    var from = d.fromName || 'Someone', dm = S.dms.filter(function (x) { return x.id === d.dmId; })[0];
+    var from = d.fromName || 'Someone', dm = invite ? null : S.dms.filter(function (x) { return x.id === d.dmId; })[0];
     var el = h('div', { class: 'dc-ring', role: 'alertdialog', 'aria-label': 'Incoming call from ' + from }, [
       h('div', { class: 'rg-card' }, [
-        h('div', { class: 'rg-av' }, [h('i', { class: 'rg-p1' }), h('i', { class: 'rg-p2' }), avatar(dm ? dm.user : { username: from }, 132)]),
+        h('div', { class: 'rg-av' }, [h('i', { class: 'rg-p1' }), h('i', { class: 'rg-p2' }), avatar(dm ? dm.user : { username: from, avatar: d.avatar }, 132)]),
         h('div', { class: 'rg-name', text: from }),
-        h('div', { class: 'rg-sub', text: d.video ? 'Incoming video call' : 'Incoming voice call' }),
+        h('div', { class: 'rg-sub', text: invite ? 'added you to a ' + (d.video ? 'video ' : '') + 'call' + (d.where ? ' in ' + d.where : '') : (d.video ? 'Incoming video call' : 'Incoming voice call') }),
         h('div', { class: 'rg-btns' }, [
-          h('div', { class: 'rg-b' }, [h('button', { type: 'button', class: 'rg-round no', 'aria-label': 'Decline', onclick: function () { wsSend({ t: 'call-decline', toUid: d.fromUid, dmId: d.dmId }); stopRing(); } }, icon('phone')), h('span', { text: 'Decline' })]),
-          h('div', { class: 'rg-b' }, [h('button', { type: 'button', class: 'rg-round yes', 'aria-label': 'Accept', onclick: function () { acceptCall(d, dm); } }, icon(d.video ? 'video' : 'phone')), h('span', { text: 'Accept' })])
+          h('div', { class: 'rg-b' }, [h('button', { type: 'button', class: 'rg-round no', 'aria-label': 'Decline', onclick: function () { if (invite) wsSend({ t: 'call-invite-decline', toUid: d.fromUid }); else wsSend({ t: 'call-decline', toUid: d.fromUid, dmId: d.dmId }); stopRing(); } }, icon('phone')), h('span', { text: 'Decline' })]),
+          h('div', { class: 'rg-b' }, [h('button', { type: 'button', class: 'rg-round yes', 'aria-label': 'Accept', onclick: function () { if (invite) acceptInvite(d); else acceptCall(d, dm); } }, icon(d.video ? 'video' : 'phone')), h('span', { text: 'Accept' })])
         ])
       ])]);
     el._from = d.fromUid; el._t = setTimeout(stopRing, 45000); ringEl = el; document.body.appendChild(el); ringSound();
@@ -588,13 +592,96 @@
     }
     if (d.t === 'call-cancel') { if (ringEl && ringEl._from === d.fromUid) { stopRing(); Hub.toast('Missed call from ' + (d.fromName || 'someone')); } return; }
     if (d.t === 'call-accept') { if (S.call && S.call.uid === d.fromUid) { S.call.ringing = false; clearTimeout(S.call.timer); paintChannels(); paintMembers(); callBar(); } return; }
-    if (d.t === 'call-decline') { if (S.call && S.call.uid === d.fromUid) { Hub.toast((d.fromName || 'They') + ' declined the call'); S.call.ringing = false; leaveVoice(); } }
+    if (d.t === 'call-decline') { if (S.call && S.call.uid === d.fromUid) { Hub.toast((d.fromName || 'They') + ' declined the call'); S.call.ringing = false; if (othersInCall() === 0) leaveVoice(); } return; }
+    if (d.t === 'call-invite') { if (S.voice && S.voice.cid === d.room) return; incoming(d, true); return; }
+    if (d.t === 'call-invite-decline') { Hub.toast((d.fromName || 'They') + " can't join right now"); return; }
+    if (d.t === 'call-invite-res') { if (!d.ok) Hub.toast('No one is called ' + (d.name || 'that'), { bad: true }); else if (!d.online) Hub.toast((d.name || 'They') + ' isn’t online right now, so they won’t hear the ring'); return; }
   }
-  // Small floating bar so a call stays controllable outside the Discord page.
-  var barEl = null;
+  // ---------- calls in text channels (#general and friends), adding people, sharing your screen ----------
+  var roomCalls = {}; // channel/DM id -> [{uid,name,avatar}] people in a call there right now
+  function onRoom(d) {
+    roomCalls[d.channel] = d.peers || []; if (!roomCalls[d.channel].length) delete roomCalls[d.channel];
+    if (Hub.parse().name === 'discord') { paintChannels(); if (d.channel === S.cid) paintBanner(); }
+  }
+  function liveDot(cid) { var n = (roomCalls[cid] || []).length; return n ? h('span', { class: 'dlive', title: n + ' in a call' }, [icon('video'), String(n)]) : null; }
+  function othersInCall() { var v = S.voice; return v ? (v.rooms[v.cid] || []).filter(function (p) { return !p.me; }).length : 0; }
+  function roomCall(g, ch, video) {
+    if (S.voice && S.voice.cid === ch.id) { leaveVoice(); return; }
+    var label = '#' + ch.name + (g && !g.builtin ? ' · ' + g.name : '');
+    joinVoice(g, ch, { video: !!video, label: label, onJoined: function () { S.call = { dmId: ch.id, uid: null, name: label, ringing: false, timer: 0, video: !!video, room: true }; callBar(); paintChannels(); } });
+  }
+  function paintBanner() {
+    var b = dom.callbanner; if (!b) return; Hub.clear(b);
+    var ppl = roomCalls[S.cid] || [], mine = S.voice && S.voice.cid === S.cid;
+    b.hidden = !ppl.length || !!mine; if (b.hidden) return;
+    var names = ppl.map(function (p) { return p.name; }), who = names.length > 3 ? names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more' : names.join(', ');
+    var faces = h('div', { class: 'cbf' }); ppl.slice(0, 4).forEach(function (p) { faces.appendChild(avatar({ username: p.name, avatar: p.avatar }, 30)); });
+    function join(video) {
+      if (S.view === 'dm') { var dm = curDm(); if (!dm) return; joinVoice(null, { id: dm.id, name: dm.user.username }, { video: video, label: 'Call with ' + dm.user.username, onJoined: function () { S.call = { dmId: dm.id, uid: dm.user.id, name: dm.user.username, ringing: false, timer: 0, video: video }; callBar(); } }); }
+      else { var g = guild(), ch = chan(g, S.cid); if (ch) roomCall(g, ch, video); }
+    }
+    b.appendChild(faces);
+    b.appendChild(h('div', { class: 'cbt' }, [h('b', { text: ppl.length === 1 ? '1 person is in a call' : ppl.length + ' people are in a call' }), h('span', { text: who })]));
+    b.appendChild(h('button', { type: 'button', class: 'btn sm', onclick: function () { join(false); } }, [icon('phone'), 'Join']));
+    b.appendChild(h('button', { type: 'button', class: 'btn sm primary', onclick: function () { join(true); } }, [icon('video'), 'Join with video']));
+  }
+  function acceptInvite(d) {
+    stopRing();
+    if (S.voice) leaveVoice();
+    var known = !!chanInfo(d.room) || S.dms.some(function (x) { return x.id === d.room; });
+    var label = d.where || ('Call with ' + (d.fromName || 'friends'));
+    if (known) openChannel(d.room); else if (Hub.parse().name !== 'discord') location.hash = '#/discord';
+    joinVoice(null, { id: d.room, name: label }, { video: !!d.video, label: label, onJoined: function () { S.call = { dmId: d.room, uid: null, name: label, ringing: false, timer: 0, video: !!d.video, room: true, guest: !known }; callBar(); } });
+  }
+  function callWhere() {
+    var c = S.call; if (!c) return '';
+    if (String(c.dmId).indexOf('dm:') === 0) return 'a call with ' + S.me.username;
+    return c.name;
+  }
+  // Ring more people into the call you're in: friends, people you DM, and members of this server.
+  function addPeople() {
+    var v = S.voice; if (!v || !S.call) return;
+    var inCall = {}; (v.rooms[v.cid] || []).forEach(function (p) { if (p.uid) inCall[p.uid] = 1; }); if (S.me) inCall[S.me.id] = 1;
+    var seen = {}, list = [];
+    function add(id, name, av, online) { if (!id || !name || inCall[id] || seen[id]) return; seen[id] = 1; list.push({ id: id, username: name, avatar: av, online: !!online }); }
+    ((Hub.friends && Hub.friends.friends) || []).forEach(function (f) { add(f.id, f.username, f.avatar, f.online); });
+    S.dms.forEach(function (d) { add(d.user.id, d.user.username, d.user.avatar, false); });
+    var ci = chanInfo(v.cid); if (ci) (S.members[ci.g.id] || []).forEach(function (u) { if (u.id !== 'system') add(u.id, u.username, u.avatar, false); });
+    list.sort(function (a, b) { return (b.online ? 1 : 0) - (a.online ? 1 : 0) || a.username.localeCompare(b.username); });
+    var q = h('input', { class: 'input', placeholder: 'Search people', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Search people' });
+    var box = h('div', { class: 'addp-list' }), rung = {};
+    function paint() {
+      Hub.clear(box); var t = q.value.trim().toLowerCase(), shown = list.filter(function (u) { return !t || u.username.toLowerCase().indexOf(t) >= 0; }).slice(0, 60);
+      var exact = t && list.some(function (u) { return u.username.toLowerCase() === t; });
+      if (t && !exact && t.length >= 2) { // anyone on ScrollHub, by their exact username
+        var nm = q.value.trim(), b2 = h('button', { type: 'button', class: 'btn sm' + (rung['@' + t] ? '' : ' primary'), disabled: !!rung['@' + t] }, rung['@' + t] ? 'Ringing' : [icon('phone'), 'Ring']);
+        b2.addEventListener('click', function () { rung['@' + t] = 1; wsSend({ t: 'call-invite', toName: nm, where: callWhere(), video: hasCam() }); paint(); });
+        box.appendChild(h('div', { class: 'addp-row' }, [avatar({ username: nm }, 36), h('div', { class: 'addp-n' }, [h('b', { text: nm }), h('span', { class: 'any', text: 'Ring by username' })]), b2]));
+      }
+      if (!shown.length && !t) box.appendChild(h('p', { class: 'hint', text: 'Type a username to ring anyone on ScrollHub.' }));
+      shown.forEach(function (u) {
+        var btn = h('button', { type: 'button', class: 'btn sm' + (rung[u.id] ? '' : ' primary'), disabled: !!rung[u.id] }, rung[u.id] ? 'Ringing' : [icon('phone'), 'Ring']);
+        btn.addEventListener('click', function () { rung[u.id] = 1; wsSend({ t: 'call-invite', toUid: u.id, where: callWhere(), video: hasCam() }); if (S.call) S.call.group = true; paint(); });
+        box.appendChild(h('div', { class: 'addp-row' }, [avatar(u, 36), h('div', { class: 'addp-n' }, [h('b', { text: u.username }), h('span', { text: u.online ? 'Online' : '' })]), btn]));
+      });
+    }
+    q.addEventListener('input', paint); paint();
+    if (ci) loadMembers(ci.g.id).then(function () { (S.members[ci.g.id] || []).forEach(function (u) { if (u.id !== 'system') add(u.id, u.username, u.avatar, false); }); paint(); });
+    Hub.modal(h('div', { class: 'addp' }, [h('h2', { text: 'Add people to the call' }), h('p', { class: 'sub', text: 'They get a ring and can join straight away.' }), q, box]), { small: true, label: 'Add people to the call' });
+  }
+
+  // Small floating bar so a call stays controllable outside the Discord page (voice channels, or while a game is running).
+  var barEl = null, winEl = null;
+  function inlineShown() { return !!(S.call && Hub.parse().name === 'discord' && S.cid === S.call.dmId && dom.callpanel && dom.callpanel.isConnected); }
   function callBar() {
     try { paintCallPanel(); paintMembers(); } catch (e) {}
-    var show = !!(S.voice && Hub.parse().name !== 'discord');
+    // a call you can see: a little video window that follows you around the site
+    var wantWin = !!(S.voice && S.call && !inlineShown() && !Hub.playing);
+    if (wantWin) {
+      if (!winEl) { winEl = h('div', { class: 'dc-callwin', role: 'region', 'aria-label': 'Call' }); document.body.appendChild(winEl); }
+      renderCall(winEl, true);
+    } else if (winEl) { if (winEl.parentNode) winEl.parentNode.removeChild(winEl); winEl = null; }
+    var show = !!(S.voice && !wantWin && Hub.parse().name !== 'discord');
     if (!show) { if (barEl && barEl.parentNode) barEl.parentNode.removeChild(barEl); barEl = null; return; }
     if (barEl && barEl.parentNode) barEl.parentNode.removeChild(barEl);
     barEl = h('div', { class: 'dc-callbar' }, [h('span', { class: 'cd' }), h('div', { class: 'cb' }, [h('b', { text: S.call && S.call.ringing ? 'Calling' : (S.call ? 'In call' : 'In voice') }), h('span', { text: S.voice.name })]),
@@ -602,24 +689,44 @@
       h('button', { type: 'button', class: 'iconbtn leave', 'aria-label': 'Leave call', onclick: function () { leaveVoice(); } }, icon('phone'))]);
     document.body.appendChild(barEl);
   }
-  window.addEventListener('hashchange', function () { if (S.voice) callBar(); });
-  function hasCam() { var v = S.voice; return !!(v && v.stream && v.stream.getVideoTracks().some(function (t) { return t.readyState === 'live'; })); }
+  window.addEventListener('hashchange', function () { if (S.voice) setTimeout(callBar, 0); });
+  Hub.on && Hub.on('playing', function () { if (S.voice) callBar(); });
+  function hasCam() { var v = S.voice; return !!(v && v.vkind === 'cam' && v.stream && v.stream.getVideoTracks().some(function (t) { return t.readyState === 'live'; })); }
+  function sharing() { var v = S.voice; return !!(v && v.vkind === 'screen'); }
+  function canShare() { return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia); }
+  // one outgoing video at a time: your camera or your screen
+  function dropVideo(v) {
+    var vt = v.stream && v.stream.getVideoTracks()[0]; if (!vt) { v.vkind = null; return; }
+    Object.keys(v.peers).forEach(function (k) { var pc = v.peers[k].pc; pc.getSenders().forEach(function (s) { if (s.track === vt) { try { pc.removeTrack(s); } catch (e) {} } }); });
+    vt.onended = null; vt.stop(); v.stream.removeTrack(vt);
+    if (v.vkind === 'screen') wsSend({ t: 'voice-state', screen: false });
+    v.vkind = null;
+  }
+  function useVideo(v, t, kind) {
+    v.stream.addTrack(t); v.vkind = kind;
+    Object.keys(v.peers).forEach(function (k) { try { v.peers[k].pc.addTrack(t, v.stream); } catch (e) {} });
+    if (kind === 'screen') { wsSend({ t: 'voice-state', screen: true }); t.onended = function () { if (S.voice === v && v.vkind === 'screen') { dropVideo(v); if (v.camBefore) toggleCam(); callBar(); } }; }
+  }
   function toggleCam() {
     var v = S.voice; if (!v || !v.stream) return;
-    var vt = v.stream.getVideoTracks()[0];
-    if (vt) {
-      Object.keys(v.peers).forEach(function (k) { var pc = v.peers[k].pc; pc.getSenders().forEach(function (s) { if (s.track === vt) { try { pc.removeTrack(s); } catch (e) {} } }); });
-      vt.stop(); v.stream.removeTrack(vt); callBar(); return;
-    }
+    if (v.vkind === 'cam') { dropVideo(v); callBar(); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
     navigator.mediaDevices.getUserMedia({ video: CAM }).then(function (ms) {
       if (S.voice !== v) { ms.getTracks().forEach(function (t) { t.stop(); }); return; }
-      var t = ms.getVideoTracks()[0]; v.stream.addTrack(t);
-      Object.keys(v.peers).forEach(function (k) { try { v.peers[k].pc.addTrack(t, v.stream); } catch (e) {} });
-      callBar();
+      dropVideo(v); useVideo(v, ms.getVideoTracks()[0], 'cam'); callBar();
     }, function () { Hub.toast('Camera access was blocked', { bad: true }); });
   }
-  // The call panel: one tile per person, video when their camera is on, a glowing ring when they talk.
+  function toggleShare() {
+    var v = S.voice; if (!v || !v.stream) return;
+    if (v.vkind === 'screen') { dropVideo(v); if (v.camBefore) toggleCam(); callBar(); return; }
+    if (!canShare()) { Hub.toast('This device can’t share its screen. Try a computer.', { bad: true }); return; }
+    navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false }).then(function (ms) {
+      if (S.voice !== v) { ms.getTracks().forEach(function (t) { t.stop(); }); return; }
+      var t = ms.getVideoTracks()[0]; try { t.contentHint = 'detail'; } catch (e) {}
+      v.camBefore = v.vkind === 'cam'; dropVideo(v); useVideo(v, t, 'screen'); callBar(); Hub.toast('Sharing your screen');
+    }, function () {});
+  }
+  // The call: one tile per person, video when their camera or screen is on, a glowing ring when they talk.
   function callTile(v, key, name, user, me) {
     v.tiles = v.tiles || {};
     var t = v.tiles[key];
@@ -628,33 +735,53 @@
       var av = avatar(user, 96); av.classList.add('ct-av');
       var nm = h('div', { class: 'ct-name', text: me ? name + ' (you)' : name });
       var el = h('div', { class: 'ctile', 'data-key': key }, [vid, av, nm]);
+      el.addEventListener('dblclick', function () { el.classList.contains('hasvid') && (el.requestFullscreen ? el.requestFullscreen().catch(function () {}) : el.webkitRequestFullscreen && el.webkitRequestFullscreen()); });
       t = v.tiles[key] = { el: el, vid: vid, av: av, nm: nm };
     }
     return t;
   }
+  function renderCall(host, compact) {
+    var v = S.voice, rm = v.rooms[v.cid] || [], others = rm.filter(function (p) { return !p.me; });
+    var mine = callTile(v, 'me', S.me.username, { username: S.me.username, avatar: Hub.me.avatar }, true), myVid = !!(v.vkind && v.stream && v.stream.getVideoTracks().length);
+    mine.vid.style.transform = v.vkind === 'cam' ? 'scaleX(-1)' : ''; if (mine.vid.srcObject !== v.stream) mine.vid.srcObject = v.stream;
+    mine.el.classList.toggle('hasvid', myVid); mine.el.classList.toggle('screen', v.vkind === 'screen'); mine.nm.textContent = S.me.username + (v.vkind === 'screen' ? ' (your screen)' : ' (you)');
+    var tiles = [];
+    others.forEach(function (p) {
+      var ent = v.peers[p.peer], dm = S.call && S.call.uid ? curDmById(S.call.dmId) : null;
+      var t = callTile(v, p.peer, p.name, { username: p.name, avatar: p.avatar || (dm && dm.user.avatar) }, false), ov = !!(ent && liveVideo(ent.stream));
+      if (ent && ent.stream && t.vid.srcObject !== ent.stream) t.vid.srcObject = ent.stream;
+      t.el.classList.toggle('hasvid', ov); t.el.classList.toggle('screen', !!p.screen); t.nm.textContent = p.name + (p.screen ? ' (screen)' : ''); tiles.push(t);
+    });
+    if (!others.length && S.call) {
+      var dm2 = S.call.uid ? curDmById(S.call.dmId) : null, wt = callTile(v, 'wait', S.call.name, dm2 ? dm2.user : { username: S.call.name }, false);
+      wt.el.classList.add('waiting'); wt.nm.textContent = S.call.ringing ? 'Calling ' + S.call.name : (S.call.room ? 'Waiting for people to join' : S.call.name); tiles.push(wt);
+    }
+    // a shared screen goes first and big
+    tiles.sort(function (a, b) { return (b.el.classList.contains('screen') ? 1 : 0) - (a.el.classList.contains('screen') ? 1 : 0); });
+    tiles.push(mine);
+    var n = tiles.length, cols = compact ? (n > 2 ? 2 : n) : (n <= 1 ? 1 : n <= 4 ? 2 : 3);
+    host.style.setProperty('--cols', cols); host.classList.toggle('solo', n < 2);
+    while (host.firstChild) host.removeChild(host.firstChild);
+    var grid = h('div', { class: 'ct-grid' }); tiles.forEach(function (t) { grid.appendChild(t.el); }); host.appendChild(grid);
+    tiles.forEach(function (t) { if (t.el.classList.contains('hasvid') && t.vid.paused) t.vid.play().catch(function () {}); });
+    var shareBtn = canShare() ? h('button', { type: 'button', class: 'ctb' + (sharing() ? ' on' : ''), 'aria-label': sharing() ? 'Stop sharing your screen' : 'Share your screen', title: sharing() ? 'Stop sharing' : 'Share screen', onclick: function () { toggleShare(); } }, icon(sharing() ? 'monitor-off' : 'monitor-up')) : null;
+    var known = S.call && (!!chanInfo(S.call.dmId) || S.dms.some(function (x) { return x.id === S.call.dmId; }));
+    var bar = h('div', { class: 'ct-bar' }, [
+      h('button', { type: 'button', class: 'ctb' + (v.muted ? ' off' : ''), 'aria-label': v.muted ? 'Unmute' : 'Mute', title: v.muted ? 'Unmute' : 'Mute', onclick: function () { toggleMute(); callBar(); } }, icon(v.muted ? 'mic-off' : 'mic')),
+      h('button', { type: 'button', class: 'ctb' + (hasCam() ? '' : ' off'), 'aria-label': hasCam() ? 'Turn camera off' : 'Turn camera on', title: 'Camera', onclick: function () { toggleCam(); } }, icon(hasCam() ? 'video' : 'video-off')),
+      shareBtn,
+      h('button', { type: 'button', class: 'ctb', 'aria-label': 'Add people to the call', title: 'Add people', onclick: function () { addPeople(); } }, icon('user-plus')),
+      compact && known ? h('button', { type: 'button', class: 'ctb', 'aria-label': 'Open the chat for this call', title: 'Open chat', onclick: function () { openChannel(S.call.dmId); } }, icon('maximize')) : null,
+      h('button', { type: 'button', class: 'ctb end', 'aria-label': 'Hang up', title: 'Hang up', onclick: function () { leaveVoice(); } }, icon('phone'))]);
+    if (compact) host.insertBefore(h('div', { class: 'cw-head' }, [h('span', { class: 'cd' }), h('b', { text: S.call && S.call.ringing ? 'Calling' : 'In call' }), h('span', { text: S.voice.name })]), host.firstChild);
+    host.appendChild(bar); rings();
+  }
+  function curDmById(id) { for (var i = 0; i < S.dms.length; i++) if (S.dms[i].id === id) return S.dms[i]; return null; }
   function paintCallPanel() {
     var host = dom.callpanel; if (!host) return;
-    var v = S.voice, show = !!(v && S.call && S.view === 'dm' && S.cid === S.call.dmId && Hub.parse().name === 'discord');
+    var show = inlineShown() && !!S.voice;
     host.hidden = !show; if (!show) { while (host.firstChild) host.removeChild(host.firstChild); return; }
-    var rm = v.rooms[v.cid] || [], other = rm.filter(function (p) { return !p.me; })[0], dm = curDm();
-    var mine = callTile(v, 'me', S.me.username, { username: S.me.username, avatar: Hub.me.avatar }, true);
-    var tiles = [mine], mineVid = hasCam();
-    mine.vid.style.transform = 'scaleX(-1)'; if (mine.vid.srcObject !== v.stream) mine.vid.srcObject = v.stream;
-    mine.el.classList.toggle('hasvid', mineVid);
-    if (other) {
-      var ent = v.peers[other.peer], ot = callTile(v, other.peer, other.name, { username: other.name, avatar: dm && dm.user.avatar }, false);
-      var ov = !!(ent && liveVideo(ent.stream));
-      if (ent && ent.stream && ot.vid.srcObject !== ent.stream) ot.vid.srcObject = ent.stream;
-      ot.el.classList.toggle('hasvid', ov); tiles.push(ot);
-    } else { var wt = callTile(v, 'wait', S.call.name, dm ? dm.user : { username: S.call.name }, false); wt.el.classList.add('waiting'); wt.nm.textContent = S.call.ringing ? 'Calling ' + S.call.name : S.call.name; tiles.push(wt); }
-    host.classList.toggle('solo', tiles.length < 2);
-    while (host.firstChild) host.removeChild(host.firstChild);
-    tiles.forEach(function (t) { host.appendChild(t.el); if (t.el.classList.contains('hasvid') && t.vid.paused) t.vid.play().catch(function () {}); });
-    var bar = h('div', { class: 'ct-bar' }, [
-      h('button', { type: 'button', class: 'ctb' + (v.muted ? ' off' : ''), 'aria-label': v.muted ? 'Unmute' : 'Mute', onclick: function () { toggleMute(); callBar(); } }, icon(v.muted ? 'mic-off' : 'mic')),
-      h('button', { type: 'button', class: 'ctb' + (mineVid ? '' : ' off'), 'aria-label': mineVid ? 'Turn camera off' : 'Turn camera on', onclick: function () { toggleCam(); } }, icon(mineVid ? 'video' : 'video-off')),
-      h('button', { type: 'button', class: 'ctb end', 'aria-label': 'Hang up', onclick: function () { leaveVoice(); } }, icon('phone'))]);
-    host.appendChild(bar); rings();
+    renderCall(host, false); paintBanner();
   }
   // Light the ring on whoever is talking right now.
   function rings() {

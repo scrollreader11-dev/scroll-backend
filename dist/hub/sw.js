@@ -2,9 +2,9 @@
    - Pages: network first, so you always get the newest version; if the network is gone, the last page you opened, or a friendly offline page.
    - Hub files (scripts, styles, pictures): shown instantly from the saved copy and refreshed in the background.
    - Never touches /api/, games, chat or voice. Those always go straight to the network. */
-var V = 'sh-hub-v2', OFFLINE = '/hub/offline.html', MAX = 160;
+var V = 'sh-hub-v3', OFFLINE = '/hub/offline.html', MAX = 160;
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(V).then(function (c) { return c.addAll([OFFLINE, '/hub/logo.png?v=4', '/hub/icon-192.png?v=4']).catch(function () {}); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(V).then(function (c) { return c.addAll([OFFLINE, '/hub/logo.png?v=4', '/hub/icon-192.png?v=4', '/hub/fonts/unbounded-700.woff2']).catch(function () {}); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('sh-hub-') === 0 && k !== V; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
