@@ -24,9 +24,9 @@
     var done = new Promise(function (r) { resolveDone = r; });
     function finish() { if (ended) return; ended = true; timers.forEach(clearTimeout); skipHint.classList.remove('show'); resolveDone(); }
 
-    var w = window.innerWidth, h = window.innerHeight, d = Math.min(lite ? 1 : 1.5, window.devicePixelRatio || 1);
+    var w = window.innerWidth, h = window.innerHeight, d = Math.min(lite ? 1.5 : 2, window.devicePixelRatio || 1); // full sharpness on retina screens (iPad/iPhone are 2x+)
     cvs.width = Math.round(w * d); cvs.height = Math.round(h * d);
-    var ctx = cvs.getContext('2d'); ctx.setTransform(d, 0, 0, d, 0, 0);
+    var ctx = cvs.getContext('2d'); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#03060d'; ctx.fillRect(0, 0, w, h);
     var cx0 = w / 2, cy0 = h * .44, S = Math.min(w * .6, h * .48), big = Math.max(w, h), fov = big * .33;
 
@@ -52,7 +52,12 @@
       if (!logo.naturalWidth) { showWordmark(true); finish(); return; }
       // timeline (seconds)
       var WP = 1.0, WE = 1.22, ME = 1.9, C0 = 1.82, DUR = 1.0, TILT = .48, Rmax = big * .5, ARMS = 3;
-      function logoCanvas(size) { var c = document.createElement('canvas'); c.width = c.height = Math.max(1, Math.round(size * d)); c.getContext('2d').drawImage(logo, 0, 0, c.width, c.height); return c; }
+      function logoCanvas(size) {
+        // shrink the big logo in halves: one big jump down looks jagged in Safari
+        var n = Math.max(1, Math.round(size * d)), src = logo, sw = logo.naturalWidth, c, x;
+        while (sw / 2 > n) { sw = Math.round(sw / 2); c = document.createElement('canvas'); c.width = c.height = sw; x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, sw, sw); src = c; }
+        c = document.createElement('canvas'); c.width = c.height = n; x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, n, n); return c;
+      }
       function tint(src, col) { var c = document.createElement('canvas'); c.width = src.width; c.height = src.height; var x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return c; }
       var L = logoCanvas(S), RC = tint(L, '#ff2d6f'), CC = tint(L, '#1fe0ff');
 
@@ -96,7 +101,7 @@
       }
       function warpStar(p) { p.x3 = rand(-1, 1) * 1600; p.y3 = rand(-1, 1) * 1600; p.z = 1000; p.fresh = true; }
       var orb = []; for (i = 0; i < (lite ? 36 : 64); i++) orb.push({ th: rand(0, TWO), sp: rand(.35, .8), rx: S * rand(.62, .84), sz: rand(1.1, 2.2) });
-      var sparks = [], stride = lite ? 2 : 1, ft1 = [], ft2 = [], landed = 0, G = 4, lines = [[], [], [], []];
+      var sparks = [], stride = lite ? 2 : 1, ft1 = [], ft2 = [], landed = 0, G = 4, lines = [[], [], [], []], gl = PAL.map(function () { return []; });
       var XF = opts.quick ? 0 : null, LOCK = opts.quick ? .12 : null, wmShown = false, doneAt = -1;
 
       function orbiters(front, t, a) {
@@ -135,7 +140,8 @@
         var sx = shake ? rand(-1, 1) * shake : 0, sy = shake ? rand(-1, 1) * shake : 0, cx = cx0 + sx, cy = cy0 + sy;
 
         ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = 'rgba(3,6,13,' + (!live ? .72 : t < WE ? .45 : after > 0 ? .72 : t < ME ? lerp(.4, .26, mo) : .26) + ')'; ctx.fillRect(0, 0, w, h);
+        var fa = !live ? .72 : t < WE ? .45 : after > 0 ? .72 : t < ME ? lerp(.45, .42, mo) : .42; fa = 1 - Math.pow(1 - fa, f); // same trail length at 60 or 120 fps
+        ctx.fillStyle = 'rgba(3,6,13,' + fa + ')'; ctx.fillRect(0, 0, w, h);
         ctx.globalCompositeOperation = 'lighter';
 
         if (live) {
@@ -151,7 +157,7 @@
         var la = XF === null ? 0 : clamp((t - XF) / (opts.quick ? .35 : .5));
         var pa = (1 - la * .85) * (after > 0 ? clamp(1 - after / .35) : 1);
         if (live && pa > 0) {
-          for (var g = 0; g < G; g++) lines[g].length = 0;
+          for (var g = 0; g < G; g++) lines[g].length = 0; for (g = 0; g < gl.length; g++) gl[g].length = 0;
           for (var pass = 0; pass < 2; pass++) {
             ctx.globalCompositeOperation = pass ? 'source-over' : 'lighter';
             for (var bi = 0; bi < buckets.length; bi++) {
@@ -183,10 +189,19 @@
                   if (q.land < 0) { q.land = t; landed++; }
                   X = q.tx + sx; Y = q.ty + sy; sz = q.lsz; al = base * .9;
                 }
+                if (pass === 0 && u <= 0 && t >= WE && !q.fresh && al > .02) { var gb = gl[bi]; gb.push(q.sx, q.sy, X, Y); } // galaxy: a smooth streak from last frame, not a row of dots
                 if (pass === 0 && mo < 1 && !q.fresh) lines[Math.min(G - 1, Math.floor(clamp(1 - q.z / 1000) * G))].push(q.sx, q.sy, X, Y);
                 q.fresh = false; q.sx = X; q.sy = Y;
                 if (al > .01 && sz > .3) { if (stride > 1) sz *= 1.3; ctx.globalAlpha = al; ctx.drawImage(spr, X - sz, Y - sz, sz * 2, sz * 2); }
               }
+            }
+          }
+          if (t >= WE && t < C0 + 1.6) {
+            ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+            for (g = 0; g < gl.length; g++) {
+              var ga = gl[g]; if (!ga.length) continue;
+              ctx.strokeStyle = PAL[g]; ctx.globalAlpha = pa * mo * (g === 0 ? .5 : .75); ctx.lineWidth = stride > 1 ? 2.4 : 1.8;
+              ctx.beginPath(); for (var a1 = 0; a1 < ga.length; a1 += 4) { ctx.moveTo(ga[a1], ga[a1 + 1]); ctx.lineTo(ga[a1 + 2], ga[a1 + 3]); } ctx.stroke();
             }
           }
           if (mo < 1) {
