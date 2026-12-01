@@ -139,7 +139,7 @@ function cfgNorm() { const c = casino.cfg; c.games = c.games || {}; c.items = c.
 export function casinoCfgGet() {
   const c = cfgNorm();
   return { cfg: { closed: !!c.closed, minBet: c.minBet || 0, maxBet: c.maxBet || 0, maxPayout: c.maxPayout || 0, dailyCoins: c.dailyCoins || 0, startCoins: c.startCoins || 0, games: c.games, items: c.items }, defaults: { dailyCoins: DAILY_COINS, startCoins: START_COINS }, games: GAME_LIST.map((g) => ({ id: g[0], name: g[1] })),
-    items: STORE.filter((it) => !it.staff && it.price > 0).map((it) => ({ id: it.id, label: it.label, type: it.type, price: it.price, rarity: it.rarity || '' })) };
+    items: STORE.filter((it) => !it.staff && !it.quest && it.price > 0).map((it) => ({ id: it.id, label: it.label, type: it.type, price: it.price, rarity: it.rarity || '' })) };
 }
 export function casinoCfgSet(a) {
   const c = cfgNorm(); const n = (v, hi) => Math.max(0, Math.min(hi, Math.floor(Number(v)) || 0));
@@ -158,7 +158,7 @@ export function casinoCfgSet(a) {
     if (!g.off && !g.min && !g.max) delete c.games[a.game.id];
   }
   if (a.item && a.item.id) {
-    const it = STORE.find((x) => x.id === a.item.id); if (!it || it.staff) return { error: 'bad-item' };
+    const it = STORE.find((x) => x.id === a.item.id); if (!it || it.staff || it.quest) return { error: 'bad-item' };
     const o = (c.items[it.id] = c.items[it.id] || {});
     if (a.item.off !== undefined) o.off = !!a.item.off;
     if (a.item.price !== undefined) { if (a.item.price === '' || a.item.price === null) delete o.price; else o.price = n(a.item.price, 1e9); }
@@ -201,6 +201,20 @@ export function adminPlayerOp(cid, op, val, owner) {
   return { ok: true, coins: p.coins };
 }
 export function hasProfile(cid) { return !!(cid && casino.users[cid]); }
+// The pyramid boss in the games hub: beating it once gives the Pharaoh Crown (worn right away),
+// the PYRAMID CONQUEROR title and 25,000 Scrolls. Only ever paid out once per player.
+export function grantPyramid(cid) {
+  if (!cid) return null;
+  const p = profileOf(cid); if (!p) return null;
+  p.quests = p.quests || {};
+  if (p.quests.pyramid) return { ok: true, first: false, coins: p.coins };
+  p.quests.pyramid = Date.now();
+  for (const id of ['hat_pharaoh', 'tag_pyramid']) if (!p.inventory.includes(id)) p.inventory.push(id);
+  ensureLook(p).hat = 'hat_pharaoh'; p.tag = 'PYRAMID CONQUEROR'; p.titleFx = 'gold';
+  p.coins = Math.floor(p.coins + 25000); if (p.coins > (p.stats.peak || 0)) p.stats.peak = p.coins;
+  save(); flush();
+  return { ok: true, first: true, coins: p.coins };
+}
 export function grantCoins(cid, amount) {
   if (!cid) return null;
   const p = profileOf(cid);
@@ -231,7 +245,7 @@ export function adminGiveItem(cid, itemId) {
 }
 export function adminGiveAllItems(cid) {
   const p = profileOf(cid); if (!p) return null;
-  for (const it of STORE) if (!it.staff && !p.inventory.includes(it.id)) p.inventory.push(it.id);
+  for (const it of STORE) if (!it.staff && !it.quest && !p.inventory.includes(it.id)) p.inventory.push(it.id);
   save(); flush(); return p.inventory.slice();
 }
 export function adminTakeItem(cid, itemId) {
@@ -400,6 +414,7 @@ export const STORE = [
   { id: 'tag_staff_owner', type: 'tag', label: 'OWNER MAN', price: 0, rarity: 'mythic', staff: true, fx: 'gold' },
   { id: 'tag_staff_coowner', type: 'tag', label: 'CO OWNER MAN', price: 0, rarity: 'mythic', staff: true, fx: 'shimmer' },
   { id: 'tag_staff_admin', type: 'tag', label: 'ADMIN DUDE', price: 0, rarity: 'legendary', staff: true, fx: 'pulse' },
+  { id: 'tag_pyramid', type: 'tag', label: 'PYRAMID CONQUEROR', price: 0, rarity: 'mythic', quest: true, fx: 'gold' },
   { id: 'tag_fire', type: 'tag', label: '🔥 Fire', price: 2000, rarity: 'common' },
   { id: 'tag_cool', type: 'tag', label: '😎 Cool', price: 2000, rarity: 'common' },
   { id: 'tag_gamer', type: 'tag', label: '🎮 Gamer', price: 3500, rarity: 'uncommon' },
@@ -549,6 +564,7 @@ export const STORE = [
   { id: 'hat_storm', type: 'hat', label: 'Storm Cloud (animated)', value: 'storm', price: 26000, rarity: 'epic' },
   { id: 'hat_ufo', type: 'hat', label: 'Tiny UFO (animated)', value: 'ufo', price: 28000, rarity: 'legendary' },
   { id: 'hat_orbit', type: 'hat', label: 'Planet Orbit (animated)', value: 'orbit', price: 35000, rarity: 'legendary' },
+  { id: 'hat_pharaoh', type: 'hat', label: 'Pharaoh Crown (animated)', value: 'pharaoh', price: 0, rarity: 'mythic', quest: true },
   { id: 'hat_neon', type: 'hat', label: 'Neon Halo (animated)', value: 'neon', price: 45000, rarity: 'mythic' },
   // Face / neck accessories
   { id: 'acc_shades', type: 'acc', label: 'Sunglasses', value: 'shades', price: 2000, rarity: 'common' },
@@ -933,7 +949,7 @@ function schoolOn() { try { return !!(globalThis.SH_SCHOOL && globalThis.SH_SCHO
 function itemCfg(it) { const m = casino.cfg && casino.cfg.items; return (m && it && m[it.id]) || null; }
 export function priceOf(it) { if (!it) return 0; const o = itemCfg(it); const base = o && o.price != null && it.price > 0 ? o.price : it.price; return base > 0 && schoolOn() ? 100 : base; }
 function storeList(p) {
-  const base = STORE.filter((it) => (!it.staff || (p && p.inventory.includes(it.id))) && !((itemCfg(it) || {}).off && !(p && p.inventory.includes(it.id))));
+  const base = STORE.filter((it) => (!(it.staff || it.quest) || (p && p.inventory.includes(it.id))) && !((itemCfg(it) || {}).off && !(p && p.inventory.includes(it.id))));
   return base.map((it) => { const pr = priceOf(it); return pr !== it.price ? { ...it, was: it.price, price: pr } : it; });
 }
 // Character look (2D casino world). Slots hold item ids.
@@ -944,7 +960,7 @@ function ensureLook(p) {
   for (const k of LOOK_SLOTS) if (typeof p.look[k] !== 'string') p.look[k] = LOOK_DEFAULT[k];
   return p.look;
 }
-function ownsItem(p, it) { return !!it && ((it.price === 0 && !it.staff) || p.inventory.includes(it.id)); }
+function ownsItem(p, it) { return !!it && ((it.price === 0 && !it.staff && !it.quest) || p.inventory.includes(it.id)); }
 // Resolved look values the renderer needs (ids -> draw keys).
 function lookValues(p) {
   const l = ensureLook(p); const out = {};
@@ -1434,7 +1450,7 @@ export async function handleCasino(url, req, res) {
   if (path === '/api/casino/buy' && req.method === 'POST') {
     const body = await readBody(req); const it = storeItem(String(body.itemId || ''));
     if (!it) return (sendJson(res, 200, { error: 'bad-item' }), true);
-    if (it.staff) return (sendJson(res, 200, { error: 'not-for-sale' }), true);
+    if (it.staff || it.quest) return (sendJson(res, 200, { error: 'not-for-sale', message: 'You can only earn that one.' }), true);
     if ((itemCfg(it) || {}).off) return (sendJson(res, 200, { error: 'unavailable', message: 'That item is not for sale right now.' }), true);
     if (p.inventory.includes(it.id) || it.price === 0) return (sendJson(res, 200, { error: 'owned', profile: publicProfile(cid) }), true);
     const cost = priceOf(it);
@@ -1454,7 +1470,7 @@ export async function handleCasino(url, req, res) {
     if (!it || !ownsItem(p, it)) return (sendJson(res, 200, { error: 'not-owned' }), true);
     if (it.type === 'emote') return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); // emotes are used, not equipped
     if (LOOK_SLOTS.includes(it.type)) ensureLook(p)[it.type] = it.id;
-    else if (it.type === 'tag') { p.tag = it.label; if (it.custom || it.staff) p.titleFx = it.fx || ''; }
+    else if (it.type === 'tag') { p.tag = it.label; if (it.custom || it.staff || it.quest) p.titleFx = it.fx || ''; }
     else if (it.type === 'banner') p.banner = it.ref || it.value;
     else if (it.type === 'avatar') p.avatarFx = it.value;
     else if (it.type === 'titlefx') p.titleFx = it.value;
@@ -1638,7 +1654,7 @@ export async function handleCasino(url, req, res) {
     const toCid = String(body.toCid || '').slice(0, 64);
     const it = storeItem(itemId);
     if (!it) return (sendJson(res, 200, { error: 'bad-item' }), true);
-    if (it.staff) return (sendJson(res, 200, { error: 'not-giftable' }), true);
+    if (it.staff || it.quest) return (sendJson(res, 200, { error: 'not-giftable' }), true);
     if (!p.inventory.includes(itemId)) return (sendJson(res, 200, { error: 'not-owned' }), true);
     const rid = toCid && casino.users[toCid] ? toCid : null;
     if (!rid) return (sendJson(res, 200, { error: 'no-recipient' }), true);

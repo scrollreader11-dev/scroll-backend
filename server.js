@@ -25,7 +25,7 @@ import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
 import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom } from './bedwars.js';
-import { worldIdentity, bwStats, hasProfile } from './casino.js';
+import { worldIdentity, bwStats, hasProfile, grantPyramid } from './casino.js';
 import { tableState, tableControl } from './casinotables.js';
 import { setChatCheck, setIpFn, recent as chatRecent } from './chatguard.js';
 import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trustList, isTrusted, questEvent, questsView, questClaim, surveyState, surveySubmit, surveyAdmin, surveySet, subBlockSet, subBlockList, hallSprites, hallMapSubs, subPending, subLatest, subList, subGet, subDecide, tourAdmin, rigList, rigAdd, rigDelete, rigClear, rigToggle, casinoCfgGet, casinoCfgSet, adminPlayerOp, PLAYER_OPS, handleCasino, initCasino, getCosmetics, handleBattleUpgrade, grantCoins, buildAchievements, setGotdOverride, getGotdOverride, createEventCode, listEventCodes, deleteEventCode, grantEveryone, setTourPrizes, endTournamentNow, tournamentState, publicUserCard, coinRank, setProfileImage, setProfileMeta, getProfileMeta, adminStoreList, adminProfile, adminSetCoins, adminGiveItem, adminGiveAllItems, adminTakeItem, adminClearInventory, adminSetField, adminResetProfile, walletCoins } from './casino.js';
@@ -2679,6 +2679,13 @@ const httpServer = createServer(async (req, res) => {
     const secure = String(req.headers['x-forwarded-proto'] || '').startsWith('https') ? ';Secure' : '';
     res.writeHead(200, { 'Content-Type': 'application/json', 'cache-control': 'no-store', 'Set-Cookie': ['sh_cid=' + cid + ';Path=/;Max-Age=15552000;SameSite=Lax' + secure, 'sh_nick=' + encodeURIComponent(nick) + ';Path=/;Max-Age=15552000;SameSite=Lax' + secure] });
     return res.end(JSON.stringify({ ok: true, nick }));
+  }
+  if (url.split('?')[0] === '/api/arcade/pyramid' && req.method === 'POST') {
+    const id = worldIdentity(req); if (!id.cid) return sendJson(res, 401, { error: 'login' });
+    const body = await readBody(req);
+    // a light sanity check: the client reports how the fight went; a "win" in a few seconds isn't one
+    if (!(Number(body.secs) >= 45)) return sendJson(res, 400, { error: 'bad-run' });
+    const r = grantPyramid(id.cid); return sendJson(res, 200, r || { error: 'no-profile' });
   }
   if (url.split('?')[0] === '/api/arcade/info') {
     const id = worldIdentity(req);

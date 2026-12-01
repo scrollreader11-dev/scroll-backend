@@ -473,7 +473,7 @@
   $('gmPractice').onclick = function () { closeModals(); openPractice(S.gmGame); };
   $('gmPrivate').onclick = function () { closeModals(); openPrivate(S.gmGame); };
   $('gmHow').onclick = function () { closeModals(); openHelp(S.gmGame); };
-  function objLabel(o) { var g = objGame(o), gn = g === 'bw' ? '' : ' · ' + gname(g); return o.act === 'sprites' ? 'Sprite Studio' : o.act === 'skinshop' ? 'Skin Shop' : o.act === 'gmenu' ? 'Play ' + gname(g) + '!' : o.act === 'builder' ? 'Map Builder' : o.act === 'quick' ? (g === 'bw' ? 'Play ' + o.label.charAt(0) + o.label.slice(1).toLowerCase() : 'Play ' + gname(g)) : o.act === 'practice' ? 'Practice vs bots' + gn : o.act === 'private' ? 'Private room' + gn : o.act === 'how' ? 'How to play' + (g === 'bw' ? ' · Bedwars' : gn) : o.act === 'lb' ? 'Leaderboard' : o.act === 'casino' ? 'Go to the Casino' : o.act === 'fish' ? (S.fishing ? (S.fishing.bite ? 'REEL IT IN!' : 'Reel in') : 'Cast a line') : 'Coming soon'; }
+  function objLabel(o) { var g = objGame(o), gn = g === 'bw' ? '' : ' · ' + gname(g); return o.act === 'pyramid' ? pyrLabel() : o.act === 'sprites' ? 'Sprite Studio' : o.act === 'skinshop' ? 'Skin Shop' : o.act === 'gmenu' ? 'Play ' + gname(g) + '!' : o.act === 'builder' ? 'Map Builder' : o.act === 'quick' ? (g === 'bw' ? 'Play ' + o.label.charAt(0) + o.label.slice(1).toLowerCase() : 'Play ' + gname(g)) : o.act === 'practice' ? 'Practice vs bots' + gn : o.act === 'private' ? 'Private room' + gn : o.act === 'how' ? 'How to play' + (g === 'bw' ? ' · Bedwars' : gn) : o.act === 'lb' ? 'Leaderboard' : o.act === 'casino' ? 'Go to the Casino' : o.act === 'fish' ? (S.fishing ? (S.fishing.bite ? 'REEL IT IN!' : 'Reel in') : 'Cast a line') : 'Coming soon'; }
   function useObj(o) {
     SC.sfx('click');
     if (o.act === 'casino' && S.school && !S.gamble) { toast('The casino is closed during School Mode — pick a game portal!', 2400); return; }
@@ -490,6 +490,7 @@
     else if (o.act === 'lb') { renderLb(); openModal('mLb'); }
     else if (o.act === 'casino') { toast('Heading to the casino…', 1500); D.burst('magic', P.x, P.y - 20, 20, '#ffd166'); setTimeout(function () { location.href = '/casino'; }, 350); }
     else if (o.act === 'fish') fishUse(o);
+    else if (o.act === 'pyramid') pyramidUse(o);
     else if (o.act === 'soon') toast('A new game is coming to this island soon!', 2200);
   }
   // Click an NPC far away: walk there around obstacles (BFS over tiles).
@@ -1223,6 +1224,7 @@
   function spaceTick() {
     if (S.screen !== 'hub' && S.screen !== 'wait') return;
     if (S.screen === 'hub') { portalWalk(); hubTick(); hubTourTick(); }
+    pyrArrowTick();
     hubMapTick();
     var o = nearObj(), pr = $('prompt');
     if (o && !anyModal()) { pr.classList.remove('hidden'); pr.textContent = (touch ? 'Tap USE · ' : 'E · ') + objLabel(o); } else pr.classList.add('hidden');
@@ -1249,7 +1251,7 @@
     // Cap the draw rate to ~60fps regardless of the screen's real refresh rate (120Hz/ProMotion
     // screens otherwise render this twice as often for an identical picture, which is most of
     // what makes a game like this feel laggy and burn through battery on those devices).
-    if (tn - lastT < 15.5) { requestAnimationFrame(frame); return; }
+    if (tn - lastT < 15.5 || (window.BWBOSS && BWBOSS.active)) { if (window.BWBOSS && BWBOSS.active) lastT = tn; requestAnimationFrame(frame); return; }
     var dt = Math.min(0.05, (tn - lastT) / 1000); lastT = tn;
     var t = (tn - T0) / 1000;
     try { update(dt, t); render(dt, t); } catch (err) { console.error(err); }
@@ -1498,7 +1500,7 @@
     c.textBaseline = 'alphabetic';
   }
   // ---------------------------------------------------------------- HOLIDAY SEASON
-  function hubGen() { S.hubMapFx = hubFxOn(); var m = B.genHub({ lite: !S.hubMapFx }); if (B.SEASONS[S.season]) B.addSeason(m, S.season); return m; }
+  function hubGen() { S.hubMapFx = hubFxOn(); var m = B.genHub({ lite: !S.hubMapFx }); if (B.SEASONS[S.season]) B.addSeason(m, S.season); (m.objs || []).forEach(function (o) { if (o.kind === 'pyramid') { o.act = 'pyramid'; S.pyrObj = o; } }); return m; }
   function applySeason(v) {
     S.season = v || ''; D.season = S.season; A.season = S.season; document.body.classList.toggle('xmas', !!S.season); SNOW.length = 0;
     var wasHub = S.hubMap && S.map === S.hubMap; S.hubMap = null; if (D.resetChunks) D.resetChunks();
@@ -1629,6 +1631,40 @@
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var starsGot = lsGet('sh_stars', []), fishBook = lsGet('sh_fish', {});
   function starHas(id) { return starsGot.indexOf(id) >= 0; }
+  // ---- the pyramid: every star found makes a star key; the key card opens the door to the boss (boss.js)
+  function pyrState() { var all = B.STARS.length > 0 && starsGot.length >= B.STARS.length, bs = window.BWBOSS ? BWBOSS.state() : {}; return !all ? 'sealed' : bs.beaten ? 'done' : 'open'; }
+  function pyrLabel() { var st = pyrState(); return st === 'sealed' ? 'Pyramid door (sealed)' : st === 'done' ? 'Fight Khepri-Ra again' : 'Swipe your star key'; }
+  function pyramidUse(o) {
+    var st = pyrState();
+    if (st === 'sealed') { toast('The door is sealed. Star shapes are carved all over it… (' + starsGot.length + ' / ' + B.STARS.length + ' stars found)', 3400); SC.sfx('no'); return; }
+    if (!window.BWBOSS || BWBOSS.active || document.getElementById('pkc')) return;
+    var me = S.ents.get(S.myId), look = (me && me.look) || (S.hello && S.hello.look) || {}, nick = (me && me.nick) || (S.hello && S.hello.nick) || 'Player';
+    keys = {}; mouse.l = mouse.r = false; S.fishing = null;
+    BWBOSS.keycard({ nick: nick, look: look, stars: starsGot.length, total: B.STARS.length, onOk: function () {
+      SC.sfx('boom');
+      BWBOSS.start({ look: look, nick: nick, onExit: function (r) {
+        keys = {}; mouse.l = mouse.r = false; lastT = now();
+        if (r && r.won) { send({ t: 'look' }); toastBig('PYRAMID CONQUERED!', '#ffd166'); if (P) D.burst('magic', P.x, P.y - 30, 60, '#ffd166'); }
+      } });
+    } });
+  }
+  // A gold arrow around you: to the pyramid once it's open, or to the nearest star when only a few are left.
+  var pyrArrow = null;
+  function pyrArrowTick() {
+    if (!pyrArrow) { pyrArrow = document.createElement('div'); pyrArrow.style.cssText = 'position:fixed;left:50%;top:50%;z-index:14;pointer-events:none;width:0;height:0;display:none'; pyrArrow.innerHTML = '<div style="position:absolute;left:-17px;top:-17px;width:34px;height:34px;transform-origin:17px 17px"><svg viewBox="0 0 34 34" width="34" height="34"><path d="M17 3 31 29 17 23 3 29Z" fill="#ffd166" stroke="#1b1636" stroke-width="3" stroke-linejoin="round"/></svg></div><div style="position:absolute;transform:translate(-50%,-50%);font:700 13px Fredoka,sans-serif;color:#ffd166;-webkit-text-stroke:4px #1b1636;paint-order:stroke fill;white-space:nowrap"></div>'; document.body.appendChild(pyrArrow); }
+    var tgt = null, lbl = '';
+    if (P && S.screen === 'hub' && !anyModal() && !HM.big) {
+      var st = pyrState();
+      if (st === 'open' && S.pyrObj) { tgt = S.pyrObj; lbl = 'PYRAMID'; }
+      else if (st === 'sealed' && B.STARS.length - starsGot.length <= 3) { var bd = 1e9; (S.map.objs || []).forEach(function (o) { if (o.kind === 'star' && !starHas(o.id)) { var d0 = Math.hypot(o.x - P.x, o.y - P.y); if (d0 < bd) { bd = d0; tgt = o; } } }); lbl = 'STAR'; }
+    }
+    var d = tgt ? Math.hypot(tgt.x - P.x, tgt.y - 20 - P.y) : 0;
+    if (!tgt || d < 160) { pyrArrow.style.display = 'none'; return; }
+    var a = Math.atan2(tgt.y - 20 - P.y, tgt.x - P.x), r = 96;
+    pyrArrow.style.display = 'block';
+    pyrArrow.firstChild.style.transform = 'translate(' + Math.cos(a) * r + 'px,' + (Math.sin(a) * r - 20) + 'px) rotate(' + (a + Math.PI / 2) + 'rad)';
+    pyrArrow.lastChild.style.left = Math.cos(a) * (r + 34) + 'px'; pyrArrow.lastChild.style.top = (Math.sin(a) * (r + 34) - 20) + 'px'; pyrArrow.lastChild.textContent = lbl + ' ' + Math.round(d / B.T) + 'm';
+  }
   var FISH = [
     { n: 'Old Boot', r: 'junk', w: 9, c: '#a1887f' }, { n: 'Minnow', r: 'common', w: 26, c: '#cfd8dc' }, { n: 'Perch', r: 'common', w: 22, c: '#cfd8dc' },
     { n: 'Trout', r: 'uncommon', w: 16, c: '#5cf2a8' }, { n: 'Bass', r: 'uncommon', w: 12, c: '#5cf2a8' }, { n: 'Pufferfish', r: 'rare', w: 7, c: '#4aa8ff' },
@@ -1661,7 +1697,7 @@
       return L;
     }
     if (src === 'casino') { L.push({ t: 'CASINO GATE', c: '#ff7eb6', s: 19 }); L.push({ t: 'Slots · Poker · Arcade · Blackjack', c: '#e9e4ff', s: 12 }); L.push({ t: 'Press E to head in', c: '#ffd166', s: 12 }); return L; }
-    if (src === 'stars') { var gt = starsGot.length; L.push({ t: 'STAR HUNT', c: '#ffd166', s: 18 }); L.push({ t: gt + ' / ' + B.STARS.length + ' found', c: gt >= B.STARS.length ? '#7dffb2' : '#fff', s: 14 }); L.push({ t: gt >= B.STARS.length ? 'Star Collector!' : 'Floating stars hide all over the island', c: '#cfc8ff', s: 11 }); return L; }
+    if (src === 'stars') { var gt = starsGot.length; L.push({ t: 'STAR HUNT', c: '#ffd166', s: 18 }); L.push({ t: gt + ' / ' + B.STARS.length + ' found', c: gt >= B.STARS.length ? '#7dffb2' : '#fff', s: 14 }); L.push({ t: gt >= B.STARS.length ? (pyrState() === 'done' ? 'Pyramid Conqueror!' : 'Your star key opens the PYRAMID (northeast)') : 'Floating stars hide all over the island', c: gt >= B.STARS.length ? '#ffd166' : '#cfc8ff', s: 11 }); return L; }
     if (src === 'fish') { L.push({ t: 'FISHING DOCK', c: '#7dd3fc', s: 18 }); L.push({ t: S.fishing ? (S.fishing.bite ? 'BITE! Press E now!' : 'Waiting for a bite...') : 'Press E to cast a line', c: S.fishing && S.fishing.bite ? '#ffd166' : '#fff', s: 13 }); L.push({ t: 'Caught ' + fishCount() + ' · ' + fishKinds() + '/' + FISH.length + ' kinds', c: '#cfc8ff', s: 11 }); return L; }
     if (src === 'tips') { L.push({ t: 'TIP', c: '#ffd166', s: 15 }); L.push({ t: TIPS[Math.floor(t / 6) % TIPS.length], c: '#fff', s: 12 }); return L; }
     return o.lines && o.lines.length ? o.lines.map(function (s2, i) { return { t: s2, c: i ? '#fff' : '#ffd166', s: i ? 12 : 16 }; }) : null;
@@ -1703,7 +1739,7 @@
     var tn = performance.now(); el.style.display = 'block';
     var size = HM.big ? Math.min(520, innerWidth - 24, innerHeight - 24) : (touch ? 104 : 156);
     if (HM.big) { el.style.left = '50%'; el.style.top = '50%'; el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.transform = 'translate(-50%,-50%)'; el.style.opacity = '.96'; }
-    else { el.style.transform = 'none'; el.style.opacity = '.9'; el.style.left = touch ? '10px' : 'auto'; el.style.top = touch ? '86px' : 'auto'; el.style.right = touch ? 'auto' : '12px'; el.style.bottom = touch ? 'auto' : '12px'; }
+    else { el.style.transform = 'none'; el.style.opacity = '.9'; el.style.left = 'auto'; el.style.top = touch ? '92px' : 'auto'; el.style.right = touch ? '10px' : '12px'; el.style.bottom = touch ? 'auto' : '12px'; } // touch: top right under the buttons, so the chat (top left) never covers it
     el.style.width = el.style.height = size + 'px';
     if (tn - HM.last < 90) return; HM.last = tn;
     if (HM.forMap !== map) {
@@ -1718,8 +1754,9 @@
     if (HM.big) {
       x2.font = '800 13px Fredoka, sans-serif'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.lineJoin = 'round'; x2.lineWidth = 4; x2.strokeStyle = 'rgba(12,8,36,.9)'; x2.fillStyle = '#fff';
       HM_REG.forEach(function (r) { x2.strokeText(r[0], r[1] * 2, r[2] * 2); x2.fillText(r[0], r[1] * 2, r[2] * 2); });
-      var sc = 0; (S.map.objs || []).forEach(function (o) { if (o.kind === 'star' && !starHas(o.id)) { x2.fillStyle = '#ffd166'; x2.fillRect(o.tx * 2 - 1, o.ty * 2 - 1, 3, 3); sc++; } });
+      var sc = 0, few = B.STARS.length - starsGot.length <= 3; (S.map.objs || []).forEach(function (o) { if (o.kind === 'star' && !starHas(o.id)) { x2.fillStyle = '#ffd166'; if (few) { x2.beginPath(); x2.arc(o.tx * 2, o.ty * 2, 4 + Math.sin(tn / 150) * 1.5, 0, 6.283); x2.fill(); x2.strokeStyle = '#1b1636'; x2.lineWidth = 1.5; x2.stroke(); } else x2.fillRect(o.tx * 2 - 1, o.ty * 2 - 1, 3, 3); sc++; } });
     }
+    if (S.pyrObj && pyrState() === 'open') { var po = S.pyrObj, pq = (Math.sin(tn / 180) + 1) / 2; x2.fillStyle = '#ffd166'; x2.strokeStyle = '#1b1636'; x2.lineWidth = 2; x2.beginPath(); x2.moveTo(po.tx * 2, po.ty * 2 - 9); x2.lineTo(po.tx * 2 + 8, po.ty * 2 + 4); x2.lineTo(po.tx * 2 - 8, po.ty * 2 + 4); x2.closePath(); x2.fill(); x2.stroke(); x2.strokeStyle = 'rgba(255,209,102,' + (1 - pq) + ')'; x2.beginPath(); x2.arc(po.tx * 2, po.ty * 2, 8 + pq * 10, 0, 6.283); x2.stroke(); }
     var px = P.x * k, py = P.y * k, pu = (Math.sin(tn / 220) + 1) / 2;
     x2.strokeStyle = 'rgba(255,209,102,' + (0.9 - pu * 0.5) + ')'; x2.lineWidth = 2; x2.beginPath(); x2.arc(px, py, 5 + pu * 5, 0, 6.283); x2.stroke();
     x2.fillStyle = '#ffd166'; x2.strokeStyle = '#1b1636'; x2.lineWidth = 2; x2.beginPath(); x2.arc(px, py, 4, 0, 6.283); x2.fill(); x2.stroke();
@@ -1737,7 +1774,7 @@
       if (o.kind !== 'star' || starHas(o.id)) return;
       if (Math.hypot(o.x - P.x, o.y - 12 - P.y) < 38) {
         starsGot.push(o.id); lsSet('sh_stars', starsGot); SC.sfx('win'); D.burst('magic', o.x, o.y - 24, 26, '#ffd166');
-        if (starsGot.length >= B.STARS.length) { toastBig('STAR COLLECTOR!', '#ffd166'); D.burst('magic', P.x, P.y - 30, 60, '#ffd166'); }
+        if (starsGot.length >= B.STARS.length) { toastBig('STAR COLLECTOR!', '#ffd166'); D.burst('magic', P.x, P.y - 30, 60, '#ffd166'); setTimeout(function () { SC.sfx('bigwin'); toast('Every star is yours, and they formed a STAR KEY! The PYRAMID in the Sunscorch Desert (northeast) is calling. Follow the gold arrow.', 7000); }, 1600); }
         else toast('Star found! ' + starsGot.length + ' / ' + B.STARS.length, 1800);
       }
     });
@@ -1761,7 +1798,7 @@
     else if (k === 'holo') drawHolo(o, t);
     else if (k === 'star') HUBX.star(c, o, t, { got: starHas(o.id) });
     else if (k === 'fishspot') HUBX.fishspot(c, o, t, { fish: S.fishing && S.fishing.ox === o.x && S.fishing.oy === o.y ? S.fishing : null });
-    else if (HUBX[k]) HUBX[k](c, o, t);
+    else if (HUBX[k]) { if (k === 'pyramid') o.q = pyrState(); HUBX[k](c, o, t); }
     if (near && k !== 'npc') { var ab = o.y - (k === 'board' ? 236 : k === 'portal' ? 206 : k === 'gport' ? 150 : 96) + Math.abs(Math.sin(t * 5)) * -8; c.beginPath(); c.moveTo(o.x - 9, ab); c.lineTo(o.x + 9, ab); c.lineTo(o.x, ab + 11); c.closePath(); c.fillStyle = '#ffd166'; c.fill(); c.strokeStyle = '#1b1636'; c.lineWidth = 2.5; c.stroke(); }
   }
   function drawWaitHolo(t) {

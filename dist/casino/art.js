@@ -666,6 +666,27 @@
       for (var ni = 0; ni < 3; ni++) { c.strokeStyle = 'hsla(' + ((hue + ni * 40) % 360) + ',100%,65%,' + (0.9 - ni * 0.25) + ')'; c.shadowColor = c.strokeStyle; c.shadowBlur = 14; c.lineWidth = 4 - ni; ell(c, hx, y - 10 + nb - ni * 3, 16 + ni * 3, 5 + ni); c.stroke(); }
       c.shadowBlur = 0;
       for (var si = 0; si < 3; si++) { var sa = t * 2 + si * 2.1; c.fillStyle = 'hsl(' + ((hue + si * 120) % 360) + ',100%,75%)'; c.font = 'bold 9px sans-serif'; c.textAlign = 'center'; c.fillText('✦', hx + Math.cos(sa) * 20, y - 10 + nb + Math.sin(sa) * 6); }
+    } else if (k === 'pharaoh') {
+      // Pharaoh Crown: striped headdress, gold band, cobra with a star gem (won from the pyramid boss)
+      var ph = (t * 1.2) % 4, back = dir === 3;
+      c.beginPath(); c.moveTo(hx - 19, y + 8); c.quadraticCurveTo(hx - 21, y - 16, hx, y - 19); c.quadraticCurveTo(hx + 21, y - 16, hx + 19, y + 8);
+      c.lineTo(hx + 24, y + 30); c.lineTo(hx + 13, y + 30); c.lineTo(hx + 12, y + 10); c.lineTo(hx - 12, y + 10); c.lineTo(hx - 13, y + 30); c.lineTo(hx - 24, y + 30); c.closePath();
+      var gp = c.createLinearGradient(hx, y - 19, hx, y + 30); gp.addColorStop(0, '#ffe58a'); gp.addColorStop(1, '#d99a12'); fs(c, gp, OL, 3);
+      c.save(); c.clip(); c.strokeStyle = '#1f4fb8'; c.lineWidth = 3.2;
+      for (var pi = -4; pi <= 4; pi++) { c.beginPath(); c.moveTo(hx + pi * 6, y - 22); c.lineTo(hx + pi * 7.5, y + 32); c.stroke(); }
+      c.restore();
+      c.strokeStyle = OL; c.lineWidth = 3; c.beginPath(); c.moveTo(hx - 19, y + 8); c.quadraticCurveTo(hx - 21, y - 16, hx, y - 19); c.quadraticCurveTo(hx + 21, y - 16, hx + 19, y + 8); c.stroke();
+      if (!back) {
+        rr(c, hx - 18, y + 3, 36, 7, 3); fs(c, '#ffd84a', OL, 2.5);
+        c.fillStyle = '#1f4fb8'; [-11, -4, 3, 10].forEach(function (d) { c.fillRect(hx + d, y + 4.5, 3, 4); });
+        // cobra
+        c.beginPath(); c.moveTo(hx - 4, y + 4); c.quadraticCurveTo(hx - 7, y - 8, hx, y - 12); c.quadraticCurveTo(hx + 7, y - 8, hx + 4, y + 4); c.closePath(); fs(c, '#ffcf3f', OL, 2.2);
+        var gl2 = 0.55 + 0.45 * Math.sin(t * 4);
+        c.shadowColor = '#5cf2ff'; c.shadowBlur = 8 + gl2 * 8; c.beginPath();
+        for (var sp3 = 0; sp3 < 10; sp3++) { var ra3 = sp3 % 2 ? 2 : 4.6, an3 = -Math.PI / 2 + sp3 * Math.PI / 5; c[sp3 ? 'lineTo' : 'moveTo'](hx + Math.cos(an3) * ra3, y - 5 + Math.sin(an3) * ra3); }
+        c.closePath(); fs(c, '#bff8ff', OL, 1.4); c.shadowBlur = 0;
+      }
+      if (ph < 0.6) { var sx3 = hx - 14 + ph * 46; c.fillStyle = 'rgba(255,255,255,' + (0.8 - ph) + ')'; c.font = '10px sans-serif'; c.textAlign = 'center'; c.fillText('✦', sx3, y - 10 + Math.sin(ph * 5) * 4); }
     } else if (k === 'crown') {
       c.beginPath(); c.moveTo(hx - 16, y + 6); c.lineTo(hx - 17, y - 12); c.lineTo(hx - 8, y - 3); c.lineTo(hx, y - 17); c.lineTo(hx + 8, y - 3); c.lineTo(hx + 17, y - 12); c.lineTo(hx + 16, y + 6); c.closePath();
       var g = c.createLinearGradient(hx, y - 17, hx, y + 6); g.addColorStop(0, '#fff3a3'); g.addColorStop(1, '#e0a10e'); fs(c, g, OL, 3);

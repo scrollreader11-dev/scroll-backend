@@ -252,6 +252,11 @@
     c.strokeStyle = 'rgba(150,100,40,.5)'; c.lineWidth = 2.5; for (var r = 1; r < 7; r++) { var ry = y + 4 - r * 28; c.beginPath(); c.moveTo(x - 140 + r * 20, ry); c.lineTo(x + 140 - r * 20, ry); c.stroke(); }
     poly(c, [x - 20, y + 4, x - 20, y - 30, x, y - 48, x + 20, y - 30, x + 20, y + 4]); fs(c, '#2a1b12', OL, 3.5);
     var g = 0.6 + Math.sin(t * 2) * 0.2; glow(c, x, y - 20, 60, '255,190,80', g * 0.3);
+    if (o.q === 'open') { // the star key will work here: a pulsing star on the door and a beam into the sky
+      var pu = 0.6 + Math.sin(t * 3) * 0.4; glow(c, x, y - 30, 90, '92,242,255', 0.45 * pu);
+      c.fillStyle = 'rgba(150,240,255,' + (0.12 + 0.08 * pu) + ')'; c.fillRect(x - 10, y - 900, 20, 860);
+      c.beginPath(); for (var si = 0; si < 10; si++) { var sr = si % 2 ? 6 : 14, sa = -Math.PI / 2 + si * Math.PI / 5; c[si ? 'lineTo' : 'moveTo'](x + Math.cos(sa) * sr, y - 22 + Math.sin(sa) * sr); } c.closePath(); fs(c, '#bff8ff', OL, 2.5);
+    } else if (o.q === 'done') { poly(c, [x - 20, y + 4, x - 20, y - 30, x, y - 48, x + 20, y - 30, x + 20, y + 4]); fs(c, '#ffd166', OL, 3.5); glow(c, x, y - 24, 50, '255,220,120', 0.35); }
     poly(c, [x - 7, y - 190, x, y - 208, x + 7, y - 190]); fs(c, '#ffd166', OL, 2.5); glow(c, x, y - 200, 40, '255,220,120', 0.4);
   };
   K.tent = function (c, o, t) {
