@@ -1224,7 +1224,7 @@
   function spaceTick() {
     if (S.screen !== 'hub' && S.screen !== 'wait') return;
     if (S.screen === 'hub') { portalWalk(); hubTick(); hubTourTick(); }
-    pyrArrowTick();
+    starPingTick(); pyrArrowTick();
     hubMapTick();
     var o = nearObj(), pr = $('prompt');
     if (o && !anyModal()) { pr.classList.remove('hidden'); pr.textContent = (touch ? 'Tap USE · ' : 'E · ') + objLabel(o); } else pr.classList.add('hidden');
@@ -1631,6 +1631,33 @@
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var starsGot = lsGet('sh_stars', []), fishBook = lsGet('sh_fish', {});
   function starHas(id) { return starsGot.indexOf(id) >= 0; }
+  function starTool(k) {
+    var bs = window.BWBOSS ? BWBOSS.state() : null;
+    if (k === 'stars_all') { starsGot = B.STARS.map(function (_, i) { return i; }); lsSet('sh_stars', starsGot); toast('All ' + B.STARS.length + ' stars are yours. The pyramid is open.', 2600); SC.sfx('bigwin'); }
+    else if (k === 'stars_reset') { starsGot = []; lsSet('sh_stars', starsGot); S.starPing = null; toast('Stars reset', 1500); }
+    else if (k === 'star_ping') { starPingNow(true); }
+    else if (bs && (k === 'pyr_p3' || k === 'pyr_1' || k === 'pyr_reset')) {
+      if (k === 'pyr_reset') { BWBOSS.reset(); toast('Boss back to full health', 1600); }
+      else { bs.beaten = false; bs.hp = k === 'pyr_1' ? 1 : 2300; bs.secs = Math.max(bs.secs || 0, 60); BWBOSS.save(bs); toast(k === 'pyr_1' ? 'Boss is on 1 HP' : 'Boss starts in phase 3', 1600); }
+    }
+    else if (k === 'pyr_go') { closeModals(); if (starsGot.length < B.STARS.length) starTool('stars_all'); pyramidUse(S.pyrObj || {}); }
+  }
+  // Every 2 minutes in the hub, one star you don't have yet lights up with a beam and the arrow points at it for a bit.
+  var STAR_PING_EVERY = 120000, STAR_PING_FOR = 25000; S.starPingNext = now() + STAR_PING_EVERY;
+  function starPingNow(force) {
+    var left = (S.map && S.map === S.hubMap ? S.map.objs || [] : []).filter(function (o) { return o.kind === 'star' && !starHas(o.id); });
+    if (!left.length || !P) { if (force) toast(left.length ? 'Go to the hub first' : 'You have every star!', 1600); return; }
+    left.sort(function (a, b) { return Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y); });
+    var pick = left[Math.floor(Math.random() * Math.min(3, left.length))]; // one of the closest few, so it's worth walking to
+    S.starPing = { o: pick, until: now() + STAR_PING_FOR };
+    SC.sfx('pop'); setTimeout(function () { SC.sfx('pop'); }, 160);
+    toast('✦ A star is pinging! Follow the arrow (' + Math.round(Math.hypot(pick.x - P.x, pick.y - P.y) / B.T) + 'm away)', 3200);
+  }
+  function starPingTick() {
+    if (S.starPing && (now() > S.starPing.until || starHas(S.starPing.o.id))) S.starPing = null;
+    if (S.screen !== 'hub' || anyModal() || (window.BWBOSS && BWBOSS.active)) return;
+    if (now() >= S.starPingNext) { S.starPingNext = now() + STAR_PING_EVERY; if (starsGot.length < B.STARS.length) starPingNow(false); }
+  }
   // ---- the pyramid: every star found makes a star key; the key card opens the door to the boss (boss.js)
   function pyrState() { var all = B.STARS.length > 0 && starsGot.length >= B.STARS.length, bs = window.BWBOSS ? BWBOSS.state() : {}; return !all ? 'sealed' : bs.beaten ? 'done' : 'open'; }
   function pyrLabel() { var st = pyrState(); return st === 'sealed' ? 'Pyramid door (sealed)' : st === 'done' ? 'Fight Khepri-Ra again' : 'Swipe your star key'; }
@@ -1655,11 +1682,12 @@
     var tgt = null, lbl = '';
     if (P && S.screen === 'hub' && !anyModal() && !HM.big) {
       var st = pyrState();
-      if (st === 'open' && S.pyrObj) { tgt = S.pyrObj; lbl = 'PYRAMID'; }
+      if (S.starPing) { tgt = S.starPing.o; lbl = 'STAR'; }
+      else if (st === 'open' && S.pyrObj) { tgt = S.pyrObj; lbl = 'PYRAMID'; }
       else if (st === 'sealed' && B.STARS.length - starsGot.length <= 3) { var bd = 1e9; (S.map.objs || []).forEach(function (o) { if (o.kind === 'star' && !starHas(o.id)) { var d0 = Math.hypot(o.x - P.x, o.y - P.y); if (d0 < bd) { bd = d0; tgt = o; } } }); lbl = 'STAR'; }
     }
     var d = tgt ? Math.hypot(tgt.x - P.x, tgt.y - 20 - P.y) : 0;
-    if (!tgt || d < 160) { pyrArrow.style.display = 'none'; return; }
+    if (!tgt || d < (lbl === 'STAR' && S.starPing ? 70 : 160)) { pyrArrow.style.display = 'none'; return; }
     var a = Math.atan2(tgt.y - 20 - P.y, tgt.x - P.x), r = 96;
     pyrArrow.style.display = 'block';
     pyrArrow.firstChild.style.transform = 'translate(' + Math.cos(a) * r + 'px,' + (Math.sin(a) * r - 20) + 'px) rotate(' + (a + Math.PI / 2) + 'rad)';
@@ -1756,6 +1784,7 @@
       HM_REG.forEach(function (r) { x2.strokeText(r[0], r[1] * 2, r[2] * 2); x2.fillText(r[0], r[1] * 2, r[2] * 2); });
       var sc = 0, few = B.STARS.length - starsGot.length <= 3; (S.map.objs || []).forEach(function (o) { if (o.kind === 'star' && !starHas(o.id)) { x2.fillStyle = '#ffd166'; if (few) { x2.beginPath(); x2.arc(o.tx * 2, o.ty * 2, 4 + Math.sin(tn / 150) * 1.5, 0, 6.283); x2.fill(); x2.strokeStyle = '#1b1636'; x2.lineWidth = 1.5; x2.stroke(); } else x2.fillRect(o.tx * 2 - 1, o.ty * 2 - 1, 3, 3); sc++; } });
     }
+    if (S.starPing) { var so = S.starPing.o, sq = (tn / 600) % 1; x2.strokeStyle = 'rgba(255,209,102,' + (1 - sq) + ')'; x2.lineWidth = 3; x2.beginPath(); x2.arc(so.tx * 2, so.ty * 2, 4 + sq * 22, 0, 6.283); x2.stroke(); x2.fillStyle = '#ffd166'; x2.beginPath(); x2.arc(so.tx * 2, so.ty * 2, 4, 0, 6.283); x2.fill(); }
     if (S.pyrObj && pyrState() === 'open') { var po = S.pyrObj, pq = (Math.sin(tn / 180) + 1) / 2; x2.fillStyle = '#ffd166'; x2.strokeStyle = '#1b1636'; x2.lineWidth = 2; x2.beginPath(); x2.moveTo(po.tx * 2, po.ty * 2 - 9); x2.lineTo(po.tx * 2 + 8, po.ty * 2 + 4); x2.lineTo(po.tx * 2 - 8, po.ty * 2 + 4); x2.closePath(); x2.fill(); x2.stroke(); x2.strokeStyle = 'rgba(255,209,102,' + (1 - pq) + ')'; x2.beginPath(); x2.arc(po.tx * 2, po.ty * 2, 8 + pq * 10, 0, 6.283); x2.stroke(); }
     var px = P.x * k, py = P.y * k, pu = (Math.sin(tn / 220) + 1) / 2;
     x2.strokeStyle = 'rgba(255,209,102,' + (0.9 - pu * 0.5) + ')'; x2.lineWidth = 2; x2.beginPath(); x2.arc(px, py, 5 + pu * 5, 0, 6.283); x2.stroke();
@@ -1796,7 +1825,7 @@
     else if (k === 'flag') D.flag(c, o.x, o.y + 14, o.team, t);
     else if (k === 'bedDeco') D.bed(c, { team: 0, x: o.x, y: o.y - T / 2, dir: [0, 1] }, t, false);
     else if (k === 'holo') drawHolo(o, t);
-    else if (k === 'star') HUBX.star(c, o, t, { got: starHas(o.id) });
+    else if (k === 'star') { if (S.starPing && S.starPing.o === o) { var pa = 0.55 + 0.45 * Math.sin(t * 6); c.save(); c.globalCompositeOperation = 'lighter'; var bg = c.createLinearGradient(0, o.y - 700, 0, o.y); bg.addColorStop(0, 'rgba(255,209,102,0)'); bg.addColorStop(1, 'rgba(255,209,102,' + (0.45 * pa) + ')'); c.fillStyle = bg; c.fillRect(o.x - 16, o.y - 700, 32, 690); c.strokeStyle = 'rgba(255,230,150,' + pa + ')'; c.lineWidth = 4; c.beginPath(); c.ellipse(o.x, o.y + 4, 30 + (t * 40) % 40, 12 + ((t * 40) % 40) * 0.4, 0, 0, 6.283); c.stroke(); c.restore(); } HUBX.star(c, o, t, { got: starHas(o.id) }); }
     else if (k === 'fishspot') HUBX.fishspot(c, o, t, { fish: S.fishing && S.fishing.ox === o.x && S.fishing.oy === o.y ? S.fishing : null });
     else if (HUBX[k]) { if (k === 'pyramid') o.q = pyrState(); HUBX[k](c, o, t); }
     if (near && k !== 'npc') { var ab = o.y - (k === 'board' ? 236 : k === 'portal' ? 206 : k === 'gport' ? 150 : 96) + Math.abs(Math.sin(t * 5)) * -8; c.beginPath(); c.moveTo(o.x - 9, ab); c.lineTo(o.x + 9, ab); c.lineTo(o.x, ab + 11); c.closePath(); c.fillStyle = '#ffd166'; c.fill(); c.strokeStyle = '#1b1636'; c.lineWidth = 2.5; c.stroke(); }
@@ -2575,6 +2604,14 @@
         ab('+Resources', { act: 'self', op: 'res' }) + ab('Max kit', { act: 'self', op: 'kit' }) + ab('Infinite blocks', { act: 'self', op: 'blocks' }) +
         '</div><div style="color:var(--mut);font-size:12px;margin-top:6px">God: no damage, no void. Vanish: players and bots can’t see you (owners see a ghost). Join any running match from the Matches tab.</div></div>';
     }
+    if (admTab !== 'players' && admTab !== 'server' && admTab !== 'maps' && admTab !== 'class' && admTab !== 'mega' && admTab !== 'log' && admTab !== 'matches') {
+      var bs0 = window.BWBOSS ? BWBOSS.state() : {};
+      html += '<div class="admcard"><div class="admhead"><svg class="ui-i" aria-hidden="true"><use href="#ui-sparkles"/></svg> Star hunt and pyramid <span class="tag2">just you, on this device</span></div>' +
+        '<div style="color:var(--mut);font-size:12px;margin-bottom:6px">Stars: ' + starsGot.length + ' / ' + B.STARS.length + ' · Boss: ' + (bs0.beaten ? 'beaten' : Math.ceil(bs0.hp || 7000).toLocaleString() + ' HP') + '</div><div class="acts">' +
+        ab('Give me all stars', { local: 'stars_all' }, 'gold') + ab('Ping a star now', { local: 'star_ping' }) + ab('Reset my stars', { local: 'stars_reset' }, 'red', true) +
+        ab('Open the pyramid fight', { local: 'pyr_go' }, 'gold') + ab('Boss to phase 3', { local: 'pyr_p3' }) + ab('Boss to 1 HP', { local: 'pyr_1' }) + ab('Reset the boss', { local: 'pyr_reset' }, 'red', true) +
+        '</div></div>';
+    }
     var focused = document.activeElement && (document.activeElement.tagName === 'INPUT') && $('admBody').contains(document.activeElement);
     if (focused) return; // don't wipe what you're typing
     body.innerHTML = html; body.scrollTop = top;
@@ -2593,6 +2630,7 @@
     if (b.dataset.confirm && !(admArm && admArm.key === key && now() < admArm.until)) { admArm = { key: key, until: now() + 2600 }; SC.sfx('click'); renderAdmin(); return; }
     admArm = null;
     if (b.dataset.local === 'reveal') { S.reveal = !S.reveal; renderAdmin(); return; }
+    if (b.dataset.local && b.dataset.local !== 'reveal') { starTool(b.dataset.local); S.admForce = true; renderAdmin(); return; }
     if (b.dataset.act === 'testmap') { closeModals(); S.lastQueue = { t: 'practice', game: b.dataset.game, mode: b.dataset.game === 'bw' ? 'solo' : b.dataset.game, diff: 'normal', map: b.dataset.id }; send(S.lastQueue); return; }
     if (b.dataset.act === 'saveset') { [].forEach.call($('admBody').querySelectorAll('[data-set]'), function (inp) { if (String(S.adm.settings[inp.dataset.set]) !== inp.value) send({ t: 'adm', a: 'setting', k: inp.dataset.set, v: inp.value }); }); SC.sfx('click'); return; }
     var m = { t: 'adm', a: b.dataset.act };

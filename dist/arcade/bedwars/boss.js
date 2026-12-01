@@ -197,7 +197,7 @@
   };
   var ARENA_R = 820, BOSS_HIT = 128;
   var root = null, cv = null, c = null, W = 0, H = 0, dpr = 1, raf = 0, G = null, opts = null, prog = null, keys = {}, mouse = { x: 0, y: 0, down: false, r: false }, touch = false, joy = { x: 0, y: 0, id: null }, tAtk = false, lastNow = 0;
-  var api = window.BWBOSS = { active: false, keycard: keycard, start: start, state: function () { return load(); }, reset: function () { save({ hp: BOSS_MAX, beaten: false, claimed: false, secs: 0, deaths: 0 }); } };
+  var api = window.BWBOSS = { active: false, keycard: keycard, start: start, state: function () { return load(); }, save: function (v) { save(v); }, reset: function () { save({ hp: BOSS_MAX, beaten: false, claimed: false, secs: 0, deaths: 0 }); } };
 
   function start(o) {
     opts = o || {}; prog = load(); if (prog.beaten) { prog.hp = BOSS_MAX; }
