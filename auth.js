@@ -323,6 +323,40 @@ export async function handleAuth(url, req, res) {
     return true;
   }
 
+  // Is this username taken? The sign-in screen asks as you type, so its button can say
+  // "Sign in" for a name that exists and "Create account" for a new one.
+  if (path === '/api/auth/exists' && req.method === 'GET') {
+    const username = normUser(new URL(req.url || url, 'http://x').searchParams.get('u'));
+    if (!USER_RE.test(username)) { sendJson(res, 200, { ok: true, valid: false, exists: false }); return true; }
+    sendJson(res, 200, { ok: true, valid: true, exists: !!(await getAccount(username)) });
+    return true;
+  }
+
+  // One step for everyone: signs in if the username exists, or makes a new account if it doesn't.
+  if (path === '/api/auth/enter' && req.method === 'POST') {
+    const body = await readBody(req);
+    const username = normUser(body.username);
+    const password = String(body.password || '');
+    if (!USER_RE.test(username)) { sendJson(res, 200, { error: 'bad-username', message: 'Usernames are 3–20 letters, numbers or underscores.' }); return true; }
+    const acct = await getAccount(username);
+    if (acct) {
+      if (!verifyPassword(acct, password)) { sendJson(res, 200, { error: 'bad-login', message: 'That username is taken and the password is wrong. If it’s yours, try again or reset your password.' }); return true; }
+      if (banActive(acct)) { sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
+      indexName(acct.username);
+      acct.lastSeen = Date.now(); putAccount(acct).catch(() => {});
+      const token = await createSession(acct);
+      sendJson(res, 200, { ok: true, created: false, username: acct.username, id: acct.id, token }, authCookies(acct, token));
+      return true;
+    }
+    if (password.length < 6 || password.length > 100) { sendJson(res, 200, { error: 'bad-password', message: 'This is a new account. Pick a password with at least 6 characters.' }); return true; }
+    const made = makeAccount(username, password);
+    const recoveryCode = issueRecovery(made);
+    await putAccount(made); indexName(made.username);
+    const token = await createSession(made);
+    sendJson(res, 200, { ok: true, created: true, username: made.username, id: made.id, token, recoveryCode }, authCookies(made, token));
+    return true;
+  }
+
   if (path === '/api/auth/login' && req.method === 'POST') {
     const body = await readBody(req);
     const username = normUser(body.username);

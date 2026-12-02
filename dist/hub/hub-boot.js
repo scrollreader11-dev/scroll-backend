@@ -72,18 +72,9 @@
   // ---------- sign in ----------
   function showLogin(opts) {
     opts = opts || {}; var host = $('#login'); Hub.clear(host); host.hidden = false; $('#app').classList.remove('on'); spaceBg(host);
-    var mode = Hub.locked() ? 'guest' : 'signin', card = h('div', { class: 'login-card' }), shownCode = '';
+    var mode = 'signin', card = h('div', { class: 'login-card' }), shownCode = '';
     function build() {
       Hub.clear(card); card.appendChild(brandMark());
-      if (mode === 'guest') {
-        var nick = h('input', { class: 'input', id: 'lgNick', placeholder: 'Pick a nickname', maxlength: '16', autocomplete: 'nickname', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Nickname' }), err = h('div', { class: 'err', role: 'alert' });
-        var f = h('form', { novalidate: true }, [h('label', { class: 'field' }, [h('span', { text: 'Nickname' }), nick]), err, h('button', { class: 'btn primary block', type: 'submit', style: 'height:48px' }, 'Continue')]);
-        f.addEventListener('submit', function (e) { e.preventDefault(); err.textContent = ''; var n = nick.value.trim(); if (n.length < 2) { err.textContent = 'Pick a nickname with at least 2 letters.'; return; } var b = $('button', f); b.disabled = true; Hub.api('/api/arcade/nick', { body: { nick: n } }).then(function (r) { b.disabled = false; if (r && r.ok) finish(); else err.textContent = (r && r.error) || 'Could not set that nickname.'; }); });
-        card.appendChild(h('h1', { text: Hub.locked() ? 'Enter a nickname' : 'Play as a guest' })); card.appendChild(h('p', { class: 'sub', text: Hub.locked() ? 'School Mode is on. A nickname is all you need.' : 'No account needed. Your games stay on this device.' })); card.appendChild(f);
-        if (!Hub.locked()) card.appendChild(h('p', { class: 'swap' }, [h('button', { class: 'link', type: 'button', text: 'Sign in with an account', onclick: function () { mode = 'signin'; build(); } })]));
-        else card.appendChild(h('p', { class: 'swap' }, [h('button', { class: 'link', type: 'button', text: 'I have an account', onclick: function () { mode = 'signin'; build(); } })]));
-        setTimeout(function () { try { nick.focus({ preventScroll: true }); } catch (e) {} }, 400); return;
-      }
       if (mode === 'code') {
         card.appendChild(h('h1', { text: 'Save your recovery code' }));
         card.appendChild(h('p', { class: 'sub', text: 'If you ever forget your password, this code lets you back in. It is shown only once, so write it down or screenshot it.' }));
@@ -111,19 +102,40 @@
         card.appendChild(h('p', { class: 'swap' }, [h('button', { class: 'link', type: 'button', text: 'Back to sign in', onclick: function () { mode = 'signin'; build(); } })]));
         setTimeout(function () { try { ru.focus({ preventScroll: true }); } catch (e) {} }, 400); return;
       }
-      var up = mode === 'signup', user = h('input', { class: 'input', placeholder: 'Username', maxlength: '20', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Username', required: true }), pass = h('input', { class: 'input', type: 'password', placeholder: 'Password', maxlength: '100', autocomplete: up ? 'new-password' : 'current-password', 'aria-label': 'Password', required: true }), err2 = h('div', { class: 'err', role: 'alert' });
-      card.appendChild(h('h1', { text: up ? 'Create your account' : 'Sign in' })); card.appendChild(h('p', { class: 'sub', text: up ? 'Keep your Scrolls, friends and library on every device.' : 'Use your ScrollHub account to bring your Scrolls and friends along.' }));
-      var form = h('form', { novalidate: true }, [h('label', { class: 'field' }, [h('span', { text: 'Username' }), user]), h('label', { class: 'field' }, [h('span', { text: 'Password' }), pass]), err2, h('button', { class: 'btn primary block', type: 'submit', style: 'height:48px', text: up ? 'Create account' : 'Sign in' })]);
+      // One form for everyone: a username that exists signs in, a new one makes an account.
+      var user = h('input', { class: 'input', placeholder: 'Username', maxlength: '20', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Username', required: true }),
+        pass = h('input', { class: 'input', type: 'password', placeholder: 'Password', maxlength: '100', autocomplete: 'current-password', 'aria-label': 'Password', required: true }),
+        hint = h('div', { class: 'hint', 'aria-live': 'polite', style: 'min-height:20px;margin:-4px 0 6px;font-size:13px;color:var(--text2)' }), err2 = h('div', { class: 'err', role: 'alert' }),
+        go = h('button', { class: 'btn primary block', type: 'submit', style: 'height:48px', text: 'Sign in' }), isNew = false, asked = '', seq = 0;
+      card.appendChild(h('h1', { text: 'Sign in' }));
+      card.appendChild(h('p', { class: 'sub', text: 'New here? Pick a username and password and we’ll make your account.' }));
+      function setNew(v, name) {
+        isNew = v; go.textContent = v ? 'Create account' : 'Sign in';
+        pass.setAttribute('autocomplete', v ? 'new-password' : 'current-password');
+        pass.placeholder = v ? 'New password (6+ characters)' : 'Password';
+        hint.textContent = v ? '“' + name + '” is free, so this makes you a new account.' : (name ? 'Welcome back, ' + name + '.' : '');
+        hint.style.color = v ? 'var(--accent, #3b82f6)' : 'var(--text2)';
+      }
+      function check() {
+        var u = user.value.trim(), my = ++seq;
+        if (u === asked) return; asked = u;
+        if (!/^[a-zA-Z0-9_]{3,20}$/.test(u)) { setNew(false, ''); hint.textContent = u.length >= 3 ? 'Usernames use only letters, numbers and _' : ''; return; }
+        Hub.api('/api/auth/exists?u=' + encodeURIComponent(u)).then(function (r) { if (my !== seq || !r || !r.ok) return; setNew(!r.exists, u); });
+      }
+      var checkSoon = Hub.debounce ? Hub.debounce(check, 300) : check;
+      user.addEventListener('input', checkSoon); user.addEventListener('change', check); user.addEventListener('blur', check);
+      var form = h('form', { novalidate: true }, [h('label', { class: 'field' }, [h('span', { text: 'Username' }), user]), h('label', { class: 'field' }, [h('span', { text: 'Password' }), pass]), hint, err2, go]);
       form.addEventListener('submit', function (e) {
-        e.preventDefault(); err2.textContent = ''; var u = user.value.trim(), p = pass.value; if (!u || !p) { err2.textContent = 'Enter your username and password.'; return; }
-        var b = $('button[type=submit]', form); b.disabled = true;
-        Hub.api(up ? '/api/auth/signup' : '/api/auth/login', { body: { username: u, password: p } }).then(function (r) { b.disabled = false; if (r && r.ok) { if (r.token) Hub.ls.setRaw('sh_token', r.token); if (up && r.recoveryCode) { shownCode = r.recoveryCode; mode = 'code'; build(); } else finish(); } else err2.textContent = (r && r.message) || (r && r.error === 'network' ? 'Could not reach ScrollHub. Check your connection.' : 'Something went wrong. Try again.'); });
+        e.preventDefault(); err2.textContent = ''; var u = user.value.trim(), p = pass.value; if (!u || !p) { err2.textContent = 'Enter a username and password.'; return; }
+        go.disabled = true;
+        Hub.api('/api/auth/enter', { body: { username: u, password: p } }).then(function (r) {
+          go.disabled = false;
+          if (r && r.ok) { if (r.token) Hub.ls.setRaw('sh_token', r.token); if (r.created && r.recoveryCode) { shownCode = r.recoveryCode; mode = 'code'; build(); } else finish(); }
+          else err2.textContent = (r && r.message) || (r && r.error === 'network' ? 'Could not reach ScrollHub. Check your connection.' : 'Something went wrong. Try again.');
+        });
       });
       card.appendChild(form);
-      if (!up) card.appendChild(h('p', { class: 'swap', style: 'margin-top:10px' }, [h('button', { class: 'link', type: 'button', text: 'Forgot your password?', onclick: function () { mode = 'recover'; build(); } })]));
-      card.appendChild(h('div', { class: 'or', text: 'or' }));
-      card.appendChild(h('button', { class: 'btn block', type: 'button', style: 'height:46px', text: 'Play as a guest', onclick: function () { mode = 'guest'; build(); } }));
-      card.appendChild(h('p', { class: 'swap' }, [up ? 'Already have an account? ' : 'New here? ', h('button', { class: 'link', type: 'button', text: up ? 'Sign in' : 'Create an account', onclick: function () { mode = up ? 'signin' : 'signup'; build(); } })]));
+      card.appendChild(h('p', { class: 'swap', style: 'margin-top:10px' }, [h('button', { class: 'link', type: 'button', text: 'Forgot your password?', onclick: function () { mode = 'recover'; build(); } })]));
       setTimeout(function () { try { user.focus({ preventScroll: true }); } catch (e) {} }, 400);
     }
     build(); host.appendChild(card);

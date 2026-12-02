@@ -11,8 +11,7 @@
         Hub.me = { kind: 'user', id: a.id, name: a.username, owner: a.role === 'owner' || a.role === 'coowner' || String(a.username).toLowerCase() === 'scrollreader11', role: a.role || null, avatar: '', banner: '', color: '', pub: true };
         return Hub.api('/api/me').then(function (m) { var u = (m && m.user) || {}; Hub.me.avatar = u.avatar_url || ''; Hub.me.banner = u.banner_url || ''; Hub.me.color = u.profile_color || ''; Hub.me.pub = u.profile_public !== false; return Hub.me; });
       }
-      var nick = Hub.cookie('sh_nick'), cid = Hub.cookie('sh_cid');
-      if (nick && cid && nick.toLowerCase() !== 'guest') { Hub.me = { kind: 'guest', id: cid, name: nick, owner: false, avatar: '', banner: '', color: '', pub: true }; return Hub.me; }
+      // No guests: anyone without an account goes to the sign-in screen.
       Hub.me = { kind: 'none', id: '', name: '', owner: false, avatar: '', banner: '', color: '', pub: true }; return Hub.me;
     });
   };
