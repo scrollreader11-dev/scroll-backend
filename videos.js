@@ -79,9 +79,14 @@ function presign(method, key, expires, extra) {
   const kS = hmac(hmac(hmac(hmac('AWS4' + R.secret, day), R.region), 's3'), 'aws4_request');
   return (R.proto || 'https') + '://' + R.host + path + '?' + qs + '&X-Amz-Signature=' + crypto.createHmac('sha256', kS).update(sts).digest('hex');
 }
+// Storage errors come back as XML: keep the code and the plain-English message.
+function storeErr(method, status, xml) {
+  const code = (xml.match(/<Code>([^<]*)<\/Code>/) || [])[1] || '', msg = (xml.match(/<Message>([^<]*)<\/Message>/) || [])[1] || xml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return 'storage ' + method + ' ' + status + ' ' + code + ': ' + msg.slice(0, 300);
+}
 function r2Request(method, url, body, headers) {
   return new Promise((ok, no) => {
-    const rq = (url.startsWith('http:') ? http : https).request(url, { method, headers: headers || {} }, (rs) => { const bits = []; rs.on('data', (d) => bits.push(d)); rs.on('end', () => (rs.statusCode < 300 ? ok(Buffer.concat(bits)) : no(new Error('R2 ' + method + ' ' + rs.statusCode + ' ' + Buffer.concat(bits).toString().slice(0, 200))))); });
+    const rq = (url.startsWith('http:') ? http : https).request(url, { method, headers: headers || {} }, (rs) => { const bits = []; rs.on('data', (d) => bits.push(d)); rs.on('end', () => (rs.statusCode < 300 ? ok(Buffer.concat(bits)) : no(new Error(storeErr(method, rs.statusCode, Buffer.concat(bits).toString()))))); });
     rq.on('error', no);
     if (body && body.pipe) body.pipe(rq); else rq.end(body || undefined);
   });
@@ -304,7 +309,7 @@ export async function handleVideos(url, req, res) {
     } catch (e) {
       siteStore = was; fs.promises.unlink(tmp).catch(() => {});
       const m = String(e.message || '');
-      return sendJson(res, 200, { error: 'test', message: /Render settings/.test(m) ? 'Storage is already set in Render, which takes priority.' : /403|SignatureDoesNotMatch|InvalidAccessKeyId|AccessDenied|401/.test(m) ? 'Backblaze said no: check the key ID and application key, and that the key can read and write this bucket.' : /404|NoSuchBucket/.test(m) ? 'That bucket wasn’t found. Check the bucket name and endpoint.' : /ENOTFOUND|EAI_AGAIN/.test(m) ? 'That endpoint address doesn’t exist. It looks like s3.us-east-005.backblazeb2.com' : 'The test didn’t work: ' + m.slice(0, 120) });
+      return sendJson(res, 200, { error: 'test', message: /Render settings/.test(m) ? 'Storage is already set in Render, which takes priority.' : /403|SignatureDoesNotMatch|InvalidAccessKeyId|AccessDenied|401/.test(m) ? 'Backblaze said no: check the key ID and application key, and that the key can read and write this bucket.' : /404|NoSuchBucket/.test(m) ? 'That bucket wasn’t found. Check the bucket name and endpoint.' : /ENOTFOUND|EAI_AGAIN/.test(m) ? 'That endpoint address doesn’t exist. It looks like s3.us-east-005.backblazeb2.com' : 'The test didn’t work. Backblaze said: ' + m.replace(/^storage \w+ /, '').slice(0, 320) });
     }
     fs.promises.unlink(tmp).catch(() => {});
     await kvSet('sh:vstore', JSON.stringify(c));
