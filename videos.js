@@ -49,7 +49,8 @@ export async function initVideos(deps) {
   try { const raw = await kvGet('sh:videos'); if (raw) { const s = JSON.parse(raw); V.list = s.list || []; V.vbans = s.vbans || {}; } } catch (e) {}
   // a restart stops any download that was running
   for (const v of V.list) if (v.status === 'processing') { v.status = 'failed'; v.err = 'The server restarted while this was downloading. Try again.'; }
-  console.log('Watch: storage is ' + (r2() ? r2().name + ' (' + r2().bucket + ')' : 'Render disk (wiped on every deploy: set the R2_ or S3_ settings to keep videos)') + ', YouTube downloads ' + (ytdlpPath() ? 'on' : 'off (yt-dlp missing)'));
+  console.log('Watch: storage is ' + (r2() ? r2().name + ' (' + r2().bucket + ')' : 'Render disk (wiped on every deploy: set the R2_ or S3_ settings to keep videos)') + ', YouTube downloads via ' + (ytdlpPath() ? 'yt-dlp, then youtubei.js' : 'youtubei.js'));
+  import('youtubei.js').catch((e) => { ytjsOk = false; console.log('Watch: youtubei.js failed to load: ' + e.message); });
 }
 
 // ---------- storage: Cloudflare R2 (S3 API) or local disk ----------
@@ -130,9 +131,42 @@ function runYtdlp(v) {
     });
   });
 }
+// Second way to download, needing nothing installed on the server: youtubei.js (github.com/LuanRT/YouTube.js),
+// a normal code library. It tries a few of YouTube's apps in turn, because YouTube blocks some of them for servers.
+let ytjs = null;
+async function ytClient() {
+  if (!ytjs) { const m = await import('youtubei.js'); ytjs = await m.Innertube.create({ retrieve_player: true, generate_session_locally: true }); }
+  return ytjs;
+}
+async function runYtjs(v) {
+  const it = await ytClient(); let last = null;
+  for (const client of ['ANDROID_VR', 'TV', 'IOS', 'WEB', 'MWEB']) {
+    try {
+      const info = await it.getBasicInfo(v.yt, { client });
+      const ps = info.playability_status; if (ps && ps.status && ps.status !== 'OK') throw new Error(ps.reason || ps.status);
+      let fmt = null;
+      for (const o of [{ type: 'video+audio', quality: 'best', format: 'mp4' }, { type: 'video+audio', quality: 'best', format: 'any' }]) { try { fmt = info.chooseFormat(o); if (fmt) { fmt.o = o; break; } } catch (e) {} }
+      if (!fmt) throw new Error('no video+audio format for ' + client);
+      if (fmt.content_length && Number(fmt.content_length) > MAX_BYTES) throw new Error('max-filesize');
+      const ext = /webm/.test(fmt.mime_type || '') ? 'webm' : 'mp4', file = join(TMP, v.id + '.' + ext);
+      const stream = await info.download(fmt.o);
+      await new Promise((ok, no) => {
+        const w = fs.createWriteStream(file), rd = stream.getReader(); let n = 0;
+        (function pumpOne() { rd.read().then(({ done, value }) => { if (done) { w.end(ok); return; } n += value.length; if (n > MAX_BYTES) { rd.cancel().catch(() => {}); w.destroy(); return no(new Error('max-filesize')); } if (!w.write(value)) w.once('drain', pumpOne); else pumpOne(); }, no); })();
+        w.on('error', no);
+      });
+      if (fs.statSync(file).size < 1000) { fs.promises.unlink(file).catch(() => {}); throw new Error('empty download from ' + client); }
+      const b = info.basic_info || {};
+      return { file, info: { title: b.title, duration: b.duration, channel: b.author || (b.channel && b.channel.name), thumbnail: (b.thumbnail && b.thumbnail[0] && b.thumbnail[0].url) || '' } };
+    } catch (e) { last = e; if (/max-filesize/.test(e.message)) throw e; }
+  }
+  throw last || new Error('download failed');
+}
+function canYoutube() { return !!ytdlpPath() || ytjsOk; }
+let ytjsOk = true;   // the library ships with ScrollHub; turned off only if it can't load
 function friendlyYtError(msg) {
   const m = String(msg || '');
-  if (/not a bot|sign in to confirm|429|too many requests/i.test(m)) return 'YouTube blocked ScrollHub’s server from downloading this one. Upload the video file instead.';
+  if (/not a bot|sign in to confirm|login_required|429|too many requests|403|fetch failed|ECONNRESET/i.test(m)) return 'YouTube blocked ScrollHub’s server from downloading this one. Upload the video file instead.';
   if (/max-filesize|larger than max|file is larger/i.test(m)) return 'That video is too big (over ' + Math.floor(MAX_BYTES / 1048576) + ' MB).';
   if (/private|members-only|age|unavailable|removed/i.test(m)) return 'YouTube says that video is private, age-restricted or gone.';
   return 'Could not download that video. Upload the file instead.';
@@ -140,7 +174,10 @@ function friendlyYtError(msg) {
 async function processYoutube(v) {
   running.add(v.id);
   try {
-    const { info, file } = await runYtdlp(v);
+    let got = null, firstErr = null;
+    if (ytdlpPath()) { try { got = await runYtdlp(v); } catch (e) { firstErr = e; } }
+    if (!got) { try { got = await runYtjs(v); } catch (e) { console.log('Watch: youtubei.js could not download ' + v.yt + ': ' + e.message); throw firstErr && /max-filesize/.test(firstErr.message) ? firstErr : e; } }
+    const { info, file } = got;
     const size = fs.statSync(file).size;
     if (size > MAX_BYTES) throw new Error('max-filesize');
     if (usedBytes() + size > CAP_BYTES) throw new Error('ScrollHub’s video space is full. A mod needs to delete some videos first.');
@@ -219,7 +256,7 @@ export async function handleVideos(url, req, res) {
     if (want === 'mod') l = l.filter((v) => v.status !== 'processing').sort((a, b) => ((b.reports || []).length - (a.reports || []).length) || b.at - a.at);
     const s = (q.get('q') || '').toLowerCase().trim(); if (s) l = l.filter((v) => (v.title + ' ' + v.by + ' ' + (v.chan || '')).toLowerCase().includes(s));
     if (q.get('sort') === 'top') l = l.slice().sort((a, b) => (b.views || 0) - (a.views || 0));
-    return sendJson(res, 200, { ok: true, videos: l.slice(0, 300).map((v) => pub(v, who)), me: who ? { name: who.name, mod: isMod(who), owner: who.role === 'owner', banned: vbanned(who.name) } : null, store: r2() ? 'r2' : 'disk', yt: !!ytdlpPath(), used: mod ? usedBytes() : undefined, cap: mod ? CAP_BYTES : undefined, parties: partyList() });
+    return sendJson(res, 200, { ok: true, videos: l.slice(0, 300).map((v) => pub(v, who)), me: who ? { name: who.name, mod: isMod(who), owner: who.role === 'owner', banned: vbanned(who.name) } : null, store: r2() ? 'r2' : 'disk', yt: canYoutube(), used: mod ? usedBytes() : undefined, cap: mod ? CAP_BYTES : undefined, parties: partyList() });
   }
   const one = path.match(/^\/api\/videos\/v\/([A-Za-z0-9]+)$/);
   if (one && req.method === 'GET') { const v = byId(one[1]); if (!v || v.status === 'deleted' || (v.status !== 'live' && !(who && (who.id === v.byId || isMod(who))))) return sendJson(res, 404, { error: 'gone', message: 'That video isn’t here anymore.' }); return sendJson(res, 200, { ok: true, video: pub(v, who), canMod: isMod(who) }); }
@@ -228,7 +265,7 @@ export async function handleVideos(url, req, res) {
     const why = canPost(who); if (why) return sendJson(res, 200, { error: 'no', message: why });
     const b = await readJson(req), id = ytId(b.url);
     if (!id) return sendJson(res, 200, { error: 'bad-link', message: 'That doesn’t look like a YouTube video link.' });
-    if (!ytdlpPath()) return sendJson(res, 200, { error: 'no-yt', message: 'YouTube downloads aren’t working on the server right now. Upload the video file instead.' });
+    if (!canYoutube()) return sendJson(res, 200, { error: 'no-yt', message: 'YouTube downloads aren’t working on the server right now. Upload the video file instead.' });
     const dup = V.list.find((v) => v.yt === id && (v.status === 'live' || v.status === 'processing')); if (dup) return sendJson(res, 200, { ok: true, video: pub(dup, who), dup: true });
     if (V.list.filter((v) => v.byId === who.id && v.status === 'processing').length >= 3) return sendJson(res, 200, { error: 'busy', message: 'Wait for your other videos to finish first.' });
     const v = { id: rid(10), title: cleanTitle(b.title) || 'YouTube video', by: who.name, byId: who.id, at: Date.now(), src: 'youtube', yt: id, status: 'processing', views: 0, reports: [] };
