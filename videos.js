@@ -173,13 +173,16 @@ async function cobaltAsk(dl, link) {
   const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
   if (dl.key) headers.Authorization = /^(Api-Key|Bearer) /.test(dl.key) ? dl.key : 'Api-Key ' + dl.key;
   const r = await fetch(dl.url.replace(/\/+$/, '') + '/', { method: 'POST', headers, body: JSON.stringify({ url: link, videoQuality: '720', youtubeVideoCodec: 'h264', youtubeVideoContainer: 'mp4', downloadMode: 'auto', filenameStyle: 'basic' }), signal: AbortSignal.timeout(60000) });
-  let j = null; try { j = await r.json(); } catch (e) { throw new Error('cobalt answered ' + r.status + ' without JSON'); }
+  let j = null; try { j = await r.json(); } catch (e) { throw new Error(r.status >= 500 ? 'offline ' + r.status : 'not a cobalt service (' + r.status + ')'); }
+  if (r.status >= 500 || typeof j.status === 'number') throw new Error('offline ' + r.status);
   if (j.status === 'tunnel' || j.status === 'redirect') return j;
   if (j.status === 'error') throw new Error('cobalt: ' + ((j.error && j.error.code) || 'error'));
   throw new Error('cobalt: ' + (j.status || 'unknown') + ' answer, not a single file');
 }
 function cobaltWhy(m) {
   if (/auth\.(api-key|jwt|key)|auth\./.test(m)) return 'That download service needs an API key (or a different one). Ask its owner for a key, or try another service.';
+  if (/^offline/.test(m)) return 'That download service is offline right now (' + m.replace('offline ', 'error ') + '). Try a different one.';
+  if (/^not a cobalt/.test(m)) return 'That address isn’t a cobalt download service. Check you used its API address.';
   if (/rate|429/.test(m)) return 'That download service is busy (rate limited). Try again in a few minutes.';
   if (/youtube\.(login|token|decipher)|content\.video\.unavailable|fetch\.fail/.test(m)) return 'The download service couldn’t get this video from YouTube right now.';
   if (/ENOTFOUND|EAI_AGAIN|fetch failed|timeout|aborted/i.test(m)) return 'Couldn’t reach that download service. Check the address.';
