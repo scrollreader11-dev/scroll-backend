@@ -32,7 +32,8 @@ const LOCAL = process.env.VIDEO_DIR || join(tmpdir(), 'sh-videos');
 try { fs.mkdirSync(TMP, { recursive: true }); fs.mkdirSync(LOCAL, { recursive: true }); } catch (e) {}
 
 let kvGet = async () => null, kvSet = async () => {}, logEvent = () => {}, durable = false;
-let siteStore = null;   // storage details the owner typed on the Watch page (kept in the database as sh:vstore)
+let siteStore = null;
+let siteDl = null;      // a cobalt download service the owner set up (sh:vdl): { url, key }   // storage details the owner typed on the Watch page (kept in the database as sh:vstore)
 
 // ---------- state (mirrored to KV as sh:videos) ----------
 const V = { list: [], vbans: {} };   // list: newest first. vbans: lowercased username -> { by, at, why }
@@ -46,6 +47,7 @@ setInterval(async () => {
 export async function initVideos(deps) {
   kvGet = deps.kvGet || kvGet; kvSet = deps.kvSet || kvSet; logEvent = deps.logEvent || logEvent; durable = !!deps.durable;
   try { const raw = await kvGet('sh:vstore'); if (raw) siteStore = JSON.parse(raw); } catch (e) {}
+  try { const raw = await kvGet('sh:vdl'); if (raw) siteDl = JSON.parse(raw); } catch (e) {}
   try { const raw = await kvGet('sh:videos'); if (raw) { const s = JSON.parse(raw); V.list = s.list || []; V.vbans = s.vbans || {}; } } catch (e) {}
   // a restart stops any download that was running
   for (const v of V.list) if (v.status === 'processing') { v.status = 'failed'; v.err = 'The server restarted while this was downloading. Try again.'; }
@@ -162,7 +164,41 @@ async function runYtjs(v) {
   }
   throw last || new Error('download failed');
 }
-function canYoutube() { return !!ytdlpPath() || ytjsOk; }
+function canYoutube() { return !!siteDl || !!ytdlpPath() || ytjsOk; }
+
+// ---------- cobalt (github.com/imputnet/cobalt): a separate download service ----------
+// ScrollHub sends it the link; cobalt's own server gets the video from YouTube, so YouTube never
+// sees Render. Then ScrollHub fetches the finished file from cobalt and stores it.
+async function cobaltAsk(dl, link) {
+  const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
+  if (dl.key) headers.Authorization = /^(Api-Key|Bearer) /.test(dl.key) ? dl.key : 'Api-Key ' + dl.key;
+  const r = await fetch(dl.url.replace(/\/+$/, '') + '/', { method: 'POST', headers, body: JSON.stringify({ url: link, videoQuality: '720', youtubeVideoCodec: 'h264', youtubeVideoContainer: 'mp4', downloadMode: 'auto', filenameStyle: 'basic' }), signal: AbortSignal.timeout(60000) });
+  let j = null; try { j = await r.json(); } catch (e) { throw new Error('cobalt answered ' + r.status + ' without JSON'); }
+  if (j.status === 'tunnel' || j.status === 'redirect') return j;
+  if (j.status === 'error') throw new Error('cobalt: ' + ((j.error && j.error.code) || 'error'));
+  throw new Error('cobalt: ' + (j.status || 'unknown') + ' answer, not a single file');
+}
+function cobaltWhy(m) {
+  if (/auth\.(api-key|jwt|key)|auth\./.test(m)) return 'That download service needs an API key (or a different one). Ask its owner for a key, or try another service.';
+  if (/rate|429/.test(m)) return 'That download service is busy (rate limited). Try again in a few minutes.';
+  if (/youtube\.(login|token|decipher)|content\.video\.unavailable|fetch\.fail/.test(m)) return 'The download service couldn’t get this video from YouTube right now.';
+  if (/ENOTFOUND|EAI_AGAIN|fetch failed|timeout|aborted/i.test(m)) return 'Couldn’t reach that download service. Check the address.';
+  return 'The download service said: ' + m.slice(0, 120);
+}
+async function runCobalt(v) {
+  const j = await cobaltAsk(siteDl, 'https://www.youtube.com/watch?v=' + v.yt);
+  const r = await fetch(j.url, { signal: AbortSignal.timeout(10 * 60 * 1000) });
+  if (!r.ok || !r.body) throw new Error('cobalt file ' + r.status);
+  const ext = /\.webm$/i.test(j.filename || '') ? 'webm' : 'mp4', file = join(TMP, v.id + '.' + ext);
+  await new Promise((ok, no) => {
+    const w = fs.createWriteStream(file), rd = r.body.getReader(); let n = 0;
+    (function one() { rd.read().then(({ done, value }) => { if (done) { w.end(ok); return; } n += value.length; if (n > MAX_BYTES) { rd.cancel().catch(() => {}); w.destroy(); return no(new Error('max-filesize')); } if (!w.write(value)) w.once('drain', one); else one(); }, no); })();
+    w.on('error', no);
+  });
+  if (fs.statSync(file).size < 1000 || !/mp4|webm/.test(sniff(file))) { fs.promises.unlink(file).catch(() => {}); throw new Error('cobalt sent something that isn’t a video'); }
+  const title = String(j.filename || '').replace(/\.[a-z0-9]+$/i, '').replace(/\s*\(\d{3,4}p[^)]*\)\s*$/i, '').replace(/_/g, ' ').trim();
+  return { file, info: { title } };
+}
 let ytjsOk = true;   // the library ships with ScrollHub; turned off only if it can't load
 function friendlyYtError(msg) {
   const m = String(msg || '');
@@ -174,9 +210,10 @@ function friendlyYtError(msg) {
 async function processYoutube(v) {
   running.add(v.id);
   try {
-    let got = null, firstErr = null;
-    if (ytdlpPath()) { try { got = await runYtdlp(v); } catch (e) { firstErr = e; } }
-    if (!got) { try { got = await runYtjs(v); } catch (e) { console.log('Watch: youtubei.js could not download ' + v.yt + ': ' + e.message); throw firstErr && /max-filesize/.test(firstErr.message) ? firstErr : e; } }
+    let got = null, firstErr = null, dlErr = '';
+    if (siteDl) { try { got = await runCobalt(v); } catch (e) { firstErr = e; dlErr = cobaltWhy(e.message); console.log('Watch: cobalt could not download ' + v.yt + ': ' + e.message); } }
+    if (!got && ytdlpPath()) { try { got = await runYtdlp(v); } catch (e) { firstErr = firstErr || e; } }
+    if (!got) { try { got = await runYtjs(v); } catch (e) { console.log('Watch: youtubei.js could not download ' + v.yt + ': ' + e.message); const err = firstErr && /max-filesize/.test(firstErr.message) ? firstErr : e; if (dlErr && !/max-filesize/.test(err.message)) err.dlWhy = dlErr; throw err; } }
     const { info, file } = got;
     const size = fs.statSync(file).size;
     if (size > MAX_BYTES) throw new Error('max-filesize');
@@ -194,7 +231,7 @@ async function processYoutube(v) {
     v.status = 'live'; v.err = ''; save();
     logEvent('watch', v.by, '🎬 added "' + v.title + '" from YouTube');
   } catch (e) {
-    v.status = 'failed'; v.err = /full/.test(e.message) ? e.message : friendlyYtError(e.message); save();
+    v.status = 'failed'; v.err = /full/.test(e.message) ? e.message : e.dlWhy || friendlyYtError(e.message); save();
     for (const f of fs.readdirSync(TMP)) if (f.startsWith(v.id + '.')) fs.promises.unlink(join(TMP, f)).catch(() => {});
   } finally { running.delete(v.id); pump(); }
 }
@@ -354,6 +391,22 @@ export async function handleVideos(url, req, res) {
     await kvSet('sh:vstore', JSON.stringify(c));
     logEvent('watch', who.name, '🗄️ set up video storage: ' + R.name + ' (' + c.bucket + ')');
     return sendJson(res, 200, { ok: true, durable, store: { name: R.name, from: 'site', endpoint: R.host, bucket: c.bucket, keyEnd: c.keyId.slice(-4) } });
+  }
+
+  // ----- the owner sets up a cobalt download service here -----
+  if (path === '/api/videos/downloader') {
+    if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner', message: 'Only the owner can change this.' });
+    if (req.method === 'GET') return sendJson(res, 200, { ok: true, dl: siteDl ? { url: siteDl.url, hasKey: !!siteDl.key } : null });
+    const b = await readJson(req);
+    if (b.clear) { siteDl = null; await kvSet('sh:vdl', ''); logEvent('watch', who.name, '⬇️ removed the YouTube download service'); return sendJson(res, 200, { ok: true }); }
+    let url = cleanLine(b.url).replace(/\s/g, ''); if (url && !/^https?:\/\//.test(url)) url = 'https://' + url;
+    const dl = { url, key: String(b.key || '').trim() || (siteDl && siteDl.url === url ? siteDl.key : '') };
+    if (!/^https?:\/\/[^/]+/.test(dl.url)) return sendJson(res, 200, { error: 'bad', message: 'Enter the download service’s address, like https://cobalt.example.com' });
+    try { await cobaltAsk(dl, 'https://www.youtube.com/watch?v=jNQXAC9IVRw'); }   // a 19-second test video
+    catch (e) { return sendJson(res, 200, { error: 'test', message: cobaltWhy(e.message) }); }
+    siteDl = dl; await kvSet('sh:vdl', JSON.stringify(dl));
+    logEvent('watch', who.name, '⬇️ set up YouTube downloads through ' + dl.url);
+    return sendJson(res, 200, { ok: true, dl: { url: dl.url, hasKey: !!dl.key } });
   }
 
   // ----- mods, co-owners and owners -----

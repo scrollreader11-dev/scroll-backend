@@ -206,7 +206,27 @@
       if (!s || s.from !== 'render') box.appendChild(btn(s ? 'Change' : 'Set up storage', 'hard-drive', function () { storageModal(r, function () { storageCard(host); }); }, s ? '' : 'primary'));
       if (!r.durable) box.appendChild(h('div', { style: 'flex-basis:100%;color:#fca5a5;font-size:13px', text: 'ScrollHub’s database (Upstash) isn’t connected, so these settings and the video list are lost when the server restarts.' }));
       host.appendChild(box);
+      Hub.api('/api/videos/downloader').then(function (d) {
+        if (!d || !d.ok) return; var x = d.dl;
+        var row = h('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border-radius:14px;margin:-8px 0 18px;background:rgba(255,255,255,.05)' });
+        row.appendChild(h('div', { style: 'flex:1;min-width:220px;color:var(--text2);font-size:14px' }, x ? [h('b', { style: 'color:var(--text)', text: 'YouTube downloads: ' }), 'through ' + x.url.replace(/^https?:\/\//, '') + (x.hasKey ? ' (with API key)' : '')] : [h('b', { style: 'color:var(--text)', text: 'YouTube links: ' }), 'YouTube blocks ScrollHub’s server. Connect a cobalt download service so links work.']));
+        row.appendChild(btn(x ? 'Change' : 'Connect downloader', 'arrow-down-to-line', function () { dlModal(x, function () { storageCard(host); }); }, x ? '' : 'primary'));
+        host.appendChild(row);
+      });
     });
+  }
+  function dlModal(x, done) {
+    var u = h('input', { class: 'input', placeholder: 'https://cobalt.example.com', autocomplete: 'off', name: 'sh-dl-url', 'data-lpignore': 'true', 'aria-label': 'Download service address', value: x ? x.url : '' });
+    var k = h('input', { class: 'input', type: 'password', placeholder: x && x.hasKey ? 'Saved (leave empty to keep it)' : 'Only if the service gave you one', autocomplete: 'new-password', name: 'sh-dl-key', 'data-lpignore': 'true', 'aria-label': 'API key' });
+    var err = h('div', { class: 'err', role: 'alert' }), go = h('button', { class: 'btn primary block', type: 'submit', style: 'height:46px;margin-top:6px', text: 'Test and save' }), m;
+    var form = h('form', { novalidate: true, autocomplete: 'off' }, [h('label', { class: 'field' }, [h('span', { text: 'Download service address' }), u]), h('label', { class: 'field' }, [h('span', { text: 'API key' }), k]), err, go]);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault(); err.textContent = ''; go.disabled = true; go.textContent = 'Testing…';
+      Hub.api('/api/videos/downloader', { body: { url: u.value, key: k.value } }).then(function (r) { go.disabled = false; go.textContent = 'Test and save'; if (r && r.ok) { m.close(); Hub.toast('Downloader connected. Try a YouTube link.'); done(); } else err.textContent = (r && r.message) || 'That didn’t work.'; });
+    });
+    var body = h('div', { class: 'mbody' }, [h('h3', { text: 'YouTube downloader' }), h('p', { class: 'hint', text: 'cobalt is an open-source download service (github.com/imputnet/cobalt). Its server gets the video from YouTube, then ScrollHub saves it to your storage. Most public cobalt services need an API key from whoever runs them. ScrollHub tests with a 19-second video before saving.' }), form]);
+    if (x) body.appendChild(h('p', { class: 'swap' }, [h('button', { class: 'link', type: 'button', text: 'Disconnect', onclick: function () { Hub.api('/api/videos/downloader', { body: { clear: true } }).then(function () { m.close(); done(); }); } })]));
+    m = Hub.modal(body, { small: true, label: 'YouTube downloader' });
   }
   function storageModal(r, done) {
     var f = function (label, ph, type) { var i = h('input', { class: 'input', placeholder: ph, autocomplete: type === 'password' ? 'new-password' : 'off', name: 'sh-store-' + label.replace(/\W+/g, '').toLowerCase(), 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', autocapitalize: 'off', spellcheck: 'false', 'aria-label': label, type: type || 'text' }); i.value = ''; return { i: i, row: h('label', { class: 'field' }, [h('span', { text: label }), i]) }; };
