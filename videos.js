@@ -296,6 +296,8 @@ export async function handleVideos(url, req, res) {
     if (b.clear) { siteStore = null; await kvSet('sh:vstore', ''); logEvent('watch', who.name, '🗄️ removed the video storage settings'); return sendJson(res, 200, { ok: true }); }
     const c = { endpoint: cleanLine(b.endpoint).replace(/\s/g, ''), bucket: cleanLine(b.bucket).replace(/\s/g, ''), keyId: cleanLine(b.keyId).replace(/\s/g, ''), secret: String(b.secret || '').trim(), region: cleanLine(b.region || '') };
     if (!c.endpoint || !c.bucket || !c.keyId || !c.secret) return sendJson(res, 200, { error: 'missing', message: 'Fill in all four boxes.' });
+    if (/^K0/.test(c.keyId) || /[/+]/.test(c.keyId)) return sendJson(res, 200, { error: 'swapped', message: 'The Key ID box has the application key in it (it starts with K). Swap them: the Key ID starts with 005, the application key starts with K.' });
+    if (/backblaze/.test(c.endpoint) && /^[0-9a-f]{12}$/i.test(c.keyId)) return sendJson(res, 200, { error: 'account', message: 'That’s your Backblaze account ID. Use the keyID of an application key (about 25 characters, starting with 005).' });
     // try it before saving: write a tiny file, read it back, delete it
     const was = siteStore; siteStore = c;
     const R = storeFrom(c), test = '_scrollhub-test-' + rid(6) + '.txt', tmp = join(TMP, test);
