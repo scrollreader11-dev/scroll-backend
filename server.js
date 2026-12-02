@@ -283,7 +283,7 @@ async function staffAlert(o) {
     }
   } catch (e) {}
 }
-try { await initVideos({ kvGet, kvSet, logEvent }); } catch (e) { console.log('videos init failed:', e.message); }
+try { await initVideos({ kvGet, kvSet, logEvent, durable: kvEnabled }); } catch (e) { console.log('videos init failed:', e.message); }
 try { await initDiscord({ getCosmetics, kvGet, kvSet, push: (uid, kind, p) => push.send(uid, kind, p) }); } catch (e) { console.log('discord init failed:', e.message); }
 async function saveState() {
   _stateDirty = true;

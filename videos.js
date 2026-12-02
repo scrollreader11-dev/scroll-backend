@@ -31,7 +31,8 @@ const TMP = join(tmpdir(), 'sh-video-tmp');
 const LOCAL = process.env.VIDEO_DIR || join(tmpdir(), 'sh-videos');
 try { fs.mkdirSync(TMP, { recursive: true }); fs.mkdirSync(LOCAL, { recursive: true }); } catch (e) {}
 
-let kvGet = async () => null, kvSet = async () => {}, logEvent = () => {};
+let kvGet = async () => null, kvSet = async () => {}, logEvent = () => {}, durable = false;
+let siteStore = null;   // storage details the owner typed on the Watch page (kept in the database as sh:vstore)
 
 // ---------- state (mirrored to KV as sh:videos) ----------
 const V = { list: [], vbans: {} };   // list: newest first. vbans: lowercased username -> { by, at, why }
@@ -43,7 +44,8 @@ setInterval(async () => {
 }, 4000).unref();
 
 export async function initVideos(deps) {
-  kvGet = deps.kvGet || kvGet; kvSet = deps.kvSet || kvSet; logEvent = deps.logEvent || logEvent;
+  kvGet = deps.kvGet || kvGet; kvSet = deps.kvSet || kvSet; logEvent = deps.logEvent || logEvent; durable = !!deps.durable;
+  try { const raw = await kvGet('sh:vstore'); if (raw) siteStore = JSON.parse(raw); } catch (e) {}
   try { const raw = await kvGet('sh:videos'); if (raw) { const s = JSON.parse(raw); V.list = s.list || []; V.vbans = s.vbans || {}; } } catch (e) {}
   // a restart stops any download that was running
   for (const v of V.list) if (v.status === 'processing') { v.status = 'failed'; v.err = 'The server restarted while this was downloading. Try again.'; }
@@ -51,11 +53,16 @@ export async function initVideos(deps) {
 }
 
 // ---------- storage: Cloudflare R2 (S3 API) or local disk ----------
+function storeFrom(c) {
+  const host = String(c.endpoint).replace(/^https?:\/\//, '').replace(/\/.*$/, ''); const m = host.match(/^s3\.([a-z0-9-]+)\./);
+  return { host, proto: /^http:\/\//.test(c.endpoint) ? 'http' : 'https', region: c.region || (m ? m[1] : 'us-east-1'), bucket: c.bucket, key: c.keyId, secret: c.secret, name: /backblaze/.test(host) ? 'Backblaze B2' : /r2\.cloudflarestorage/.test(host) ? 'Cloudflare R2' : 'S3 storage', from: 'site' };
+}
 // Cloudflare R2 (R2_*) or any S3-style storage such as Backblaze B2 (S3_*: endpoint, region, bucket, key id, secret).
 function r2() {
   const a = process.env.R2_ACCOUNT_ID, k = process.env.R2_ACCESS_KEY_ID, s = process.env.R2_SECRET_ACCESS_KEY, b = process.env.R2_BUCKET;
   if (a && k && s && b) return { host: a + '.r2.cloudflarestorage.com', region: 'auto', bucket: b, key: k, secret: s, name: 'Cloudflare R2' };
   const e = process.env.S3_ENDPOINT, k2 = process.env.S3_KEY_ID, s2 = process.env.S3_SECRET, b2 = process.env.S3_BUCKET;
+  if (!(e && k2 && s2 && b2) && siteStore) return storeFrom(siteStore);
   if (e && k2 && s2 && b2) { const host = String(e).replace(/^https?:\/\//, '').replace(/\/.*$/, ''); const m = host.match(/^s3\.([a-z0-9-]+)\./); return { host, proto: /^http:\/\//.test(e) ? 'http' : 'https', region: process.env.S3_REGION || (m ? m[1] : 'us-east-1'), bucket: b2, key: k2, secret: s2, name: /backblaze/.test(host) ? 'Backblaze B2' : 'S3 storage' }; }
   return null;
 }
@@ -207,7 +214,7 @@ export async function handleVideos(url, req, res) {
     if (want === 'mod') l = l.filter((v) => v.status !== 'processing').sort((a, b) => ((b.reports || []).length - (a.reports || []).length) || b.at - a.at);
     const s = (q.get('q') || '').toLowerCase().trim(); if (s) l = l.filter((v) => (v.title + ' ' + v.by + ' ' + (v.chan || '')).toLowerCase().includes(s));
     if (q.get('sort') === 'top') l = l.slice().sort((a, b) => (b.views || 0) - (a.views || 0));
-    return sendJson(res, 200, { ok: true, videos: l.slice(0, 300).map((v) => pub(v, who)), me: who ? { name: who.name, mod: isMod(who), banned: vbanned(who.name) } : null, store: r2() ? 'r2' : 'disk', yt: !!ytdlpPath(), used: mod ? usedBytes() : undefined, cap: mod ? CAP_BYTES : undefined, parties: partyList() });
+    return sendJson(res, 200, { ok: true, videos: l.slice(0, 300).map((v) => pub(v, who)), me: who ? { name: who.name, mod: isMod(who), owner: who.role === 'owner', banned: vbanned(who.name) } : null, store: r2() ? 'r2' : 'disk', yt: !!ytdlpPath(), used: mod ? usedBytes() : undefined, cap: mod ? CAP_BYTES : undefined, parties: partyList() });
   }
   const one = path.match(/^\/api\/videos\/v\/([A-Za-z0-9]+)$/);
   if (one && req.method === 'GET') { const v = byId(one[1]); if (!v || v.status === 'deleted' || (v.status !== 'live' && !(who && (who.id === v.byId || isMod(who))))) return sendJson(res, 404, { error: 'gone', message: 'That video isn’t here anymore.' }); return sendJson(res, 200, { ok: true, video: pub(v, who), canMod: isMod(who) }); }
@@ -273,6 +280,36 @@ export async function handleVideos(url, req, res) {
   if (path === '/api/videos/remove' && req.method === 'POST') {   // uploader deletes their own
     const b = await readJson(req), v = byId(String(b.id || '')); if (!v || !who || v.byId !== who.id) return sendJson(res, 403, { error: 'no' });
     await wipe(v); return sendJson(res, 200, { ok: true });
+  }
+
+  // ----- the owner sets up video storage here (no Render access needed) -----
+  if (path === '/api/videos/storage') {
+    if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner', message: 'Only the owner can change video storage.' });
+    const cur = r2();
+    if (req.method === 'GET') return sendJson(res, 200, { ok: true, durable, store: cur ? { name: cur.name, from: cur.from || 'render', endpoint: cur.host, bucket: cur.bucket, keyEnd: String(cur.key).slice(-4) } : null, used: usedBytes(), videos: V.list.length });
+    const b = await readJson(req);
+    if (b.clear) { siteStore = null; await kvSet('sh:vstore', ''); logEvent('watch', who.name, '🗄️ removed the video storage settings'); return sendJson(res, 200, { ok: true }); }
+    const c = { endpoint: cleanLine(b.endpoint).replace(/\s/g, ''), bucket: cleanLine(b.bucket).replace(/\s/g, ''), keyId: cleanLine(b.keyId).replace(/\s/g, ''), secret: String(b.secret || '').trim(), region: cleanLine(b.region || '') };
+    if (!c.endpoint || !c.bucket || !c.keyId || !c.secret) return sendJson(res, 200, { error: 'missing', message: 'Fill in all four boxes.' });
+    // try it before saving: write a tiny file, read it back, delete it
+    const was = siteStore; siteStore = c;
+    const R = storeFrom(c), test = '_scrollhub-test-' + rid(6) + '.txt', tmp = join(TMP, test);
+    try {
+      if (process.env.S3_ENDPOINT || process.env.R2_ACCOUNT_ID) throw new Error('Render settings are in charge');
+      fs.writeFileSync(tmp, 'ok');
+      await r2Request('PUT', presign('PUT', test, 300), fs.createReadStream(tmp), { 'content-type': 'text/plain', 'content-length': '2' });
+      const got = await r2Request('GET', presign('GET', test, 300));
+      await r2Request('DELETE', presign('DELETE', test, 300));
+      if (String(got) !== 'ok') throw new Error('read back wrong');
+    } catch (e) {
+      siteStore = was; fs.promises.unlink(tmp).catch(() => {});
+      const m = String(e.message || '');
+      return sendJson(res, 200, { error: 'test', message: /Render settings/.test(m) ? 'Storage is already set in Render, which takes priority.' : /403|SignatureDoesNotMatch|InvalidAccessKeyId|AccessDenied|401/.test(m) ? 'Backblaze said no: check the key ID and application key, and that the key can read and write this bucket.' : /404|NoSuchBucket/.test(m) ? 'That bucket wasn’t found. Check the bucket name and endpoint.' : /ENOTFOUND|EAI_AGAIN/.test(m) ? 'That endpoint address doesn’t exist. It looks like s3.us-east-005.backblazeb2.com' : 'The test didn’t work: ' + m.slice(0, 120) });
+    }
+    fs.promises.unlink(tmp).catch(() => {});
+    await kvSet('sh:vstore', JSON.stringify(c));
+    logEvent('watch', who.name, '🗄️ set up video storage: ' + R.name + ' (' + c.bucket + ')');
+    return sendJson(res, 200, { ok: true, durable, store: { name: R.name, from: 'site', endpoint: R.host, bucket: c.bucket, keyEnd: c.keyId.slice(-4) } });
   }
 
   // ----- mods, co-owners and owners -----

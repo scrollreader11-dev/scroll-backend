@@ -163,7 +163,7 @@
       h('div', {}, [h('h1', { class: 'page', text: 'Watch' }), h('p', { class: 'page-sub', text: 'Videos that live right here on ScrollHub. Start a party to watch together in sync.' })]),
       h('div', { class: 'acts' }, [btn('Add a video', 'plus', function () { Hub.watchAdd(); }, 'primary'), btn('Start a party', 'party-popper', function () { startParty(null); }), codeForm]),
     ]);
-    v.appendChild(top); v.appendChild(partiesRow);
+    var storeRow = h('div'); v.appendChild(top); v.appendChild(storeRow); v.appendChild(partiesRow);
     var search = h('input', { class: 'input', type: 'search', placeholder: 'Search videos', 'aria-label': 'Search videos', style: 'max-width:280px;margin-left:auto' });
     search.addEventListener('input', Hub.debounce(function () { q = search.value.trim(); load(); }, 300));
     v.appendChild(h('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:10px' }, [tabs, search])); v.appendChild(grid);
@@ -182,8 +182,10 @@
         ]));
       });
     }
+    var storeAsked = false;
     function paint() {
       paintTabs(); paintParties(); Hub.clear(grid);
+      if (data && data.me && data.me.owner && !storeAsked) { storeAsked = true; storageCard(storeRow); }
       if (!data) { for (var i = 0; i < 8; i++) grid.appendChild(h('div', { class: 'skel', style: 'aspect-ratio:16/12;border-radius:14px' })); return; }
       var l = data.videos || [];
       if (!l.length) { grid.appendChild(Hub.emptyState('tv', tabNow === 'mine' ? 'You haven’t added any videos' : q ? 'No videos match that' : 'No videos yet', 'Paste a YouTube link or upload a video and it’ll live here on ScrollHub.', btn('Add a video', 'plus', function () { Hub.watchAdd(); }, 'primary'))); return; }
@@ -192,6 +194,36 @@
     }
     function load() { paint(); Hub.api('/api/videos?show=' + (tabNow === 'mine' || tabNow === 'mod' ? tabNow : '') + '&sort=' + (tabNow === 'top' ? 'top' : 'new') + (q ? '&q=' + encodeURIComponent(q) : '')).then(function (r) { data = r && r.ok ? r : { videos: [] }; paint(); }); }
     load(); return v;
+  }
+
+  // ---------- video storage (owner only) ----------
+  function storageCard(host) {
+    Hub.api('/api/videos/storage').then(function (r) {
+      Hub.clear(host); if (!r || !r.ok) return;
+      var s = r.store, box = h('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border-radius:14px;margin-bottom:18px;' + (s ? 'background:rgba(255,255,255,.05)' : 'background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.45)') });
+      if (s) box.appendChild(h('div', { style: 'flex:1;min-width:220px;color:var(--text2);font-size:14px' }, [h('b', { style: 'color:var(--text)', text: 'Video storage: ' + s.name }), ' · ' + s.bucket + ' · key …' + s.keyEnd + (s.from === 'render' ? ' · set in Render' : '')]));
+      else box.appendChild(h('div', { style: 'flex:1;min-width:220px;font-size:14px' }, [h('b', { text: 'Videos aren’t being kept yet. ' }), 'They’re on Render’s disk, which is wiped every time ScrollHub updates. Set up free storage to keep them. Only you can see this.']));
+      if (!s || s.from !== 'render') box.appendChild(btn(s ? 'Change' : 'Set up storage', 'hard-drive', function () { storageModal(r, function () { storageCard(host); }); }, s ? '' : 'primary'));
+      if (!r.durable) box.appendChild(h('div', { style: 'flex-basis:100%;color:#fca5a5;font-size:13px', text: 'ScrollHub’s database (Upstash) isn’t connected, so these settings and the video list are lost when the server restarts.' }));
+      host.appendChild(box);
+    });
+  }
+  function storageModal(r, done) {
+    var f = function (label, ph, type) { var i = h('input', { class: 'input', placeholder: ph, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': label, type: type || 'text' }); return { i: i, row: h('label', { class: 'field' }, [h('span', { text: label }), i]) }; };
+    var ep = f('Endpoint', 's3.us-east-005.backblazeb2.com'), bk = f('Bucket name', 'scrollhub-videos-yourname'), id = f('Key ID (keyID)', '005…'), sc = f('Application key', 'Paste it here, not in any chat', 'password');
+    if (r.store && r.store.from === 'site') { ep.i.value = r.store.endpoint; bk.i.value = r.store.bucket; }
+    var err = h('div', { class: 'err', role: 'alert' }), go = h('button', { class: 'btn primary block', type: 'submit', style: 'height:46px;margin-top:6px', text: 'Test and save' }), m;
+    var form = h('form', { novalidate: true, autocomplete: 'off' }, [ep.row, bk.row, id.row, sc.row, err, go]);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault(); err.textContent = ''; go.disabled = true; go.textContent = 'Testing…';
+      Hub.api('/api/videos/storage', { body: { endpoint: ep.i.value, bucket: bk.i.value, keyId: id.i.value, secret: sc.i.value } }).then(function (x) {
+        go.disabled = false; go.textContent = 'Test and save';
+        if (x && x.ok) { m.close(); Hub.toast('Storage works. Videos are kept from now on.'); done(); } else err.textContent = (x && x.message) || 'That didn’t work.';
+      });
+    });
+    var body = h('div', { class: 'mbody' }, [h('h3', { text: 'Video storage' }), h('p', { class: 'hint', text: 'Free with Backblaze B2 (10 GB, no card). In Backblaze: copy the bucket’s Endpoint, then make an Application Key with Read and Write for that bucket. ScrollHub tests it, then saves it in its database. Your application key is never shown again, here or anywhere on the site.' }), form]);
+    if (r.store && r.store.from === 'site') body.appendChild(h('p', { class: 'swap' }, [h('button', { class: 'link', type: 'button', text: 'Remove storage settings', onclick: function () { Hub.api('/api/videos/storage', { body: { clear: true } }).then(function () { m.close(); done(); }); } })]));
+    m = Hub.modal(body, { small: true, label: 'Video storage' });
   }
 
   // ---------- one video ----------
