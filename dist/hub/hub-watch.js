@@ -209,7 +209,7 @@
     });
   }
   function storageModal(r, done) {
-    var f = function (label, ph, type) { var i = h('input', { class: 'input', placeholder: ph, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': label, type: type || 'text' }); return { i: i, row: h('label', { class: 'field' }, [h('span', { text: label }), i]) }; };
+    var f = function (label, ph, type) { var i = h('input', { class: 'input', placeholder: ph, autocomplete: type === 'password' ? 'new-password' : 'off', name: 'sh-store-' + label.replace(/\W+/g, '').toLowerCase(), 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', autocapitalize: 'off', spellcheck: 'false', 'aria-label': label, type: type || 'text' }); i.value = ''; return { i: i, row: h('label', { class: 'field' }, [h('span', { text: label }), i]) }; };
     var ep = f('Endpoint', 's3.us-east-005.backblazeb2.com'), bk = f('Bucket name', 'scrollhub-videos-yourname'), id = f('Key ID (keyID)', '005…'), sc = f('Application key', 'Paste it here, not in any chat', 'password');
     if (r.store && r.store.from === 'site') { ep.i.value = r.store.endpoint; bk.i.value = r.store.bucket; }
     var err = h('div', { class: 'err', role: 'alert' }), go = h('button', { class: 'btn primary block', type: 'submit', style: 'height:46px;margin-top:6px', text: 'Test and save' }), m;
