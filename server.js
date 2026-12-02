@@ -32,6 +32,7 @@ import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trus
 import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan } from './auth.js';
+import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
 import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost } from './discord.js';
 await initCasino();
 
@@ -282,6 +283,7 @@ async function staffAlert(o) {
     }
   } catch (e) {}
 }
+try { await initVideos({ kvGet, kvSet, logEvent }); } catch (e) { console.log('videos init failed:', e.message); }
 try { await initDiscord({ getCosmetics, kvGet, kvSet, push: (uid, kind, p) => push.send(uid, kind, p) }); } catch (e) { console.log('discord init failed:', e.message); }
 async function saveState() {
   _stateDirty = true;
@@ -2609,6 +2611,9 @@ const httpServer = createServer(async (req, res) => {
 
   // Auth endpoints (signup/login/logout/me).
   if (url.startsWith('/api/auth/')) { if (await handleAuth(url, req, res)) return; }
+  // Watch: videos that live on ScrollHub (/api/videos/*) and their files (/v/<id>.mp4).
+  if (url === '/api/videos' || url.startsWith('/api/videos/')) return handleVideos(url, req, res);
+  if (url.startsWith('/v/') && (req.method === 'GET' || req.method === 'HEAD')) { if (await serveVideoFile(req, res, url)) return; }
   // Resolve the trusted session once for identity-bearing routes so chat/casino
   // can read it synchronously (and can't be spoofed via client-set cookies).
   if (url.startsWith('/api/casino/') || url.startsWith('/api/arcade/') || url.startsWith('/api/chat/') || url === '/api/presence' || url === '/api/achievements' || url.startsWith('/api/friends') || url.startsWith('/api/dm') || url.startsWith('/api/social')) {
@@ -3042,6 +3047,8 @@ httpServer.on('upgrade', (req, socket, head) => {
   if ((req.url || '').split('?')[0] === '/battle-ws') return handleBattleUpgrade(req, socket, head);
   // ScrollHub Servers: live messages + voice signaling.
   if ((req.url || '').split('?')[0] === '/dc-ws') return handleDiscordUpgrade(req, socket, head);
+  // Watch parties: synced video playback and party chat.
+  if ((req.url || '').split('?')[0] === '/watch-ws') return handleWatchUpgrade(req, socket, head);
   wisp.routeRequest(req, socket, head);
  } catch (err) { try { console.error('upgrade error:', err && err.message); socket.destroy(); } catch (e) {} }
 });
