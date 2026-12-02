@@ -44,7 +44,32 @@ if (typeof _boot !== 'function') {
   });
 } else {
 var _exports = _boot();
-var _engine = new _exports[_sw]();
+// The engine is made the first time a proxied page needs it. Making it right away (when the worker starts)
+// created its saved-settings store empty, before the proxy page had set it up, and then the proxy
+// couldn't start ("One of the specified object stores was not found").
+var _engineReal = null;
+function _mkEngine() {
+  if (!_engineReal) { _engineReal = new _exports[_sw](); _engineReal.addEventListener('request', onEngineRequest); }
+  return _engineReal;
+}
+var _engine = new Proxy({}, {
+  get: function (t, k) { var e = _mkEngine(), v = e[k]; return typeof v === 'function' ? v.bind(e) : v; },
+  set: function (t, k, v) { _mkEngine()[k] = v; return true; }
+});
+// A store left empty by the old worker is useless: remove it so the proxy page can make it properly.
+function repairDb() {
+  try {
+    if (!self.indexedDB || !indexedDB.databases) return Promise.resolve();
+    return indexedDB.databases().then(function (list) {
+      if (!list.some(function (d) { return d.name === '$voltedge'; })) return;
+      return new Promise(function (ok) {
+        var q = indexedDB.open('$voltedge');
+        q.onsuccess = function () { var db = q.result, n = db.objectStoreNames.length; db.close(); if (n) return ok(); var d = indexedDB.deleteDatabase('$voltedge'); d.onsuccess = d.onerror = d.onblocked = function () { ok(); }; };
+        q.onerror = function () { ok(); };
+      });
+    }).catch(function () {});
+  } catch (e) { return Promise.resolve(); }
+}
 
 var _pref = _base + ['afs', 'd123', 'k2/'].join('');
 var _hydrated = false;
@@ -55,7 +80,7 @@ self.addEventListener('install', function (event) {
 });
 
 self.addEventListener('activate', function (event) {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(repairDb().then(function () { return self.clients.claim(); }));
 });
 
 function isAppShellRequest(request, url) {
@@ -231,7 +256,7 @@ self.addEventListener('message', function (msg) {
   }
 });
 
-_engine.addEventListener('request', function (e) {
+function onEngineRequest(e) {
   if (playgroundData && e.url.href.indexOf(playgroundData.origin) === 0) {
     var headers = {};
     var origin = playgroundData.origin;
@@ -256,5 +281,5 @@ _engine.addEventListener('request', function (e) {
     };
     e.response.finalURL = e.url.toString();
   }
-});
+}
 }

@@ -73,6 +73,15 @@
         async function ensureReady() {
           if (readyPromise) return readyPromise;
           readyPromise = (async function () {
+            // An empty leftover settings store stops the proxy from starting: remove it first.
+            try {
+              if (indexedDB.databases) {
+                var dbl = await indexedDB.databases();
+                if (dbl.some(function (d) { return d.name === "$voltedge"; })) {
+                  await new Promise(function (ok) { var q = indexedDB.open("$voltedge"); q.onsuccess = function () { var db = q.result, n = db.objectStoreNames.length; db.close(); if (n) return ok(); var d = indexedDB.deleteDatabase("$voltedge"); d.onsuccess = d.onerror = d.onblocked = function () { ok(); }; setTimeout(ok, 3000); }; q.onerror = function () { ok(); }; });
+                }
+              }
+            } catch (e) {}
             await engine.init();
             try {
               await navigator.serviceWorker.register("/1k123.js", {

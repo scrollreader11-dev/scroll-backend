@@ -73,8 +73,12 @@
         var codecKey = c([104, 121, 112, 101, 115, 116, 117, 100, 121, 95, 112, 120, 95, 107, 49]);
         var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
+        // These two are copied into the proxy's worker and run there on their own,
+        // so everything they use has to be inside them.
         function codecEncode(url) {
           if (!url) return url;
+          var codecKey = String.fromCharCode(104, 121, 112, 101, 115, 116, 117, 100, 121, 95, 112, 120, 95, 107, 49);
+          var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
           var x = "";
           for (var i = 0; i < url.length; i++) {
             x += String.fromCharCode(url.charCodeAt(i) ^ codecKey.charCodeAt(i % codecKey.length));
@@ -88,6 +92,8 @@
         }
         function codecDecode(url) {
           if (!url) return url;
+          var codecKey = String.fromCharCode(104, 121, 112, 101, 115, 116, 117, 100, 121, 95, 112, 120, 95, 107, 49);
+          var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
           var x = "";
           for (var i = 0; i + 2 < url.length; i += 3) {
             var a = alphabet.indexOf(url[i]);
@@ -247,6 +253,15 @@
               return !!(window[muxName] && window[muxName][muxConn]);
             }, 8000);
             connection = new window[muxName][muxConn]("/m4thx/worker.js");
+            // An empty leftover settings store stops the proxy from starting: remove it first.
+            try {
+              if (indexedDB.databases) {
+                var dbl = await indexedDB.databases();
+                if (dbl.some(function (d) { return d.name === "$voltedge"; })) {
+                  await new Promise(function (ok) { var q = indexedDB.open("$voltedge"); q.onsuccess = function () { var db = q.result, n = db.objectStoreNames.length; db.close(); if (n) return ok(); var d = indexedDB.deleteDatabase("$voltedge"); d.onsuccess = d.onerror = d.onblocked = function () { ok(); }; setTimeout(ok, 3000); }; q.onerror = function () { ok(); }; });
+                }
+              }
+            } catch (e) {}
             await engine.init();
           })().catch(function (err) {
             initPromise = null;
