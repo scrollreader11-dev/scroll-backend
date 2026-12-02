@@ -83,7 +83,7 @@
 
   // ---------- add a video ----------
   Hub.watchAdd = function (prefill) {
-    var body = h('div', { class: 'mbody' }), mode = 'link', m;
+    var body = h('div', { class: 'mbody' }), mode = prefill && prefill.cobalt ? 'file' : 'link', m;
     body.appendChild(h('h3', { text: 'Add a video' }));
     body.appendChild(h('p', { class: 'hint', text: 'It goes live on ScrollHub right away. Mods can take down videos that break the rules and ban whoever posted them.' }));
     var seg = h('div', { class: 'wt-seg' }), pane = h('div'); body.appendChild(seg); body.appendChild(pane);
@@ -93,8 +93,18 @@
       var err = h('div', { class: 'err', role: 'alert' });
       if (mode === 'link') {
         var link = h('input', { class: 'input', placeholder: 'https://www.youtube.com/watch?v=…', 'aria-label': 'YouTube link', value: (prefill && prefill.link) || '' });
-        var go = h('button', { class: 'btn primary block', type: 'submit', style: 'height:46px;margin-top:10px', text: 'Download to ScrollHub' });
-        var f = h('form', { novalidate: true }, [h('label', { class: 'field' }, [h('span', { text: 'YouTube link' }), link]), err, go]);
+        // YouTube blocks ScrollHub's server, so the main way is cobalt in this browser: it downloads the MP4,
+        // then the file is uploaded here. "Try on ScrollHub" still works whenever a server downloader gets through.
+        var cob = h('button', { class: 'btn primary block', type: 'button', style: 'height:46px;margin-top:10px' }, [icon('arrow-down-to-line'), h('span', { text: 'Get the MP4 with cobalt' })]);
+        var go = h('button', { class: 'btn block', type: 'submit', style: 'height:42px;margin-top:8px', text: 'Try downloading on ScrollHub instead' });
+        cob.addEventListener('click', function () {
+          err.textContent = ''; var u = link.value.trim();
+          if (!/youtu\.?be/.test(u)) { err.textContent = 'Paste a YouTube link first.'; return; }
+          try { if (navigator.clipboard) navigator.clipboard.writeText(u).catch(function () {}); } catch (e2) {}
+          window.open('https://cobalt.tools/#' + u, '_blank', 'noopener');
+          prefill = { link: u, cobalt: true }; mode = 'file'; paint();
+        });
+        var f = h('form', { novalidate: true }, [h('label', { class: 'field' }, [h('span', { text: 'YouTube link' }), link]), err, cob, go, h('p', { class: 'hint', style: 'margin-top:10px', text: 'cobalt opens in a new tab with your link (it’s also copied, in case you need to paste it). Press download there, then come back and pick the file.' })]);
         f.addEventListener('submit', function (e) {
           e.preventDefault(); err.textContent = ''; if (!link.value.trim()) { err.textContent = 'Paste a YouTube link.'; return; }
           go.disabled = true;
@@ -109,9 +119,10 @@
       }
       var file = h('input', { type: 'file', accept: 'video/mp4,video/webm,.mp4,.webm,.m4v', class: 'input', 'aria-label': 'Video file' });
       var title = h('input', { class: 'input', placeholder: 'Title', maxlength: '100', 'aria-label': 'Title' });
-      var bar = h('div', { class: 'wt-bar', hidden: true }, [h('i')]), note = h('p', { class: 'hint', text: 'MP4 or WebM, up to 300 MB.' + (prefill && prefill.link ? ' If YouTube blocked the download, save the video from somewhere you’re allowed to and upload it here.' : '') });
+      var bar = h('div', { class: 'wt-bar', hidden: true }, [h('i')]), note = h('p', { class: 'hint', text: prefill && prefill.cobalt ? 'In the cobalt tab, press the download arrow. When the MP4 has downloaded, pick it here (it’s usually in Downloads). MP4 or WebM, up to 300 MB.' : 'MP4 or WebM, up to 300 MB.' + (prefill && prefill.link ? ' If YouTube blocked the download, get the MP4 with cobalt and upload it here.' : '') });
+      if (prefill && prefill.link && !prefill.cobalt) note.appendChild(h('button', { type: 'button', class: 'link', style: 'margin-left:6px', text: 'Open cobalt', onclick: function () { window.open('https://cobalt.tools/#' + prefill.link, '_blank', 'noopener'); } }));
       var go2 = h('button', { class: 'btn primary block', type: 'submit', style: 'height:46px;margin-top:10px', text: 'Upload' });
-      file.addEventListener('change', function () { var x = file.files[0]; if (x && !title.value) title.value = x.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').slice(0, 100); });
+      file.addEventListener('change', function () { var x = file.files[0]; if (x && !title.value) title.value = x.name.replace(/\.[a-z0-9]+$/i, '').replace(/\s*\((?:\d{3,4}p|[^)]*h264|[^)]*vp9|[^)]*av1)[^)]*\)\s*$/i, '').replace(/[_]+/g, ' ').trim().slice(0, 100); });
       var f2 = h('form', { novalidate: true }, [h('label', { class: 'field' }, [h('span', { text: 'Video file' }), file]), h('label', { class: 'field' }, [h('span', { text: 'Title' }), title]), note, bar, err, go2]);
       f2.addEventListener('submit', function (e) {
         e.preventDefault(); err.textContent = ''; var x = file.files[0];
@@ -265,7 +276,8 @@
         main.appendChild(h('div', { class: 'wt-sub', text: 'Added by ' + Hub.clean(x.by) + ' · ' + views(x.views) + ' · ' + ago(x.at) + (x.chan ? ' · From YouTube: ' + Hub.clean(x.chan) : '') }));
         var row = h('div', { class: 'wt-row' }); main.appendChild(row);
         if (x.status === 'live') row.appendChild(btn('Watch with friends', 'party-popper', function () { startParty(x.id); }, 'primary'));
-        if (x.status === 'failed' && x.mine) row.appendChild(btn('Upload the file instead', 'monitor-up', function () { Hub.watchAdd({ link: x.yt ? 'https://youtu.be/' + x.yt : '' }); }, 'primary'));
+        if (x.status === 'failed' && x.mine && x.yt) row.appendChild(btn('Get the MP4 with cobalt', 'arrow-down-to-line', function () { var u = 'https://www.youtube.com/watch?v=' + x.yt; window.open('https://cobalt.tools/#' + u, '_blank', 'noopener'); Hub.watchAdd({ link: u, cobalt: true }); }, 'primary'));
+        if (x.status === 'failed' && x.mine) row.appendChild(btn('Upload the file instead', 'monitor-up', function () { Hub.watchAdd({ link: x.yt ? 'https://youtu.be/' + x.yt : '' }); }));
         if (!x.mine && x.status === 'live') row.appendChild(btn('Report', 'flag', function () { report(x); }));
         if (x.mine || r.canMod) row.appendChild(btn('Rename', 'pencil', function () { rename(x, load); }));
         if (x.mine) row.appendChild(btn('Delete', 'trash-2', function () { confirmBox('Delete “' + x.title + '”?', 'It’s removed from ScrollHub for good.', 'Delete', function () { Hub.api('/api/videos/remove', { body: { id: x.id } }).then(function (rr) { if (rr && rr.ok) { Hub.toast('Deleted'); location.hash = '#/watch'; } }); }); }));

@@ -253,6 +253,7 @@ function pub(v, who) {
   const mine = who && who.id === v.byId;
   const o = { id: v.id, title: v.title, by: v.by, at: v.at, dur: v.dur || 0, views: v.views || 0, src: v.src, chan: v.chan || '', status: v.status, thumb: v.thumb ? '/v/' + v.id + '.jpg' : '', file: v.status === 'live' || isMod(who) ? '/v/' + v.id + '.' + (v.ext || 'mp4') : '', mine: !!mine };
   if (v.status === 'failed' && (mine || isMod(who))) o.err = v.err || '';
+  if (mine && v.yt) o.yt = v.yt;
   if (isMod(who)) { o.reports = (v.reports || []).length; o.reportList = (v.reports || []).slice(-10); o.size = v.size || 0; o.yt = v.yt || ''; o.down = v.status === 'down' ? { by: v.downBy || '', why: v.downWhy || '' } : null; o.vbanned = vbanned(v.by); }
   return o;
 }
