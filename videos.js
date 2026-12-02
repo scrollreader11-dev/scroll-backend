@@ -5,6 +5,7 @@
 //   If YouTube refuses (it often blocks servers), the person can upload the video file instead.
 // - Files live in Cloudflare R2 when these are set in Render:
 //     R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+//   or Backblaze B2 / any S3-style storage with S3_ENDPOINT, S3_KEY_ID, S3_SECRET, S3_BUCKET (S3_REGION optional).
 //   Without them, files go on Render's own disk, which is wiped on every deploy or restart.
 // - Videos go live right away. Mods, co-owners and owners can take them down, restore them,
 //   delete them, ban the uploader from posting videos, or ban the uploader's account.
@@ -12,6 +13,7 @@
 // ============================================================
 import crypto from 'node:crypto';
 import https from 'node:https';
+import http from 'node:http';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -45,30 +47,34 @@ export async function initVideos(deps) {
   try { const raw = await kvGet('sh:videos'); if (raw) { const s = JSON.parse(raw); V.list = s.list || []; V.vbans = s.vbans || {}; } } catch (e) {}
   // a restart stops any download that was running
   for (const v of V.list) if (v.status === 'processing') { v.status = 'failed'; v.err = 'The server restarted while this was downloading. Try again.'; }
-  console.log('Watch: storage is ' + (r2() ? 'Cloudflare R2 (' + process.env.R2_BUCKET + ')' : 'Render disk (wiped on every deploy: set the R2_ settings to keep videos)') + ', YouTube downloads ' + (ytdlpPath() ? 'on' : 'off (yt-dlp missing)'));
+  console.log('Watch: storage is ' + (r2() ? r2().name + ' (' + r2().bucket + ')' : 'Render disk (wiped on every deploy: set the R2_ or S3_ settings to keep videos)') + ', YouTube downloads ' + (ytdlpPath() ? 'on' : 'off (yt-dlp missing)'));
 }
 
 // ---------- storage: Cloudflare R2 (S3 API) or local disk ----------
+// Cloudflare R2 (R2_*) or any S3-style storage such as Backblaze B2 (S3_*: endpoint, region, bucket, key id, secret).
 function r2() {
   const a = process.env.R2_ACCOUNT_ID, k = process.env.R2_ACCESS_KEY_ID, s = process.env.R2_SECRET_ACCESS_KEY, b = process.env.R2_BUCKET;
-  return a && k && s && b ? { host: a + '.r2.cloudflarestorage.com', bucket: b, key: k, secret: s } : null;
+  if (a && k && s && b) return { host: a + '.r2.cloudflarestorage.com', region: 'auto', bucket: b, key: k, secret: s, name: 'Cloudflare R2' };
+  const e = process.env.S3_ENDPOINT, k2 = process.env.S3_KEY_ID, s2 = process.env.S3_SECRET, b2 = process.env.S3_BUCKET;
+  if (e && k2 && s2 && b2) { const host = String(e).replace(/^https?:\/\//, '').replace(/\/.*$/, ''); const m = host.match(/^s3\.([a-z0-9-]+)\./); return { host, proto: /^http:\/\//.test(e) ? 'http' : 'https', region: process.env.S3_REGION || (m ? m[1] : 'us-east-1'), bucket: b2, key: k2, secret: s2, name: /backblaze/.test(host) ? 'Backblaze B2' : 'S3 storage' }; }
+  return null;
 }
 const enc = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 const hmac = (k, s) => crypto.createHmac('sha256', k).update(s).digest();
 // A signed link to one file, good for `expires` seconds (Signature V4, query-string form).
 function presign(method, key, expires, extra) {
   const R = r2(); const amz = new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''); const day = amz.slice(0, 8);
-  const scope = day + '/auto/s3/aws4_request', path = '/' + R.bucket + '/' + key.split('/').map(enc).join('/');
+  const scope = day + '/' + R.region + '/s3/aws4_request', path = '/' + R.bucket + '/' + key.split('/').map(enc).join('/');
   const q = Object.assign({ 'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': R.key + '/' + scope, 'X-Amz-Date': amz, 'X-Amz-Expires': String(expires || 3600), 'X-Amz-SignedHeaders': 'host' }, extra || {});
   const qs = Object.keys(q).sort().map((k) => enc(k) + '=' + enc(q[k])).join('&');
   const canon = [method, path, qs, 'host:' + R.host + '\n', 'host', 'UNSIGNED-PAYLOAD'].join('\n');
   const sts = ['AWS4-HMAC-SHA256', amz, scope, crypto.createHash('sha256').update(canon).digest('hex')].join('\n');
-  const kS = hmac(hmac(hmac(hmac('AWS4' + R.secret, day), 'auto'), 's3'), 'aws4_request');
-  return 'https://' + R.host + path + '?' + qs + '&X-Amz-Signature=' + crypto.createHmac('sha256', kS).update(sts).digest('hex');
+  const kS = hmac(hmac(hmac(hmac('AWS4' + R.secret, day), R.region), 's3'), 'aws4_request');
+  return (R.proto || 'https') + '://' + R.host + path + '?' + qs + '&X-Amz-Signature=' + crypto.createHmac('sha256', kS).update(sts).digest('hex');
 }
 function r2Request(method, url, body, headers) {
   return new Promise((ok, no) => {
-    const rq = https.request(url, { method, headers: headers || {} }, (rs) => { const bits = []; rs.on('data', (d) => bits.push(d)); rs.on('end', () => (rs.statusCode < 300 ? ok(Buffer.concat(bits)) : no(new Error('R2 ' + method + ' ' + rs.statusCode + ' ' + Buffer.concat(bits).toString().slice(0, 200))))); });
+    const rq = (url.startsWith('http:') ? http : https).request(url, { method, headers: headers || {} }, (rs) => { const bits = []; rs.on('data', (d) => bits.push(d)); rs.on('end', () => (rs.statusCode < 300 ? ok(Buffer.concat(bits)) : no(new Error('R2 ' + method + ' ' + rs.statusCode + ' ' + Buffer.concat(bits).toString().slice(0, 200))))); });
     rq.on('error', no);
     if (body && body.pipe) body.pipe(rq); else rq.end(body || undefined);
   });
@@ -322,7 +328,7 @@ export async function serveVideoFile(req, res, url) {
   if (r2() && !via) { res.writeHead(302, { Location: presign('GET', key, 6 * 3600, { 'response-content-type': type, 'response-cache-control': 'private, max-age=21600' }), 'Cache-Control': 'private, max-age=600' }); res.end(); return true; }
   if (r2()) {
     const h = {}; if (req.headers.range) h.Range = req.headers.range;
-    https.get(presign('GET', key, 600), { headers: h }, (up) => {
+    const gu = presign('GET', key, 600); (gu.startsWith('http:') ? http : https).get(gu, { headers: h }, (up) => {
       const out = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' };
       for (const k of ['content-length', 'content-range', 'etag', 'last-modified']) if (up.headers[k]) out[k] = up.headers[k];
       res.writeHead(up.statusCode, out); up.pipe(res);
