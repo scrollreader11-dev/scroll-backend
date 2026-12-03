@@ -12,7 +12,7 @@ let io = null; // { broadcast(o), sendTo(pl, o), players: Map }
 export function initTables(api) { io = api; crashRound(); roulRound(); wheelRound(); setInterval(tick, 50); }
 
 const now = () => Date.now();
-const ERR = { broke: 'Not enough Scrolls', 'bad-bet': 'Enter a valid bet' };
+const ERR = { broke: 'Not enough Scrolls', 'bad-bet': 'Enter a valid bet', 'max-bet': 'The table limit is 5,000 Scrolls' };
 function plByCid(cid) { for (const p of io.players.values()) if (p.cid === cid) return p; return null; }
 function sendCoins(cid) { const p = plByCid(cid); if (p) io.sendTo(p, { t: 'coins', c: walletCoins(cid) }); }
 function emit(g, o) { io.broadcast(Object.assign({ t: 'g', g, now: now() }, o)); }

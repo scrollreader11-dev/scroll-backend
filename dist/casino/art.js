@@ -218,7 +218,8 @@
 
 
   // ---------------------------------------------------------------- CUSTOM SPRITES (made in the Sprite Studio)
-  // A.CUSTOM['c:<id>'] = { w, h, pal: ['#rrggbb', ...], px: 'string of palette chars (0 = empty)', back: '' | px, eyes: bool, feet: bool }
+  // A.CUSTOM['c:<id>'] = { w, h, pal: ['#rrggbb', ...], px: 'string of palette chars (0 = empty)', back: '' | px, eyes: bool, feet: bool,
+  //   frames: [px...] (more front frames), backFrames: [px...] (more back frames), smooth: bool (draw with soft, rounded edges) }
   var CUST_CH = '0123456789abcdefghijklmnopqrstuv';
   A.SEASON_HATS = { xmas: 'santa', halloween: 'wizard', thanksgiving: 'cowboy', newyear: 'party', stpatricks: 'top', easter: 'flowers', july4: 'top', summer: 'cap' };
   A.CUSTOM = A.CUSTOM || {};
@@ -242,9 +243,29 @@
   // Builds (and caches) a canvas for one frame, plus the first/last rows that have pixels.
   function custFi(s, t) { var n = 1 + (s.frames ? s.frames.length : 0); return n > 1 ? Math.floor((t || 0) * (s.fps || 6)) % n : 0; }
   A.custFi = custFi;
+  function custFiB(s, t) { var n = 1 + (s.backFrames ? s.backFrames.length : 0); return n > 1 ? Math.floor((t || 0) * (s.fps || 6)) % n : 0; }
+  A.custFiB = custFiB;
+  // The back of a custom item, animated when it has back frames.
+  function custBack(k, s, t) { return s && s.back ? custFrame(k, true, custFiB(s, t)) : null; }
+  // Scale2x: doubles a pixel image and rounds off its stair-step corners. Run twice (4x) for smooth edges.
+  function scale2x(src, w, h) {
+    var out = new Uint32Array(w * h * 4), W = w * 2, at = function (x, y) { x = x < 0 ? 0 : x >= w ? w - 1 : x; y = y < 0 ? 0 : y >= h ? h - 1 : y; return src[y * w + x]; };
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var P = at(x, y), A1 = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1), e0 = P, e1 = P, e2 = P, e3 = P;
+      if (C === A1 && C !== D && A1 !== B) e0 = A1; if (A1 === B && A1 !== C && B !== D) e1 = B; if (D === C && D !== B && C !== A1) e2 = C; if (B === D && B !== A1 && D !== C) e3 = D;
+      var o = (y * 2) * W + x * 2; out[o] = e0; out[o + 1] = e1; out[o + W] = e2; out[o + W + 1] = e3;
+    }
+    return out;
+  }
+  function smoothCanvas(img, w, h) {
+    var px = new Uint32Array(img.data.buffer.slice(0)), s1 = scale2x(px, w, h), s2 = scale2x(s1, w * 2, h * 2), W = w * 4, H = h * 4;
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var x = cv.getContext('2d'), id = x.createImageData(W, H);
+    new Uint32Array(id.data.buffer).set(s2); x.putImageData(id, 0, 0); return cv;
+  }
   function custFrame(k, back, fi) {
-    fi = fi || 0; var key = k + (back ? '|b' : '|f' + fi); if (custCache[key]) return custCache[key];
-    var s = A.CUSTOM[k]; if (!s) return null; var px = back && s.back ? s.back : fi > 0 && s.frames && s.frames[fi - 1] ? s.frames[fi - 1] : s.px; if (!px) return null;
+    fi = fi || 0; var key = k + (back ? '|b' + fi : '|f' + fi); if (custCache[key]) return custCache[key];
+    var s = A.CUSTOM[k]; if (!s) return null;
+    var px = back && s.back ? (fi > 0 && s.backFrames && s.backFrames[fi - 1] ? s.backFrames[fi - 1] : s.back) : fi > 0 && s.frames && s.frames[fi - 1] ? s.frames[fi - 1] : s.px; if (!px) return null;
     var w = s.w || 32, h = s.h || 32, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     var cnt = {}, main = 1, mainN = 0;
     var x = cv.getContext('2d'), img = x.createImageData(w, h), top = h, bot = -1;
@@ -255,13 +276,14 @@
       if (yy < top) top = yy; if (yy > bot) bot = yy;
     }
     x.putImageData(img, 0, 0);
-    return (custCache[key] = { cv: cv, w: w, h: h, top: top, bot: bot, main: s.pal[main - 1] || '#3fa9ff' });
+    var smooth = !!s.smooth; if (smooth) { try { cv = smoothCanvas(img, w, h); } catch (e) { smooth = false; } }
+    return (custCache[key] = { cv: cv, w: w, h: h, top: top, bot: bot, smooth: smooth, main: s.pal[main - 1] || '#3fa9ff' });
   }
   A.custFrame = custFrame;
   // Easy animation effects (no extra drawing needed): applied around the sprite's center.
   function custDraw(c, f, x, y, size, flip, s, t) {
     var fx = s && s.fx, h = size * f.h / f.w, cx = x + size / 2, cy = y + h / 2; t = t || 0;
-    c.save(); c.imageSmoothingEnabled = false;
+    c.save(); c.imageSmoothingEnabled = !!f.smooth; if (f.smooth) c.imageSmoothingQuality = 'high';
     if (fx && fx !== 'none') {
       if (fx === 'bounce') c.translate(0, -Math.abs(Math.sin(t * 6)) * 4);
       else if (fx === 'float') c.translate(0, Math.sin(t * 2.4) * 3.5);
@@ -287,7 +309,7 @@
   setTimeout(function () { A.loadCustom(true); }, 0);
   A.isCustom = function (k) { return typeof k === 'string' && k.charAt(0) === 'c' && k.charAt(1) === ':'; };
   function drawCustomGim(c, g, cs, k, look, o, dir, t, bob) {
-    var back = dir === 3, fi0 = back ? 0 : custFi(cs, t), f = (back && cs.back ? custFrame(k, true) : custFrame(k, false, fi0)) || custFrame(k, false); if (!f) return;
+    var back = dir === 3, fi0 = back ? 0 : custFi(cs, t), f = (back && cs.back ? custBack(k, cs, t) : custFrame(k, false, fi0)) || custFrame(k, false); if (!f) return;
     var size = 44, x0 = -size / 2, y0 = g.by + g.H - size + 2, cell = size / f.w, flip = !back && g.side < -0.3;
     if (look.acc === 'wings') wings(c, g, '#ffffff', 22, 3);
     if (look.acc === 'butterfly' || look.acc === 'firewings' || look.acc === 'aura' || look.acc === 'orbs') A.fxBack(c, g, look.acc, t);
@@ -559,7 +581,7 @@
     if (!k) return;
     var oh = ovr('hat', k); if (oh) k = oh;
     var hx = side * 3, y = by;
-    if (A.isCustom(k)) { var hs = custSprite(k), hf = hs && (dir === 3 && hs.back ? custFrame(k, true) : custFrame(k, false, custFi(hs, t))); if (!hf || hf.bot < 0) return; var hsz = 44, hc = hsz / hf.w; c.save(); if (dir === 3 && !hs.back) c.globalAlpha *= 0.95; var hf0 = custFrame(k, false) || hf; custDraw(c, hf, hx - hsz / 2, y + 7 - (hf0.bot + 1) * hc, hsz, side < -0.3 && dir !== 3, hs, t); c.restore(); return; }
+    if (A.isCustom(k)) { var hs = custSprite(k), hf = hs && (dir === 3 && hs.back ? custBack(k, hs, t) : custFrame(k, false, custFi(hs, t))); if (!hf || hf.bot < 0) return; var hsz = 44, hc = hsz / hf.w; c.save(); if (dir === 3 && !hs.back) c.globalAlpha *= 0.95; var hf0 = custFrame(k, false) || hf; custDraw(c, hf, hx - hsz / 2, y + 7 - (hf0.bot + 1) * hc, hsz, side < -0.3 && dir !== 3, hs, t); c.restore(); return; }
     c.save(); c.lineJoin = 'round'; c.lineCap = 'round';
     if (k === 'cap') {
       c.beginPath(); c.ellipse(hx, y + 6, 17, 12, 0, Math.PI, 0); c.closePath(); fs(c, '#e63946', OL, 3);

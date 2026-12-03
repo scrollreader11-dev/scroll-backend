@@ -16,6 +16,12 @@ const CASINO_FILE = pathJoin(tmpdir(), 'scrollhub-casino.json');
 const START_COINS = 1000;
 const DAILY_COINS = 750;
 const DAILY_MS = 20 * 3600 * 1000; // claimable every 20h
+// Casino limits used when the Owner panel leaves them at 0. The owner can still set other numbers there.
+const DEFAULT_MAX_BET = 5000;     // biggest bet allowed on one play
+const DEFAULT_MAX_WIN = 25000;    // biggest payout from one play (the slots progressive jackpot is separate)
+export function maxBetFor(game) { const cf = casino.cfg || {}, gc = (cf.games && game && cf.games[game]) || {}; return gc.max || cf.maxBet || DEFAULT_MAX_BET; }
+export function maxWin() { return (casino.cfg && casino.cfg.maxPayout) || DEFAULT_MAX_WIN; }
+export function capWin(payout) { payout = Math.max(0, Math.floor(Number(payout) || 0)); return Math.min(payout, maxWin()); }
 const GOTD_BONUS = 1500; // coin bonus for playing the Game of the Day (once/day)
 
 // ---- durable storage (mirrors server.js pattern) ----
@@ -138,7 +144,7 @@ export const GAME_LIST = [
 function cfgNorm() { const c = casino.cfg; c.games = c.games || {}; c.items = c.items || {}; return c; }
 export function casinoCfgGet() {
   const c = cfgNorm();
-  return { cfg: { closed: !!c.closed, minBet: c.minBet || 0, maxBet: c.maxBet || 0, maxPayout: c.maxPayout || 0, dailyCoins: c.dailyCoins || 0, startCoins: c.startCoins || 0, games: c.games, items: c.items }, defaults: { dailyCoins: DAILY_COINS, startCoins: START_COINS }, games: GAME_LIST.map((g) => ({ id: g[0], name: g[1] })),
+  return { cfg: { closed: !!c.closed, minBet: c.minBet || 0, maxBet: c.maxBet || 0, maxPayout: c.maxPayout || 0, dailyCoins: c.dailyCoins || 0, startCoins: c.startCoins || 0, games: c.games, items: c.items }, defaults: { dailyCoins: DAILY_COINS, startCoins: START_COINS, maxBet: DEFAULT_MAX_BET, maxPayout: DEFAULT_MAX_WIN }, games: GAME_LIST.map((g) => ({ id: g[0], name: g[1] })),
     items: STORE.filter((it) => !it.staff && !it.quest && it.price > 0).map((it) => ({ id: it.id, label: it.label, type: it.type, price: it.price, rarity: it.rarity || '' })) };
 }
 export function casinoCfgSet(a) {
@@ -644,12 +650,25 @@ function cleanSprite(sp) {
   const frames = Array.isArray(sp.frames) ? sp.frames.slice(0, 7).filter((f) => okPx(f) && /[1-9a-v]/.test(f)) : [];
   const fps = Math.max(1, Math.min(15, Math.round(Number(sp.fps) || 6)));
   const fx = SPR_FX.includes(sp.fx) ? sp.fx : 'none';
-  return { w, h, pal, px: sp.px, back: okPx(sp.back) && /[1-9a-v]/.test(sp.back) ? sp.back : '', eyes: !!sp.eyes, feet: sp.feet !== false, frames, fps, fx };
+  const back = okPx(sp.back) && /[1-9a-v]/.test(sp.back) ? sp.back : '';
+  const backFrames = back && Array.isArray(sp.backFrames) ? sp.backFrames.slice(0, 7).filter((f) => okPx(f) && /[1-9a-v]/.test(f)) : [];
+  const out = { w, h, pal, px: sp.px, back, eyes: !!sp.eyes, feet: sp.feet !== false, frames, fps, fx };
+  if (backFrames.length) out.backFrames = backFrames;   // the back can animate too
+  if (sp.smooth) out.smooth = true;                     // drawn with soft, rounded edges instead of hard pixels
+  return out;
 }
 // Custom banners are stored on profiles as a short 'cb:<key>' reference and expanded when sent out.
 function banOut(v) { if (typeof v === 'string' && v.startsWith('cb:')) { const it = casino.custom.find((x) => x.ref === v); return it ? it.value : ''; } return v || ''; }
 function overrideMap() { const o = { skin: {}, hat: {}, acc: {} }; for (const it of casino.custom) if (it.replaces && it.sprite && o[it.type]) o[it.type][it.replaces] = it.value; return o; }
 function spriteMap() { const out = {}; for (const it of casino.custom) if (it.sprite) out[it.value] = it.sprite; return out; }
+// Who made a shop creation (players' approved creations). Older items are matched through their approval record.
+function makerOf(it) {
+  if (!it) return '';
+  if (it.maker) return it.maker;
+  const sb = casino.subs.find((x) => x.kind === 'sprite' && x.status === 'approved' && x.itemId === it.id);
+  return sb ? String(sb.by || '').toLowerCase() : '';
+}
+const MAKER_MAX_PRICE = 100000;   // makers can price their own items from free up to this
 function authName(req) { const a = req._auth; return String((a && (a.username || (a.account && a.account.username) || a.name)) || ''); }
 function isSpriteOwner(req) { const a = req._auth; const n = a && (a.username || (a.account && a.account.username) || a.name); return String(n || '').toLowerCase() === SPRITE_OWNER; }
 // Checks and cleans what the Sprite Studio sends. Returns { err } or the cleaned creation.
@@ -787,6 +806,7 @@ export function subDecide(id, approve, o) {
     if (o.price != null) built.price = Math.max(0, Math.min(1000000, Math.floor(Number(o.price) || 0)));
     if (['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'].includes(o.rarity)) built.rarity = o.rarity;
     const it = commitSprite(built, null); if (it.err) return { err: it.err };
+    it.maker = String(sub.by || '').toLowerCase(); it.makerId = String(sub.byId || '');   // the maker can change its price and drawing later
     sub.itemId = it.id; result.itemId = it.id;
     // Pin it to the maker's profile: they own it and wear it right away.
     try {
@@ -911,7 +931,10 @@ export function surveySet(o) {
   save(); flush(); return { ok: true };
 }
 async function handleSprites(path, req, res) {
-  if (path === '/api/casino/sprites') { sendJson(res, 200, { sprites: spriteMap(), overrides: overrideMap(), items: casino.custom.map((it) => ({ id: it.id, type: it.type, label: it.label, value: it.value, price: it.price, rarity: it.rarity, at: it.at, params: it.params, fx: it.fx || '', replaces: it.replaces || '' })), canEdit: isSpriteOwner(req), canSubmit: !!authName(req), mine: authName(req) ? subMine(authName(req), 'sprite') : [] }); return true; }
+  if (path === '/api/casino/sprites') {
+    const me = authName(req).toLowerCase(), owner = isSpriteOwner(req), hidden = owner ? Object.keys((casino.cfg && casino.cfg.items) || {}).filter((id) => casino.cfg.items[id] && casino.cfg.items[id].off) : [];
+    sendJson(res, 200, { sprites: spriteMap(), overrides: overrideMap(), items: casino.custom.map((it) => ({ id: it.id, type: it.type, label: it.label, value: it.value, price: it.price, rarity: it.rarity, at: it.at, params: it.params, fx: it.fx || '', replaces: it.replaces || '', yours: !!me && makerOf(it) === me })), canEdit: owner, canSubmit: !!me, mine: me ? subMine(authName(req), 'sprite') : [], hidden, makerMax: MAKER_MAX_PRICE }); return true;
+  }
   if (path === '/api/casino/sprites/sub') {   // a turned-down creation, handed back to its maker to fix and send again
     const name = authName(req), sb = subGet(String(new URL(req.url, 'http://x').searchParams.get('id') || ''));
     if (!name || !sb || sb.kind !== 'sprite' || sb.status !== 'rejected' || sb.by.toLowerCase() !== name.toLowerCase() || !sb.payload || sb.payload.dropped) { sendJson(res, 404, { error: 'That one can no longer be edited.' }); return true; }
@@ -921,6 +944,16 @@ async function handleSprites(path, req, res) {
     const b = await readBody(req), owner = isSpriteOwner(req);
     const built = buildSprite(b, owner);
     if (built.err) return (sendJson(res, 400, { error: built.err }), true);
+    if (!owner && b.id) {   // a maker changing their own item that is already in the shop: price, name and drawing update right away
+      const me = authName(req).toLowerCase(), it = casino.custom.find((x) => x.id === b.id);
+      if (!me || !it || makerOf(it) !== me) return (sendJson(res, 403, { error: 'You can only change creations you made.' }), true);
+      if (it.type !== built.type) return (sendJson(res, 400, { error: 'You can’t change what kind of item it is.' }), true);
+      const upd = { ...built, rarity: it.rarity, replaces: '', price: Math.min(built.price, MAKER_MAX_PRICE) };
+      const r = commitSprite(upd, it.id); if (r.err) return (sendJson(res, 400, { error: r.err }), true);
+      r.maker = me; save(); flush();
+      try { subHook && subHook({ kind: 'sprite', by: me, title: r.label, id: r.id, edited: true }, false); } catch (e) {}
+      sendJson(res, 200, { ok: true, item: { id: r.id, value: r.value }, message: upd.price < built.price ? 'Updated! Prices top out at ' + MAKER_MAX_PRICE.toLocaleString() + ' Scrolls.' : 'Updated! The shop has your changes now.' }); return true;
+    }
     if (!owner) {   // everyone else: goes to the owner's approval queue instead of the shop
       const a = req._auth, name = a && (a.username || (a.account && a.account.username) || a.name);
       if (!a || !name) return (sendJson(res, 403, { error: 'Sign in to send a creation for approval.' }), true);
@@ -932,6 +965,13 @@ async function handleSprites(path, req, res) {
     const it = commitSprite(built, b.id);
     if (it.err) return (sendJson(res, 400, { error: it.err }), true);
     sendJson(res, 200, { ok: true, item: { id: it.id, value: it.value } }); return true;
+  }
+  // Owner: take a built-in item out of the shop (or put it back). Players who already own it keep it.
+  if (path === '/api/casino/sprites/hide' && req.method === 'POST') {
+    if (!isSpriteOwner(req)) return (sendJson(res, 403, { error: 'Only Scrollreader11 can change the shop.' }), true);
+    const b = await readBody(req), r = casinoCfgSet({ item: { id: String(b.id || ''), off: !!b.off } });
+    if (r && r.error) return (sendJson(res, 400, { error: 'That item can’t be hidden.' }), true);
+    save(); flush(); sendJson(res, 200, { ok: true }); return true;
   }
   if (path === '/api/casino/sprites/delete' && req.method === 'POST') {
     if (!isSpriteOwner(req)) return (sendJson(res, 403, { error: 'Only Scrollreader11 can delete sprites.' }), true);
@@ -986,12 +1026,13 @@ export function walletCoins(cid) { const p = casino.users[cid]; return p ? p.coi
 export function walletBet(cid, bet) {
   const p = profileOf(cid); bet = Math.floor(Number(bet) || 0);
   if (bet < 1) return { error: 'bad-bet' };
+  if (bet > maxBetFor()) return { error: 'max-bet' };
   if (bet > p.coins) return { error: 'broke' };
   p.coins -= bet; save(); return { ok: true, coins: p.coins };
 }
 export function walletRefund(cid, amount) { const p = profileOf(cid); p.coins += Math.max(0, Math.floor(amount)); save(); return p.coins; }
 // Finish a play: pay out and record it (stats, tournament, win pops) exactly like a solo game.
-export function walletSettle(cid, bet, payout) { const p = profileOf(cid); payout = Math.max(0, Math.floor(payout)); p.coins += payout; recordPlay(p, bet, payout); save(); return p.coins; }
+export function walletSettle(cid, bet, payout) { const p = profileOf(cid); payout = capWin(payout); p.coins += payout; recordPlay(p, bet, payout); save(); return p.coins; }
 export function crashRoll() { return Math.min(250, rollCrashPoint()); }
 export function crashRate() { return CRASH_K; } // (function: CRASH_K is declared further down)
 // Progressive slots jackpot.
@@ -1041,12 +1082,12 @@ export const CASES = {
   starter: { name: 'Starter Case', price: 1000, pool: [
     { v: 0, w: 6, r: 'common' }, { v: 300, w: 40, r: 'common' }, { v: 600, w: 26, r: 'common' },
     { v: 900, w: 15, r: 'uncommon' }, { v: 1700, w: 7, r: 'rare' }, { v: 3500, w: 4, r: 'epic' },
-    { v: 9000, w: 1.6, r: 'legendary' }, { v: 28000, w: 0.4, r: 'mythic' },
+    { v: 9000, w: 1.6, r: 'legendary' }, { v: 25000, w: 0.4, r: 'mythic' },
   ] },
   highroller: { name: 'High Roller', price: 5000, pool: [
     { v: 0, w: 6, r: 'common' }, { v: 1500, w: 40, r: 'common' }, { v: 3000, w: 26, r: 'common' },
     { v: 4500, w: 15, r: 'uncommon' }, { v: 8500, w: 7, r: 'rare' }, { v: 18000, w: 4, r: 'epic' },
-    { v: 45000, w: 1.6, r: 'legendary' }, { v: 140000, w: 0.4, r: 'mythic' },
+    { v: 20000, w: 3.6, r: 'legendary' }, { v: 25000, w: 2, r: 'mythic' },
   ] },
 };
 function openCase(def) {
@@ -1286,7 +1327,7 @@ export async function handleCasino(url, req, res) {
   // Owner table limits apply to every game, old and new.
   if (req.method === 'POST' && OLD_GAMES[path]) {
     const gid = OLD_GAMES[path], cf = casino.cfg || {}, gc = (cf.games && cf.games[gid]) || {}, bb = await readBody(req), bet = Math.floor(Number(bb.bet || bb.price || 0)) || 0;
-    const max = gc.max || cf.maxBet || 0, min = gc.min || cf.minBet || 0;
+    const max = gid === 'cases' ? (gc.max || cf.maxBet || 0) : maxBetFor(gid), min = gc.min || cf.minBet || 0;
     if (cf.closed) { sendJson(res, 200, { error: 'closed', message: 'The casino is closed for now.' }); return true; }
     if (gc.off) { sendJson(res, 200, { error: 'disabled', message: 'That game is switched off right now.' }); return true; }
     if (max && bet > max) { sendJson(res, 200, { error: 'max-bet', max, message: 'The table limit is ' + max + ' Scrolls.' }); return true; }
@@ -1394,7 +1435,7 @@ export async function handleCasino(url, req, res) {
       jackpotWon = Math.floor(jp.pool); payout += jackpotWon; line = '💰 PROGRESSIVE JACKPOT!';
       jp.last = { nick: p.nick || 'Player', amount: jackpotWon, ts: Date.now() }; jp.pool = JACKPOT_SEED;
     }
-    p.coins += payout; recordPlay(p, bet, payout); save();
+    payout = capWin(payout - jackpotWon) + jackpotWon; p.coins += payout; recordPlay(p, bet, payout); save(); // the progressive jackpot is not capped
     if (jackpotWon && jackpotHook) { if (rigDry) rigPending.push(() => jackpotHook(p, jackpotWon)); else { try { jackpotHook(p, jackpotWon); } catch (e) {} } }
     sendJson(res, 200, { reels: reels.map((r) => r.s), payout, win: payout - bet, line, jackpot: jackpotWon, jackpotPool: Math.floor(jp.pool), profile: publicProfile(cid) }); return true;
   }
@@ -1408,8 +1449,8 @@ export async function handleCasino(url, req, res) {
     // slight house edge: 49% win
     const landed = Math.random() < 0.49 ? side : (side === 'heads' ? 'tails' : 'heads');
     const won = landed === side;
-    const payout = won ? bet * 2 : 0;
-    p.coins += payout; recordPlay(p, bet, payout); save();
+    let payout = won ? bet * 2 : 0;
+    payout = capWin(payout); p.coins += payout; recordPlay(p, bet, payout); save();
     sendJson(res, 200, { landed, won, payout, profile: publicProfile(cid) }); return true;
   }
 
@@ -1442,8 +1483,8 @@ export async function handleCasino(url, req, res) {
     if (!def) return (sendJson(res, 200, { error: 'bad-case' }), true);
     if (def.price > p.coins) return (sendJson(res, 200, { error: 'broke', profile: publicProfile(cid) }), true);
     p.coins -= def.price;
-    const item = openCase(def);
-    p.coins += item.v; p.stats.casesOpened = (p.stats.casesOpened || 0) + 1; recordPlay(p, def.price, item.v); save();
+    const item = { ...openCase(def) };
+    item.v = capWin(item.v); p.coins += item.v; p.stats.casesOpened = (p.stats.casesOpened || 0) + 1; recordPlay(p, def.price, item.v); save();
     sendJson(res, 200, { item, caseName: def.name, net: item.v - def.price, profile: publicProfile(cid) }); return true;
   }
 
@@ -1491,9 +1532,9 @@ export async function handleCasino(url, req, res) {
     const roll = Math.floor(Math.random() * 10001) / 100; // 0.00–100.00
     const winChance = over ? (100 - target) : target; // percent
     const won = over ? (roll > target) : (roll < target);
-    const mult = won && winChance > 0 ? (99 / winChance) : 0; // ~1% house edge
-    const payout = Math.floor(bet * mult);
-    p.coins += payout; recordPlay(p, bet, payout); save();
+    const mult = won && winChance > 0 ? (96 / winChance) : 0; // ~4% house edge
+    let payout = Math.floor(bet * mult);
+    payout = capWin(payout); p.coins += payout; recordPlay(p, bet, payout); save();
     sendJson(res, 200, { roll, target, over, won, mult: +mult.toFixed(4), payout, win: payout - bet, profile: publicProfile(cid) }); return true;
   }
 
@@ -1515,7 +1556,7 @@ export async function handleCasino(url, req, res) {
     else if (choice === 'green' && color === 'green') payout = bet * 14;
     else if (choice === 'even' && n !== 0 && n % 2 === 0) payout = bet * 2;
     else if (choice === 'odd' && n % 2 === 1) payout = bet * 2;
-    p.coins += payout; recordPlay(p, bet, payout); save();
+    payout = capWin(payout); p.coins += payout; recordPlay(p, bet, payout); save();
     sendJson(res, 200, { number: n, color, choice, payout, win: payout - bet, profile: publicProfile(cid) }); return true;
   }
 
@@ -1556,8 +1597,8 @@ export async function handleCasino(url, req, res) {
     const g = mines[cid];
     if (!g || g.done || g.picks.length === 0) return (sendJson(res, 200, { error: 'no-game' }), true);
     const mult = minesMult(g.mines, g.picks.length);
-    const payout = Math.floor(g.bet * mult);
-    g.done = true; p.coins += payout; recordPlay(p, g.bet, payout); save();
+    let payout = Math.floor(g.bet * mult);
+    g.done = true; payout = capWin(payout); p.coins += payout; recordPlay(p, g.bet, payout); save();
     { const rm = rigFind(cid, 'mines', !!(req._auth && req._auth.role)); if (rm) rigDone(rm, cid, 'mines', p, g.bet, payout, 1, true); }
     sendJson(res, 200, { ok: true, payout, mult: +mult.toFixed(4), win: payout - g.bet, mineField: [...g.positions], profile: publicProfile(cid) }); return true;
   }
@@ -1569,12 +1610,12 @@ export async function handleCasino(url, req, res) {
     if (bet > p.coins) return (sendJson(res, 200, { error: 'broke', profile: publicProfile(cid) }), true);
     p.coins -= bet;
     const ROWS = 16;
-    const MULT = [110, 41, 10, 5, 3, 1.5, 1, 0.5, 0.3, 0.5, 1, 1.5, 3, 5, 10, 41, 110]; // 17 slots
+    const MULT = [110, 41, 10, 5, 3, 1.5, 0.9, 0.5, 0.3, 0.5, 0.9, 1.5, 3, 5, 10, 41, 110]; // 17 slots, ~96.5% back
     const pathArr = []; let slot = 0;
     for (let i = 0; i < ROWS; i++) { const right = Math.random() < 0.5 ? 1 : 0; pathArr.push(right); slot += right; }
     const mult = MULT[slot];
-    const payout = Math.floor(bet * mult);
-    p.coins += payout; recordPlay(p, bet, payout); save();
+    let payout = Math.floor(bet * mult);
+    payout = capWin(payout); p.coins += payout; recordPlay(p, bet, payout); save();
     sendJson(res, 200, { path: pathArr, slot, mult, mults: MULT, payout, win: payout - bet, profile: publicProfile(cid) }); return true;
   }
 
@@ -1587,8 +1628,8 @@ export async function handleCasino(url, req, res) {
     const SEG = [0, 1.5, 0, 2, 0, 1.2, 0, 1.5, 0, 3, 0, 1.2, 0, 1.5, 0, 2, 0, 1.2, 0, 4]; // ~4.5% edge
     const idx = Math.floor(Math.random() * SEG.length);
     const mult = SEG[idx];
-    const payout = Math.floor(bet * mult);
-    p.coins += payout; recordPlay(p, bet, payout); save();
+    let payout = Math.floor(bet * mult);
+    payout = capWin(payout); p.coins += payout; recordPlay(p, bet, payout); save();
     sendJson(res, 200, { idx, segments: SEG, mult, payout, win: payout - bet, profile: publicProfile(cid) }); return true;
   }
 
@@ -1615,7 +1656,7 @@ export async function handleCasino(url, req, res) {
       recordPlay(p, g.bet, 0); save();
       return (sendJson(res, 200, { busted: true, crashPoint: g.crashPoint, profile: publicProfile(cid) }), true);
     }
-    const payout = Math.floor(g.bet * effective);
+    const payout = capWin(g.bet * effective);
     p.coins += payout;
     if (effective > (p.stats.crashBest || 0)) p.stats.crashBest = effective;
     recordPlay(p, g.bet, payout); save();
@@ -1733,8 +1774,8 @@ export function buildAchievements(cid, extra) {
 function settleBj(cid) {
   const g = bj[cid]; if (!g) return;
   const p = profileOf(cid);
-  // dealer plays it safe — stands on 16 (weaker than a real-casino dealer)
-  while (handValue(g.dealer) < 16) g.dealer.push(g.deck.pop());
+  // dealer hits until 17, like a real casino
+  while (handValue(g.dealer) < 17) g.dealer.push(g.deck.pop());
   const pv = handValue(g.player), dv = handValue(g.dealer);
   let payout = 0, result;
   const natural = g.player.length === 2 && pv === 21;
@@ -1744,7 +1785,7 @@ function settleBj(cid) {
   else if (pv === dv) { result = 'push'; payout = g.bet; }
   else { result = 'lose'; payout = 0; }
   g.done = true; g.result = result;
-  p.coins += payout; recordPlay(p, g.bet, payout); save();
+  payout = capWin(payout); p.coins += payout; recordPlay(p, g.bet, payout); save();
 }
 
 // ============================================================
@@ -1821,7 +1862,7 @@ function finishBattle(b) {
   const winners = b.players.filter((p) => p.total === max);
   const share = Math.floor(b.pot / winners.length);
   for (const w of winners) {
-    if (!w.bot) { const prof = profileOf(w.cid); if (prof) { prof.coins += share; prof.stats.biggest = Math.max(prof.stats.biggest, share); save(); if (w.ws) bSend(w.ws, { t: 'coins', coins: prof.coins }); } }
+    if (!w.bot) { const prof = profileOf(w.cid); if (prof) { const won = capWin(share); prof.coins += won; prof.stats.biggest = Math.max(prof.stats.biggest, won); save(); if (w.ws) bSend(w.ws, { t: 'coins', coins: prof.coins }); } }
   }
   b.winner = { cids: winners.map((w) => w.cid), nicks: winners.map((w) => w.nick), share };
   broadcastBattle(b, { t: 'done', battle: battlePublic(b), winner: b.winner, pot: b.pot });

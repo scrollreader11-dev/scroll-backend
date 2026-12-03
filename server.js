@@ -549,6 +549,7 @@ setAutoHook((sub) => {   // a trusted maker's map goes live right away, the same
   } catch (e) { return null; }
 });
 setSubHook((sub, auto) => {
+  if (sub.edited) { try { logEvent('sub', sub.by, 'changed their shop item: ' + sub.title); } catch (e) {} return; }
   if (auto) { try { logEvent('sub', sub.by, 'auto-approved ' + (sub.kind === 'map' ? 'map: ' : 'creation: ') + sub.title); } catch (e) {} return; }
   try {
     logEvent('sub', sub.by, (sub.kind === 'map' ? 'map: ' : 'creation: ') + sub.title);

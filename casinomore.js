@@ -15,7 +15,7 @@ function gate(env, game, bet) {
   if (cfg.closed) return { error: 'closed', message: 'The casino is closed for now.' };
   const g = (cfg.games && cfg.games[game]) || {};
   if (g.off) return { error: 'disabled', message: (MORE_NAMES[game] || 'This game') + ' is switched off right now.' };
-  const max = g.max || cfg.maxBet || 0;
+  const max = g.max || cfg.maxBet || 5000; // 5,000 unless the owner set a limit
   if (max && bet > max) return { error: 'max-bet', max, message: 'The table limit is ' + max + ' Scrolls.' };
   const min = g.min || cfg.minBet || 0;
   if (min && bet < min) return { error: 'min-bet', min, message: 'The minimum bet is ' + min + ' Scrolls.' };
@@ -31,8 +31,8 @@ function takeBet(env, game, raw) {
 }
 function payOut(env, game, bet, payout) {
   payout = Math.max(0, Math.floor(payout));
-  const cap = env.cfg().maxPayout || 0;
-  if (cap && payout > cap) payout = cap;
+  const cap = env.cfg().maxPayout || 25000; // biggest win from one play
+  if (payout > cap) payout = cap;
   env.p.coins += payout; env.recordPlay(env.p, bet, payout); env.save();
   return payout;
 }
