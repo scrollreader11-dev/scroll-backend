@@ -285,6 +285,39 @@ function sniff(file) {
   return '';
 }
 
+// ---------- Google Drive: get a video from a shared Drive link ----------
+// The file has to be shared as "Anyone with the link". Big files get a "can't scan for viruses" page
+// first; confirm=t skips it, and if Drive still sends that page we read its form and ask again.
+function driveId(u) {
+  const s = String(u || '').trim();
+  const m = s.match(/drive\.google\.com\/(?:file\/d\/|uc\?(?:.*&)?id=|open\?(?:.*&)?id=)([A-Za-z0-9_-]{20,})/) || s.match(/drive\.usercontent\.google\.com\/(?:download|u\/\d+\/uc)\?(?:.*&)?id=([A-Za-z0-9_-]{20,})/) || s.match(/docs\.google\.com\/[^?]*\/d\/([A-Za-z0-9_-]{20,})/);
+  return m ? m[1] : (/^[A-Za-z0-9_-]{25,}$/.test(s) ? s : '');
+}
+async function driveFetch(id, file) {
+  let url = 'https://drive.usercontent.google.com/download?id=' + encodeURIComponent(id) + '&export=download&confirm=t';
+  for (let tries = 0; tries < 2; tries++) {
+    const r = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 ScrollHub' }, signal: AbortSignal.timeout(10 * 60000) });
+    if (r.status === 404) throw new Error('notfound');
+    if (!r.ok) throw new Error('http ' + r.status);
+    const type = r.headers.get('content-type') || '';
+    if (/text\/html/i.test(type)) {
+      const html = await r.text();
+      if (/accounts\.google\.com|ServiceLogin|You need access|Request access/i.test(html)) throw new Error('private');
+      const form = html.match(/<form[^>]+action="([^"]+)"[\s\S]*?<\/form>/i);
+      if (!form) throw new Error(/quota|too many users/i.test(html) ? 'quota' : 'private');
+      const qs = new URLSearchParams(); for (const x of form[0].matchAll(/<input[^>]+name="([^"]+)"[^>]+value="([^"]*)"/gi)) qs.set(x[1], x[2]);
+      url = form[1].replace(/&amp;/g, '&') + (form[1].includes('?') ? '&' : '?') + qs.toString();
+      continue;
+    }
+    const len = Number(r.headers.get('content-length') || 0); if (len > MAX_BYTES) { try { await r.body.cancel(); } catch (e) {} throw new Error('big'); }
+    let name = ''; const cd = r.headers.get('content-disposition') || ''; const nm = cd.match(/filename\*=UTF-8''([^;]+)/i) || cd.match(/filename="([^"]+)"/i); if (nm) { try { name = decodeURIComponent(nm[1]); } catch (e) { name = nm[1]; } }
+    const { Readable } = await import('node:stream');
+    await streamToFile(Readable.fromWeb(r.body), file);
+    return { name };
+  }
+  throw new Error('private');
+}
+
 // ---------- REST: /api/videos/* ----------
 export async function handleVideos(url, req, res) {
   const path = url.split('?')[0], q = new URL(req.url || url, 'http://x').searchParams;
@@ -304,6 +337,7 @@ export async function handleVideos(url, req, res) {
 
   if (path === '/api/videos/add' && req.method === 'POST') {
     const why = canPost(who); if (why) return sendJson(res, 200, { error: 'no', message: why });
+    if (process.env.YOUTUBE_LINKS !== 'on') return sendJson(res, 200, { error: 'no-yt', message: 'YouTube links are down right now. Upload the video file or add it from Google Drive instead.' });
     const b = await readJson(req), id = ytId(b.url);
     if (!id) return sendJson(res, 200, { error: 'bad-link', message: 'That doesn’t look like a YouTube video link.' });
     if (!canYoutube()) return sendJson(res, 200, { error: 'no-yt', message: 'YouTube downloads aren’t working on the server right now. Upload the video file instead.' });
@@ -327,6 +361,32 @@ export async function handleVideos(url, req, res) {
     const v = { id, title: cleanTitle(q.get('title')) || 'Video', by: who.name, byId: who.id, at: Date.now(), src: 'upload', status: 'live', views: 0, reports: [], size, ext: kind, dur: Math.round(Number(q.get('dur')) || 0) };
     const yt = ytId(q.get('from')); if (yt) v.yt = yt;
     V.list.unshift(v); save(); logEvent('watch', who.name, '🎬 uploaded "' + v.title + '"');
+    return sendJson(res, 200, { ok: true, video: pub(v, who) });
+  }
+
+  if (path === '/api/videos/drive' && req.method === 'POST') {
+    const why = canPost(who); if (why) return sendJson(res, 200, { error: 'no', message: why });
+    const b = await readJson(req), did = driveId(b.url);
+    if (!did) return sendJson(res, 200, { error: 'bad-link', message: 'That doesn’t look like a Google Drive file link.' });
+    const id = rid(10), tmp = join(TMP, id + '.up'); let got;
+    try { got = await driveFetch(did, tmp); }
+    catch (e) {
+      fs.promises.unlink(tmp).catch(() => {});
+      const m = e.message === 'big' ? 'That file is too big (over ' + Math.floor(MAX_BYTES / 1048576) + ' MB).'
+        : e.message === 'private' || e.message === 'notfound' ? 'ScrollHub can’t open that file. In Google Drive, click Share and set General access to “Anyone with the link”, then try again.'
+        : e.message === 'quota' ? 'Google Drive says that file has been downloaded too many times today. Try again later or upload the file instead.'
+        : 'Couldn’t get that file from Google Drive. Try again, or download it and upload the file instead.';
+      console.log('Watch: Drive download failed for ' + did + ': ' + e.message);
+      return sendJson(res, 200, { error: 'drive', message: m });
+    }
+    const kind = sniff(tmp); if (kind !== 'mp4' && kind !== 'webm') { fs.promises.unlink(tmp).catch(() => {}); return sendJson(res, 200, { error: 'type', message: 'That Drive file isn’t an MP4 or WebM video.' }); }
+    const size = fs.statSync(tmp).size;
+    if (usedBytes() + size > CAP_BYTES) { fs.promises.unlink(tmp).catch(() => {}); return sendJson(res, 200, { error: 'full', message: 'ScrollHub’s video space is full right now.' }); }
+    try { await storePut(id + '.' + kind, tmp, kind === 'webm' ? 'video/webm' : 'video/mp4'); } catch (e) { fs.promises.unlink(tmp).catch(() => {}); console.log('video store failed', e.message); return sendJson(res, 200, { error: 'store', message: 'Could not save the video. Try again in a minute.' }); }
+    fs.promises.unlink(tmp).catch(() => {});
+    const title = cleanTitle(b.title) || cleanTitle((got.name || '').replace(/\.[a-z0-9]+$/i, '')) || 'Video';
+    const v = { id, title, by: who.name, byId: who.id, at: Date.now(), src: 'drive', status: 'live', views: 0, reports: [], size, ext: kind, dur: 0 };
+    V.list.unshift(v); save(); logEvent('watch', who.name, '🎬 added "' + v.title + '" from Google Drive');
     return sendJson(res, 200, { ok: true, video: pub(v, who) });
   }
 
