@@ -56,27 +56,20 @@
   .pane.on{visibility:visible}
   .pane iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
 
-  /* ---------- new tab home ---------- */
-  .home{position:absolute;inset:0;overflow:auto;background:radial-gradient(1000px 600px at 50% -10%,rgba(59,130,246,.28),transparent 60%),radial-gradient(700px 500px at 100% 100%,rgba(56,189,248,.12),transparent 60%),var(--ink);display:flex;flex-direction:column;align-items:center;padding:7vh 20px 40px}
-  .home:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(120,170,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(120,170,255,.06) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 30%,#000 20%,transparent 70%);pointer-events:none;animation:drift 30s linear infinite}
-  .home>*{position:relative}
-  .clock{font:700 clamp(54px,9vw,96px)/1 var(--font);letter-spacing:-.03em;background:linear-gradient(180deg,#fff,#9cc7ff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 40px rgba(56,189,248,.25)}
-  .date{margin-top:6px;color:var(--text2);font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:12px}
-  .big{margin-top:28px;width:min(640px,100%);display:flex;align-items:center;gap:12px;height:58px;padding:0 10px 0 20px;border-radius:18px;background:rgba(10,18,38,.8);border:1px solid var(--stroke2);box-shadow:0 20px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(16px)}
-  .big:focus-within{border-color:var(--cyan);box-shadow:0 0 0 4px rgba(56,189,248,.15),0 20px 60px rgba(56,189,248,.18)}
-  .big svg{width:22px;height:22px;color:var(--cyan)}
-  .big input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:17px;font-weight:600}
-  .big button{height:40px;padding:0 18px;border-radius:12px;border:0;background:linear-gradient(180deg,#60a5fa,#2563eb);font-weight:800;letter-spacing:.04em;box-shadow:0 6px 18px rgba(37,99,235,.45)}
-  .tiles{margin-top:30px;width:min(720px,100%);display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
-  .tile{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 8px 14px;border-radius:16px;border:1px solid var(--stroke);background:rgba(12,20,40,.72);color:var(--text);font-weight:700;font-size:13px;transition:transform .2s var(--ease),border-color .2s,background .2s}
-  .tile:hover{transform:translateY(-3px);border-color:var(--stroke2);background:rgba(20,34,66,.85)}
-  .tile .badge{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font:800 20px var(--font);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 18px rgba(0,0,0,.35)}
-  .recent{margin-top:26px;width:min(720px,100%)}
-  .recent h4{margin:0 0 8px;font-size:12px;letter-spacing:.16em;color:var(--text3);text-transform:uppercase}
-  .recent .row{display:flex;flex-wrap:wrap;gap:8px}
-  .recent button{border:1px solid var(--stroke);background:rgba(255,255,255,.04);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--text2)}
-  .recent button:hover{color:var(--text);border-color:var(--stroke2)}
-  .foot{margin-top:auto;padding-top:30px;color:var(--text3);font-size:12px;text-align:center}
+  /* ---------- new tab page: just a search box and a few shortcuts ---------- */
+  .home{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;background:radial-gradient(900px 500px at 50% 0%,rgba(37,99,235,.30),transparent 65%),var(--ink)}
+  .home h1{margin:0 0 18px;font-size:clamp(26px,4vw,34px);font-weight:800;letter-spacing:-.02em;color:#eaf2ff}
+  .big{width:min(600px,100%);display:flex;align-items:center;gap:10px;height:52px;padding:0 6px 0 16px;border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.015) 55%),rgba(10,20,44,.85);border:1px solid rgba(147,197,253,.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 16px 40px rgba(0,0,0,.4);transition:border-color .2s,box-shadow .2s}
+  .big:focus-within{border-color:var(--cyan);box-shadow:0 0 0 4px rgba(56,189,248,.14),0 16px 40px rgba(37,99,235,.3)}
+  .big svg{width:20px;height:20px;color:var(--cyan)}
+  .big input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:16px;font-weight:600}
+  .big input::placeholder{color:var(--text3);font-weight:500}
+  .big button{height:40px;padding:0 18px;border-radius:12px;border:0;background:linear-gradient(180deg,#7cb8ff,#3b82f6 52%,#2563eb 53%,#1d4ed8);font-weight:800;transition:transform .2s var(--ease),filter .2s}
+  .big button:hover{transform:translateY(-1px);filter:brightness(1.1)}
+  .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px;max-width:640px}
+  .tile{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 4px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03));color:var(--text2);font-weight:700;font-size:13px;transition:transform .2s var(--ease),color .2s,border-color .2s}
+  .tile:hover{transform:translateY(-2px);color:var(--text);border-color:var(--stroke2)}
+  .tile .badge{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff}
 
   /* ---------- the loader: a calm card and a thin bar ---------- */
   .warp{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:var(--ink);transition:opacity .35s var(--ease)}
@@ -87,11 +80,14 @@
   .warp .step{color:var(--text2);font-size:13px}
   .warp .note{min-height:0;color:var(--text3);font-size:13px;display:grid;gap:10px;justify-items:center}
   .warp .note:empty{display:none}
+  .warp .heads{display:flex;gap:8px;align-items:flex-start;max-width:300px;padding:9px 12px;border-radius:12px;background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.35);color:#fde68a;font-size:12.5px;line-height:1.4;text-align:left}
+  .warp .heads b{color:#fff}
+  .warp .secs{font:600 12px var(--mono);color:var(--text3)}
   .warp .note button{border:1px solid var(--stroke2);background:rgba(56,189,248,.1);border-radius:999px;padding:7px 16px;font-weight:700;font-size:13px}
   .warp.out{opacity:0;pointer-events:none}
 
   /* ---------- bottom status strip ---------- */
-  .status{flex:none;display:flex;align-items:center;gap:14px;height:26px;padding:0 12px;background:#050a16;border-top:1px solid var(--stroke);font:600 11px var(--mono);color:var(--text3);letter-spacing:.04em;white-space:nowrap;overflow:hidden}
+  .status-old{flex:none;display:flex;align-items:center;gap:14px;height:26px;padding:0 12px;background:#050a16;border-top:1px solid var(--stroke);font:600 11px var(--mono);color:var(--text3);letter-spacing:.04em;white-space:nowrap;overflow:hidden}
   .status .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);display:inline-block;margin-right:6px}
   .status .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--text2)}
   .status b{color:var(--hi);font-weight:700}
@@ -141,27 +137,16 @@
 
 <main class="stage" id="stage"></main>
 
-<footer class="status">
-  <span><span class="dot" id="sdot"></span>TUNNEL <b id="sstate">READY</b></span>
-  <span class="hide-s">PING <b id="sping">--</b></span>
-  <span class="grow" id="stitle">New tab</span>
-  <span class="hide-s">LIBCURL · WISP</span>
-  <span class="hide-s">TABS <b id="scount">1</b></span>
-  <span id="sclock">--:--</span>
-</footer>
 
 <template id="tpl-home">
   <div class="home">
-    <div class="clock" data-clock>--:--</div>
-    <div class="date" data-date></div>
+    <h1>Where to?</h1>
     <form class="big" data-big role="search">
       <svg class="i"><use href="#ic-search"/></svg>
-      <input data-q type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Where to? Search or type a website" aria-label="Where to?">
-      <button type="submit">GO</button>
+      <input data-q type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search or type a website" aria-label="Where to?">
+      <button type="submit">Go</button>
     </form>
     <div class="tiles" data-tiles></div>
-    <div class="recent" data-recent hidden><h4>Recent</h4><div class="row"></div></div>
-    <div class="foot">Every page goes through ScrollHub’s own proxy tunnel · Alt+T new tab · Alt+W close tab · Alt+L address bar</div>
   </div>
 </template>
 
@@ -172,6 +157,8 @@
       <div class="spin" aria-hidden="true"></div>
       <div class="dest" data-dest></div>
       <div class="step" data-step role="status">Connecting…</div>
+      <div class="secs" data-secs></div>
+      <div class="heads" data-heads hidden></div>
       <div class="note" data-note></div>
     </div>
   </div>
@@ -274,12 +261,11 @@
     cur = t; tabs.forEach(function (x) { x.pane.classList.toggle('on', x === t); paintTab(x); if (x.warp) {} });
     syncBar(); if (!t.url) setTimeout(function () { var q = t.home.querySelector('[data-q]'); if (q) q.focus(); }, 30);
   }
-  function count() { $('scount').textContent = tabs.length; }
+  function count() {  }
   function syncBar() {
     var t = cur; if (!t) return;
     var w = $('where'); if (document.activeElement !== w) w.value = t.url || '';
-    $('stitle').textContent = t.loading ? 'Loading ' + host(t.url) + '…' : (t.title || (t.url ? host(t.url) : 'New tab'));
-    $('back').disabled = $('fwd').disabled = !t.url;
+        $('back').disabled = $('fwd').disabled = !t.url;
     document.title = (t.title ? t.title + ' · ' : '') + 'Browse · ScrollHub';
   }
 
@@ -287,9 +273,9 @@
   function homeEl(t) {
     var n = $('tpl-home').content.firstElementChild.cloneNode(true);
     var tl = n.querySelector('[data-tiles]');
-    TILES.forEach(function (x) {
+    TILES.slice(0, 6).forEach(function (x) {
       var b = document.createElement('button'); b.className = 'tile'; b.type = 'button';
-      b.innerHTML = '<span class="badge" style="background:linear-gradient(160deg,' + x[2] + ',' + shade(x[2]) + ')">' + x[3] + '</span>' + x[0];
+      b.innerHTML = '<span class="badge" style="background:' + x[2] + '">' + x[3] + '</span>' + x[0];
       b.onclick = function () { go(t, 'https://' + x[1]); };
       tl.appendChild(b);
     });
@@ -297,7 +283,7 @@
     paintRecent(n, t); return n;
   }
   function paintRecent(n, t) {
-    var l = recent(), box = n.querySelector('[data-recent]'), row = box.querySelector('.row'); row.innerHTML = '';
+    var l = recent(), box = n.querySelector('[data-recent]'); if (!box) return; var row = box.querySelector('.row'); row.innerHTML = '';
     box.hidden = !l.length;
     l.forEach(function (u) { var b = document.createElement('button'); b.type = 'button'; b.textContent = host(u); b.title = u; b.onclick = function () { go(t, u); }; row.appendChild(b); });
   }
@@ -305,11 +291,22 @@
 
   // ---------- the loader ----------
   var STEPS = ['Connecting to ScrollHub’s tunnel…', 'Loading the page…', 'Almost there…'];
+  // Big sites send a lot through the tunnel, so the first visit can take up to a minute.
+  var HEAVY = { 'twitch.tv': 'Twitch', 'youtube.com': 'YouTube', 'discord.com': 'Discord', 'spotify.com': 'Spotify', 'roblox.com': 'Roblox', 'tiktok.com': 'TikTok', 'netflix.com': 'Netflix', 'instagram.com': 'Instagram', 'x.com': 'X', 'twitter.com': 'X', 'facebook.com': 'Facebook', 'reddit.com': 'Reddit', 'twitch.com': 'Twitch' };
+  function prettyName(u) { var h = host(u).split('.'); var n = h.length > 1 ? h[h.length - 2] : h[0]; return n.charAt(0).toUpperCase() + n.slice(1); }
+  function heavyName(u) { var h = host(u); for (var k in HEAVY) if (h === k || h.slice(-k.length - 1) === '.' + k) return HEAVY[k]; return ''; }
   function startWarp(t) {
     stopWarp(t);
     var el = $('tpl-warp').content.firstElementChild.cloneNode(true); t.pane.appendChild(el);
-    t.warp = { el: el }; el.querySelector('[data-dest]').textContent = host(t.url);
-    return t.warp;
+    var w = t.warp = { el: el, t0: Date.now() }; el.querySelector('[data-dest]').textContent = host(t.url);
+    var big = heavyName(t.url), hd = el.querySelector('[data-heads]');
+    function heads(name) { hd.hidden = false; hd.innerHTML = '<span>⏳</span><span><b>' + name + ' is a big site.</b> The first time it can take up to a minute to load, so hang tight. It’s faster after that.</span>'; }
+    if (big) heads(big);
+    w.tick = setInterval(function () {
+      var s = Math.round((Date.now() - w.t0) / 1000); if (s >= 3) el.querySelector('[data-secs]').textContent = s + 's';
+      if (s >= 6 && hd.hidden) heads(prettyName(t.url));   // any site that's taking a while is a big one too
+    }, 1000);
+    return w;
   }
   function warpStep(t, i) { var w = t.warp; if (!w) return; w.el.querySelector('[data-step]').textContent = STEPS[i] || ''; w.el.querySelector('[data-bar]').style.width = [15, 55, 85][i] + '%'; }
   function warpNote(t, text, btn, fn) {
@@ -321,7 +318,7 @@
     w.el.querySelector('[data-bar]').style.width = '100%'; w.el.classList.add('out');
     setTimeout(function () { if (t.warp === w) stopWarp(t); }, 400);
   }
-  function stopWarp(t) { var w = t.warp; if (!w) return; w.el.remove(); t.warp = null; }
+  function stopWarp(t) { var w = t.warp; if (!w) return; clearInterval(w.tick); w.el.remove(); t.warp = null; }
 
   // ---------- open a page in a tab ----------
   function go(t, url) {
@@ -347,8 +344,9 @@
       tunnel('OFFLINE');
       warpNote(t, /unsupported/.test(String(err && err.message)) ? 'This browser can’t run the proxy (it needs service workers). Try Chrome, Edge or Firefox, and not a private window.' : 'The proxy couldn’t start. ScrollHub may be waking up.', 'Try again', function () { sjReady = null; go(t, url); });
     });
-    setTimeout(function () { if (me === t.run && !loaded) warpNote(t, 'Still loading… big sites and a sleepy server can take a few seconds the first time.', 'Reload', function () { go(t, url); }); }, 9000);
-    setTimeout(function () { if (me === t.run && !loaded && stage >= 1) { loaded = true; t.loading = false; endWarp(t, t0); paintTab(t); if (t === cur) syncBar(); } }, 30000);   // never leave anyone stuck on the loader
+    var big = heavyName(url);
+    setTimeout(function () { if (me === t.run && !loaded) warpNote(t, 'Still loading. Big sites can take a while, so this is normal.', 'Reload', function () { go(t, url); }); }, 30000);
+    setTimeout(function () { if (me === t.run && !loaded && stage >= 1) { loaded = true; t.loading = false; endWarp(t, t0); paintTab(t); if (t === cur) syncBar(); } }, 90000);   // never leave anyone stuck on the loader   // never leave anyone stuck on the loader
     if (t === cur) try { history.replaceState(null, '', '?u=' + encodeURIComponent(url)); } catch (e) {}
   }
   // what page is the tab on now? (the proxied pages are on ScrollHub's own address, so they can be read)
@@ -380,24 +378,21 @@
     else if (k === 'l' || k === 'd') { e.preventDefault(); $('where').focus(); }
     else if (/^[1-8]$/.test(k) && tabs[+k - 1]) { e.preventDefault(); select(tabs[+k - 1]); }
   });
-  function flash(text) { $('stitle').textContent = text; }
+  function flash(text) { var w = $('where'); w.placeholder = text; setTimeout(function () { w.placeholder = 'Search or type a website'; }, 3000); }
 
   // ---------- status strip: tunnel state, ping, clock ----------
-  function tunnel(s) { $('sstate').textContent = s; var d = $('sdot'); d.style.background = d.style.boxShadow = ''; if (s === 'OFFLINE') { d.style.background = 'var(--bad)'; d.style.boxShadow = '0 0 8px var(--bad)'; } $('chip').classList.toggle('down', s === 'OFFLINE'); }
+  function tunnel(s) { $('chip').classList.toggle('down', s === 'OFFLINE'); }
   function ping() {
     var t0 = performance.now();
     fetch('/logo.svg?ping=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).then(function () {
-      var ms = Math.round(performance.now() - t0); $('sping').textContent = ms + 'ms'; $('chipms').textContent = ms + 'ms';
+      var ms = Math.round(performance.now() - t0); $('chipms').textContent = ms + 'ms';
       $('chip').classList.toggle('slow', ms > 400); $('chip').classList.remove('down');
-    }, function () { $('sping').textContent = 'lost'; $('chipms').textContent = 'lost'; $('chip').classList.add('down'); });
+    }, function () { $('chipms').textContent = 'lost'; $('chip').classList.add('down'); });
   }
   ping(); setInterval(ping, 5000);
   function clock() {
     var d = new Date(), hm = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    $('sclock').textContent = hm;
-    document.querySelectorAll('[data-clock]').forEach(function (x) { x.textContent = hm.replace(/\s?[AP]M$/i, ''); });
-    document.querySelectorAll('[data-date]').forEach(function (x) { x.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); });
-  }
+      }
   clock(); setInterval(clock, 1000);
 
   // ---------- start ----------

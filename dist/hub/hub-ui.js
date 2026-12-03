@@ -100,7 +100,7 @@
   }
 
   // ---------- shell: sidebar / topbar / tabbar ----------
-  var NAV = [['home', 'Home', 'house'], ['originals', 'Originals', 'crown'], ['library', 'My Library', 'library-big'], ['store', 'Store', 'shopping-bag'], ['discord', 'Discord', 'message-square'], ['watch', 'Watch', 'tv'], ['browse', 'Browse', 'globe'], ['friends', 'Friends', 'users'], ['hall', 'Hall of creations', 'sparkles'], ['trophies', 'Trophy room', 'trophy'], ['admin', 'Admin tools', 'shield']];
+  var NAV = [['home', 'Home', 'house'], ['originals', 'Originals', 'crown'], ['library', 'My Library', 'library-big'], ['store', 'Store', 'shopping-bag'], ['discord', 'Discord', 'message-square'], ['watch', 'Watch', 'tv'], ['browse', 'Browse', 'globe'], ['friends', 'Friends', 'users'], ['admin', 'Admin tools', 'shield']];
   function navItems(tabbar) { return NAV.filter(function (n) { return !(n[0] === 'casino' && !Hub.canCasino()) && !(n[0] === 'store' && !Hub.canStore()) && !(n[0] === 'discord' && Hub.me.kind !== 'user') && !(n[0] === 'friends' && (Hub.me.kind !== 'user' || tabbar)) && !((n[0] === 'hall' || n[0] === 'trophies') && tabbar) && !(n[0] === 'news' && tabbar) && !(n[0] === 'browse' && tabbar) && !(n[0] === 'admin' && (!Hub.me.role || tabbar)); }); }
   function curRoot() { var r = Hub.parse().name; return r === 'genre' || r === 'search' ? 'store' : (r === 'game' ? Hub.lastRoot || 'home' : r); }
   function avatarEl(cls, who) {

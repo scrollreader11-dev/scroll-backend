@@ -1279,3 +1279,12 @@ button.nav-g .ic { width: 14px; height: 14px; transition: transform .18s var(--e
 .dc-vjoin .vj-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .dc-top .hs svg { width: 20px; height: 20px; vertical-align: -3px; }
 .dc-callbar .iconbtn.on { background: #2563eb; color: #fff; }
+
+/* Roomier sidebar: fewer links per group, more space between groups (2026-12) */
+@media (min-width: 1101px) {
+  .nav { gap: 2px; }
+  .nav a { height: 44px; }
+  .nav-g { margin: 22px 12px 8px; }
+  .nav-more { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--stroke); }
+  .nav-more .nav-g { margin-top: 4px; }
+}

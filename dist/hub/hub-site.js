@@ -280,17 +280,17 @@
 
   // ---------------------------------------------------------------- the small "More" block (sidebar) and More tab (phone)
   function moreItems() {
-    var me = Hub.me || {}, l = [{ id: 'news', label: "What's New", icon: 'megaphone', hash: '#/news', dot: !!Hub.newsUnseen }, { id: 'status', label: 'Site status', icon: 'gauge', hash: '#/status' }];
-    if (me.kind === 'user' && !me.role) l.push({ id: 'apply', label: 'Become a mod', icon: 'user-plus', hash: '#/apply', hot: true });
+    var me = Hub.me || {}, l = [{ id: 'hall', label: 'Hall of creations', icon: 'sparkles', hash: '#/hall' }, { id: 'trophies', label: 'Trophy room', icon: 'trophy', hash: '#/trophies' }, { id: 'news', label: "What's New", icon: 'megaphone', hash: '#/news', dot: !!Hub.newsUnseen }, { id: 'status', label: 'Site status', icon: 'gauge', hash: '#/status' }];
+    if (me.kind === 'user' && !me.role) l.push({ id: 'apply', label: 'Become a mod', icon: 'user-plus', hash: '#/apply' });
     l.push({ id: 'report', label: 'Report a problem', icon: 'flag', fn: function () { Hub.reportModal(); } });
     if (Hub.canInstall()) l.push({ id: 'install', label: 'Install app', icon: 'download', fn: Hub.installApp });
     return l;
   }
   Hub.moreBlock = function (root) {
-    var open = Hub.ls.get('sh_nav_more', true) !== false, wide = window.innerWidth > 1100, items = moreItems(), anyDot = items.some(function (x) { return x.dot; });
+    var items = moreItems(), open = Hub.ls.get('sh_nav_more2', false) === true || items.some(function (x) { return x.id === root; }), wide = window.innerWidth > 1100, anyDot = items.some(function (x) { return x.dot; });
     var wrap = h('nav', { class: 'nav nav-more', 'aria-label': 'More' });
     var head = h('button', { class: 'nav-g more' + (open ? '' : ' shut'), type: 'button', 'aria-expanded': open ? 'true' : 'false', title: open ? 'Hide extra pages' : 'Show extra pages' }, [h('span', { text: 'More' }), !open && anyDot ? h('i', { class: 'dot plain mdot' }) : null, icon('chevron-down')]);
-    head.addEventListener('click', function () { Hub.ls.set('sh_nav_more', !open); Hub.renderChrome(); }); wrap.appendChild(head);
+    head.addEventListener('click', function () { Hub.ls.set('sh_nav_more2', !open); Hub.renderChrome(); }); wrap.appendChild(head);
     if (open || !wide) items.forEach(function (x) {
       var kids = [icon(x.icon), h('span', { text: x.label }), x.dot ? h('i', { class: 'dot plain nav-dot' }) : null], cls = (root === x.id ? 'on ' : '') + (x.hot ? 'hot' : '');
       if (x.hash) wrap.appendChild(h('a', { href: x.hash, class: cls, 'aria-current': root === x.id ? 'page' : null, title: x.label }, kids));
