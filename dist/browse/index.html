@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03060d">
+<title>Browse · ScrollHub</title>
+<link rel="icon" type="image/png" href="/hub/icon-192.png?v=4">
+<style>
+  :root{color-scheme:dark;--ink:#03060d;--navy:#0a1224;--glass:rgba(10,18,38,.72);--glass2:rgba(18,30,58,.78);--stroke:rgba(120,170,255,.16);--stroke2:rgba(120,190,255,.34);--blue:#3b82f6;--cyan:#38bdf8;--hi:#7dd3fc;--text:#f2f6ff;--text2:#b9c6e4;--text3:#7f92b8;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--ease:cubic-bezier(.2,.8,.2,1);--mono:ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;--font:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--ink);color:var(--text);font-family:var(--font);overflow:hidden}
+  body{display:flex;flex-direction:column}
+  button,input{font:inherit;color:inherit}
+  button{cursor:pointer}
+  [hidden]{display:none!important}
+  svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+  /* ---------- top HUD ---------- */
+  .hud{flex:none;position:relative;z-index:5;background:linear-gradient(180deg,rgba(16,28,56,.96),rgba(7,13,28,.96));border-bottom:1px solid var(--stroke);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .hud:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--cyan),transparent);opacity:.55}
+  .tabs{display:flex;align-items:flex-end;gap:4px;padding:8px 10px 0;height:44px}
+  .home-btn{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px 0 8px;margin-right:4px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.04);text-decoration:none;color:var(--text);font-weight:700;font-size:13px;letter-spacing:.04em;align-self:center}
+  .home-btn img{width:20px;height:20px}
+  .home-btn:hover{border-color:var(--stroke2)}
+  .tab{position:relative;display:flex;align-items:center;gap:8px;height:36px;min-width:0;width:210px;flex:0 1 210px;padding:0 8px 0 12px;border-radius:10px 10px 0 0;border:1px solid transparent;border-bottom:0;background:rgba(255,255,255,.035);color:var(--text2);font-size:13px;font-weight:600;transition:background .2s}
+  .tab:hover{background:rgba(255,255,255,.07)}
+  .tab.on{background:var(--glass2);color:var(--text);border-color:var(--stroke2)}
+  .tab.on:before{content:"";position:absolute;left:10px;right:10px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--blue),var(--cyan));box-shadow:0 0 10px var(--cyan)}
+  .tab .fav{width:16px;height:16px;border-radius:4px;display:grid;place-items:center;font-size:10px;font-weight:800;background:rgba(56,189,248,.18);color:var(--hi);flex:none}
+  .tab.busy .fav{background:none;border:2px solid rgba(125,211,252,.25);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite;color:transparent}
+  .tab .tt{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .tab .x{border:0;background:none;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:var(--text3);padding:0}
+  .tab .x:hover{background:rgba(255,255,255,.1);color:var(--text)}
+  .tab .x svg{width:14px;height:14px}
+  .newtab{border:1px solid var(--stroke);background:rgba(255,255,255,.04);width:32px;height:32px;border-radius:9px;display:grid;place-items:center;align-self:center;color:var(--text2);margin-left:2px}
+  .newtab:hover{color:var(--text);border-color:var(--stroke2)}
+  .nav{display:flex;align-items:center;gap:6px;padding:8px 10px 9px;background:var(--glass2)}
+  .ib{border:1px solid transparent;background:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--text2);flex:none}
+  .ib:hover{background:rgba(255,255,255,.07);color:var(--text);border-color:var(--stroke)}
+  .ib:disabled{opacity:.35;pointer-events:none}
+  .addr{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:38px;padding:0 6px 0 14px;border-radius:12px;background:rgba(3,7,16,.7);border:1px solid var(--stroke);transition:border-color .2s,box-shadow .2s}
+  .addr:focus-within{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(56,189,248,.16),0 0 24px rgba(56,189,248,.18)}
+  .addr .lock{color:var(--ok)}
+  .addr input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:14px;font-weight:600}
+  .addr input::placeholder{color:var(--text3);font-weight:500}
+  .chip{display:flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:8px;background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.28);font:700 11px var(--mono);letter-spacing:.06em;color:var(--hi);white-space:nowrap}
+  .chip i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .chip.slow i{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+  .chip.down i{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+  @media(max-width:700px){.chip b{display:none}.tab{flex-basis:140px}.home-btn span{display:none}}
+
+  /* ---------- stage ---------- */
+  .stage{position:relative;flex:1;min-height:0;background:#fff}
+  .pane{position:absolute;inset:0;visibility:hidden}
+  .pane.on{visibility:visible}
+  .pane iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+
+  /* ---------- new tab home ---------- */
+  .home{position:absolute;inset:0;overflow:auto;background:radial-gradient(1000px 600px at 50% -10%,rgba(59,130,246,.28),transparent 60%),radial-gradient(700px 500px at 100% 100%,rgba(56,189,248,.12),transparent 60%),var(--ink);display:flex;flex-direction:column;align-items:center;padding:7vh 20px 40px}
+  .home:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(120,170,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(120,170,255,.06) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 30%,#000 20%,transparent 70%);pointer-events:none;animation:drift 30s linear infinite}
+  .home>*{position:relative}
+  .clock{font:700 clamp(54px,9vw,96px)/1 var(--font);letter-spacing:-.03em;background:linear-gradient(180deg,#fff,#9cc7ff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 40px rgba(56,189,248,.25)}
+  .date{margin-top:6px;color:var(--text2);font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:12px}
+  .big{margin-top:28px;width:min(640px,100%);display:flex;align-items:center;gap:12px;height:58px;padding:0 10px 0 20px;border-radius:18px;background:rgba(10,18,38,.8);border:1px solid var(--stroke2);box-shadow:0 20px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(16px)}
+  .big:focus-within{border-color:var(--cyan);box-shadow:0 0 0 4px rgba(56,189,248,.15),0 20px 60px rgba(56,189,248,.18)}
+  .big svg{width:22px;height:22px;color:var(--cyan)}
+  .big input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:17px;font-weight:600}
+  .big button{height:40px;padding:0 18px;border-radius:12px;border:0;background:linear-gradient(180deg,#60a5fa,#2563eb);font-weight:800;letter-spacing:.04em;box-shadow:0 6px 18px rgba(37,99,235,.45)}
+  .tiles{margin-top:30px;width:min(720px,100%);display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+  .tile{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 8px 14px;border-radius:16px;border:1px solid var(--stroke);background:rgba(12,20,40,.72);color:var(--text);font-weight:700;font-size:13px;transition:transform .2s var(--ease),border-color .2s,background .2s}
+  .tile:hover{transform:translateY(-3px);border-color:var(--stroke2);background:rgba(20,34,66,.85)}
+  .tile .badge{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font:800 20px var(--font);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 18px rgba(0,0,0,.35)}
+  .recent{margin-top:26px;width:min(720px,100%)}
+  .recent h4{margin:0 0 8px;font-size:12px;letter-spacing:.16em;color:var(--text3);text-transform:uppercase}
+  .recent .row{display:flex;flex-wrap:wrap;gap:8px}
+  .recent button{border:1px solid var(--stroke);background:rgba(255,255,255,.04);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--text2)}
+  .recent button:hover{color:var(--text);border-color:var(--stroke2)}
+  .foot{margin-top:auto;padding-top:30px;color:var(--text3);font-size:12px;text-align:center}
+
+  /* ---------- the loader: a calm card and a thin bar ---------- */
+  .warp{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:var(--ink);transition:opacity .35s var(--ease)}
+  .warp .bar{position:absolute;left:0;top:0;height:3px;width:0;background:linear-gradient(90deg,var(--blue),var(--cyan));box-shadow:0 0 10px var(--cyan);transition:width .6s var(--ease)}
+  .warp .card{display:flex;flex-direction:column;align-items:center;gap:12px;padding:26px 30px;border-radius:18px;background:rgba(10,18,38,.8);border:1px solid var(--stroke);min-width:min(320px,86vw);text-align:center}
+  .warp .spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(125,211,252,.18);border-top-color:var(--cyan);animation:spin .8s linear infinite}
+  .warp .dest{font-weight:700;font-size:16px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .warp .step{color:var(--text2);font-size:13px}
+  .warp .note{min-height:0;color:var(--text3);font-size:13px;display:grid;gap:10px;justify-items:center}
+  .warp .note:empty{display:none}
+  .warp .note button{border:1px solid var(--stroke2);background:rgba(56,189,248,.1);border-radius:999px;padding:7px 16px;font-weight:700;font-size:13px}
+  .warp.out{opacity:0;pointer-events:none}
+
+  /* ---------- bottom status strip ---------- */
+  .status{flex:none;display:flex;align-items:center;gap:14px;height:26px;padding:0 12px;background:#050a16;border-top:1px solid var(--stroke);font:600 11px var(--mono);color:var(--text3);letter-spacing:.04em;white-space:nowrap;overflow:hidden}
+  .status .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);display:inline-block;margin-right:6px}
+  .status .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--text2)}
+  .status b{color:var(--hi);font-weight:700}
+  @media(max-width:600px){.status .hide-s{display:none}}
+
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes drift{to{background-position:44px 44px}}
+  @media(prefers-reduced-motion:reduce){.home:before{animation:none}}
+</style>
+<script src="/browse/scram/scramjet.all.js"></script>
+<script src="/browse/baremux/index.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ic-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="ic-fwd" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+  <symbol id="ic-reload" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
+  <symbol id="ic-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="ic-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="ic-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="ic-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="ic-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+</svg>
+
+<header class="hud">
+  <div class="tabs" id="tabs">
+    <a class="home-btn" href="/hub/#/home" title="Back to ScrollHub"><img src="/hub/icon-192.png?v=4" alt=""><span>SCROLLHUB</span></a>
+    <div id="tablist" style="display:contents"></div>
+    <button class="newtab" id="newtab" title="New tab (Alt+T)" aria-label="New tab"><svg class="i"><use href="#ic-plus"/></svg></button>
+  </div>
+  <div class="nav">
+    <button class="ib" id="back" title="Back" aria-label="Back"><svg class="i"><use href="#ic-back"/></svg></button>
+    <button class="ib" id="fwd" title="Forward" aria-label="Forward"><svg class="i"><use href="#ic-fwd"/></svg></button>
+    <button class="ib" id="reload" title="Reload" aria-label="Reload"><svg class="i"><use href="#ic-reload"/></svg></button>
+    <button class="ib" id="gohome" title="New tab page" aria-label="New tab page"><svg class="i"><use href="#ic-home"/></svg></button>
+    <form class="addr" id="addr" role="search">
+      <svg class="i lock"><use href="#ic-lock"/></svg>
+      <input id="where" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search or type a website" aria-label="Website or search">
+      <span class="chip" id="chip" title="ScrollHub proxy tunnel"><i></i><b>SCROLLHUB TUNNEL</b><span id="chipms">--ms</span></span>
+    </form>
+    <button class="ib" id="popout" title="Open in a new browser tab" aria-label="Open in a new browser tab"><svg class="i"><use href="#ic-out"/></svg></button>
+    <button class="ib" id="full" title="Full screen" aria-label="Full screen"><svg class="i"><use href="#ic-full"/></svg></button>
+  </div>
+</header>
+
+<main class="stage" id="stage"></main>
+
+<footer class="status">
+  <span><span class="dot" id="sdot"></span>TUNNEL <b id="sstate">READY</b></span>
+  <span class="hide-s">PING <b id="sping">--</b></span>
+  <span class="grow" id="stitle">New tab</span>
+  <span class="hide-s">LIBCURL · WISP</span>
+  <span class="hide-s">TABS <b id="scount">1</b></span>
+  <span id="sclock">--:--</span>
+</footer>
+
+<template id="tpl-home">
+  <div class="home">
+    <div class="clock" data-clock>--:--</div>
+    <div class="date" data-date></div>
+    <form class="big" data-big role="search">
+      <svg class="i"><use href="#ic-search"/></svg>
+      <input data-q type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Where to? Search or type a website" aria-label="Where to?">
+      <button type="submit">GO</button>
+    </form>
+    <div class="tiles" data-tiles></div>
+    <div class="recent" data-recent hidden><h4>Recent</h4><div class="row"></div></div>
+    <div class="foot">Every page goes through ScrollHub’s own proxy tunnel · Alt+T new tab · Alt+W close tab · Alt+L address bar</div>
+  </div>
+</template>
+
+<template id="tpl-warp">
+  <div class="warp">
+    <div class="bar" data-bar></div>
+    <div class="card">
+      <div class="spin" aria-hidden="true"></div>
+      <div class="dest" data-dest></div>
+      <div class="step" data-step role="status">Connecting…</div>
+      <div class="note" data-note></div>
+    </div>
+  </div>
+</template>
+
+<script src="/stealth.js?v=1"></script>
+<script>
+// ScrollHub Browse: open any website through ScrollHub's own proxy tunnel.
+// The proxy is Scramjet (github.com/MercuryWorkshop/scramjet) running in this browser (sw.js), carried by
+// the libcurl transport (github.com/MercuryWorkshop/libcurl-transport) through ScrollHub's wisp server.
+(function () {
+  'use strict';
+  var BASE = '/browse/';
+  var WISP = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/wisp/';
+  try { WISP = localStorage.getItem('sh_browse_wisp') || WISP; } catch (e) {}
+  var $ = function (id) { return document.getElementById(id); };
+  var sj = null, sjReady = null;
+
+  // ---------- the proxy engine (same setup as lsite plus) ----------
+  async function repairDB() {   // an older visit can leave Scramjet's saved settings empty: start fresh
+    try {
+      if (!indexedDB.databases) return;
+      var list = await indexedDB.databases();
+      if (!list.some(function (d) { return d.name === '$scramjet'; })) return;
+      var empty = await new Promise(function (ok) { var q = indexedDB.open('$scramjet'); q.onsuccess = function () { var n = q.result.objectStoreNames.length; q.result.close(); ok(n === 0); }; q.onerror = function () { ok(false); }; });
+      if (empty) await new Promise(function (ok) { var q = indexedDB.deleteDatabase('$scramjet'); q.onsuccess = q.onerror = q.onblocked = function () { ok(); }; });
+    } catch (e) {}
+  }
+  function engine() {
+    if (sjReady) return sjReady;
+    sjReady = (async function () {
+      if (!('serviceWorker' in navigator) || !window.$scramjetLoadController || !window.BareMux) throw new Error('unsupported');
+      await navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE });
+      await navigator.serviceWorker.ready;
+      await repairDB();
+      var C = $scramjetLoadController().ScramjetController;
+      sj = new C({ prefix: BASE + 'scramjet/', files: { wasm: BASE + 'scram/scramjet.wasm.wasm', all: BASE + 'scram/scramjet.all.js', sync: BASE + 'scram/scramjet.sync.js' } });
+      await sj.init();
+      var conn = new BareMux.BareMuxConnection(BASE + 'baremux/worker.js');
+      await conn.setTransport(BASE + 'libcurl/index.mjs', [{ websocket: WISP }]);
+      var client = new BareMux.BareClient();   // wait until the tunnel answers the first time
+      for (var i = 0; i < 40; i++) {
+        try { await client.fetch('https://example.com/'); break; }
+        catch (e) { if (!/wasm not loaded/i.test(String(e && e.message || e))) break; await new Promise(function (r) { setTimeout(r, 300); }); }
+      }
+    })();
+    sjReady.catch(function () { sjReady = null; });
+    return sjReady;
+  }
+  function toUrl(text) {
+    text = String(text || '').trim(); if (!text) return '';
+    if (/^https?:\/\//i.test(text)) return text;
+    if (/^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(text) || /^localhost(:\d+)?/.test(text)) return 'https://' + text;
+    return 'https://duckduckgo.com/?q=' + encodeURIComponent(text);
+  }
+  function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
+  function decode(href) { try { return sj ? sj.decodeUrl(href) : ''; } catch (e) { return ''; } }
+
+  // ---------- quick launch + recent ----------
+  var TILES = [['YouTube', 'youtube.com', '#ff0033', 'Y'], ['DuckDuckGo', 'duckduckgo.com', '#de5833', 'D'], ['Wikipedia', 'wikipedia.org', '#5b6574', 'W'], ['Reddit', 'reddit.com', '#ff4500', 'R'], ['GitHub', 'github.com', '#24292f', 'G'], ['Twitch', 'twitch.tv', '#9146ff', 'T'], ['Spotify', 'open.spotify.com', '#1db954', 'S'], ['Discord', 'discord.com/app', '#5865f2', 'D']];
+  var RKEY = 'sh_browse_recent';
+  function recent() { try { return JSON.parse(localStorage.getItem(RKEY) || '[]'); } catch (e) { return []; } }
+  function remember(u) { try { var h = host(u), l = recent().filter(function (x) { return host(x) !== h; }); l.unshift(u); localStorage.setItem(RKEY, JSON.stringify(l.slice(0, 8))); } catch (e) {} }
+
+  // ---------- tabs ----------
+  var tabs = [], cur = null, seq = 0;
+  function tabEl(t) {
+    var el = document.createElement('div'); el.className = 'tab'; el.title = '';
+    el.innerHTML = '<span class="fav"></span><span class="tt"></span><button class="x" title="Close tab (Alt+W)" aria-label="Close tab"><svg class="i"><use href="#ic-x"/></svg></button>';
+    el.addEventListener('mousedown', function (e) { if (e.button === 1) { e.preventDefault(); closeTab(t); } });
+    el.addEventListener('click', function (e) { if (e.target.closest('.x')) { closeTab(t); return; } select(t); });
+    return el;
+  }
+  function paintTab(t) {
+    var title = t.title || (t.url ? host(t.url) : 'New tab');
+    t.el.querySelector('.tt').textContent = title; t.el.title = t.url || 'New tab';
+    t.el.querySelector('.fav').textContent = (t.url ? host(t.url).charAt(0) : '+').toUpperCase();
+    t.el.classList.toggle('busy', !!t.loading); t.el.classList.toggle('on', t === cur);
+  }
+  function newTab(url, bg) {
+    if (tabs.length >= 8) { flash('8 tabs is the limit. Close one first.'); return null; }
+    var t = { id: ++seq, url: '', title: '', loading: false, run: 0 };
+    t.pane = document.createElement('div'); t.pane.className = 'pane';
+    t.frame = document.createElement('iframe'); t.frame.title = 'Website'; t.frame.setAttribute('allow', 'autoplay; fullscreen; gamepad; clipboard-write; camera; microphone'); t.frame.allowFullscreen = true; t.frame.hidden = true;
+    t.home = homeEl(t); t.pane.appendChild(t.frame); t.pane.appendChild(t.home);
+    $('stage').appendChild(t.pane);
+    t.el = tabEl(t); $('tablist').appendChild(t.el);
+    tabs.push(t); if (!bg || !cur) select(t);
+    if (url) go(t, url); else paintTab(t);
+    count(); return t;
+  }
+  function closeTab(t) {
+    var i = tabs.indexOf(t); if (i < 0) return;
+    t.run++; stopWarp(t); t.pane.remove(); t.el.remove(); tabs.splice(i, 1);
+    if (!tabs.length) { newTab(); return; }
+    if (cur === t) select(tabs[Math.min(i, tabs.length - 1)]);
+    count();
+  }
+  function select(t) {
+    cur = t; tabs.forEach(function (x) { x.pane.classList.toggle('on', x === t); paintTab(x); if (x.warp) {} });
+    syncBar(); if (!t.url) setTimeout(function () { var q = t.home.querySelector('[data-q]'); if (q) q.focus(); }, 30);
+  }
+  function count() { $('scount').textContent = tabs.length; }
+  function syncBar() {
+    var t = cur; if (!t) return;
+    var w = $('where'); if (document.activeElement !== w) w.value = t.url || '';
+    $('stitle').textContent = t.loading ? 'Loading ' + host(t.url) + '…' : (t.title || (t.url ? host(t.url) : 'New tab'));
+    $('back').disabled = $('fwd').disabled = !t.url;
+    document.title = (t.title ? t.title + ' · ' : '') + 'Browse · ScrollHub';
+  }
+
+  // ---------- the new tab page ----------
+  function homeEl(t) {
+    var n = $('tpl-home').content.firstElementChild.cloneNode(true);
+    var tl = n.querySelector('[data-tiles]');
+    TILES.forEach(function (x) {
+      var b = document.createElement('button'); b.className = 'tile'; b.type = 'button';
+      b.innerHTML = '<span class="badge" style="background:linear-gradient(160deg,' + x[2] + ',' + shade(x[2]) + ')">' + x[3] + '</span>' + x[0];
+      b.onclick = function () { go(t, 'https://' + x[1]); };
+      tl.appendChild(b);
+    });
+    n.querySelector('[data-big]').addEventListener('submit', function (e) { e.preventDefault(); var u = toUrl(n.querySelector('[data-q]').value); if (u) go(t, u); });
+    paintRecent(n, t); return n;
+  }
+  function paintRecent(n, t) {
+    var l = recent(), box = n.querySelector('[data-recent]'), row = box.querySelector('.row'); row.innerHTML = '';
+    box.hidden = !l.length;
+    l.forEach(function (u) { var b = document.createElement('button'); b.type = 'button'; b.textContent = host(u); b.title = u; b.onclick = function () { go(t, u); }; row.appendChild(b); });
+  }
+  function shade(hex) { var n = parseInt(hex.slice(1), 16), f = function (v) { return Math.round(v * 0.55); }; return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')'; }
+
+  // ---------- the loader ----------
+  var STEPS = ['Connecting to ScrollHub’s tunnel…', 'Loading the page…', 'Almost there…'];
+  function startWarp(t) {
+    stopWarp(t);
+    var el = $('tpl-warp').content.firstElementChild.cloneNode(true); t.pane.appendChild(el);
+    t.warp = { el: el }; el.querySelector('[data-dest]').textContent = host(t.url);
+    return t.warp;
+  }
+  function warpStep(t, i) { var w = t.warp; if (!w) return; w.el.querySelector('[data-step]').textContent = STEPS[i] || ''; w.el.querySelector('[data-bar]').style.width = [15, 55, 85][i] + '%'; }
+  function warpNote(t, text, btn, fn) {
+    var w = t.warp; if (!w) return; var n = w.el.querySelector('[data-note]'); n.textContent = text;
+    if (btn) { var b = document.createElement('button'); b.type = 'button'; b.textContent = btn; b.onclick = fn; n.appendChild(b); }
+  }
+  function endWarp(t) {
+    var w = t.warp; if (!w) return;
+    w.el.querySelector('[data-bar]').style.width = '100%'; w.el.classList.add('out');
+    setTimeout(function () { if (t.warp === w) stopWarp(t); }, 400);
+  }
+  function stopWarp(t) { var w = t.warp; if (!w) return; w.el.remove(); t.warp = null; }
+
+  // ---------- open a page in a tab ----------
+  function go(t, url) {
+    var me = ++t.run, t0 = performance.now(), loaded = false, stage = 0;
+    t.url = url; t.title = ''; t.loading = true; remember(url);
+    t.home.hidden = true; t.frame.hidden = false;
+    startWarp(t); paintTab(t); if (t === cur) syncBar(); tunnel('LINKING');
+    warpStep(t, 0, t0);
+    var minShow = Promise.resolve();
+    engine().then(function () {
+      if (me !== t.run) return;
+      warpStep(t, 1, t0); stage = 1; tunnel('ONLINE');
+      t.frame.onload = function () {
+        if (me !== t.run || !t.frame.src || t.frame.src === 'about:blank') return;
+        if (loaded) { readFrame(t); return; }   // later loads are links clicked inside the page
+        loaded = true; warpStep(t, 2, t0); stage = 2;
+        minShow.then(function () { if (me !== t.run) return; t.loading = false; endWarp(t, t0); readFrame(t); paintTab(t); if (t === cur) syncBar(); });
+      };
+      t.frame.src = sj.encodeUrl(url);
+    }, function (err) {
+      if (me !== t.run) return;
+      try { console.warn('ScrollHub Browse: the proxy could not start', err); } catch (e) {}
+      tunnel('OFFLINE');
+      warpNote(t, /unsupported/.test(String(err && err.message)) ? 'This browser can’t run the proxy (it needs service workers). Try Chrome, Edge or Firefox, and not a private window.' : 'The proxy couldn’t start. ScrollHub may be waking up.', 'Try again', function () { sjReady = null; go(t, url); });
+    });
+    setTimeout(function () { if (me === t.run && !loaded) warpNote(t, 'Still loading… big sites and a sleepy server can take a few seconds the first time.', 'Reload', function () { go(t, url); }); }, 9000);
+    setTimeout(function () { if (me === t.run && !loaded && stage >= 1) { loaded = true; t.loading = false; endWarp(t, t0); paintTab(t); if (t === cur) syncBar(); } }, 30000);   // never leave anyone stuck on the loader
+    if (t === cur) try { history.replaceState(null, '', '?u=' + encodeURIComponent(url)); } catch (e) {}
+  }
+  // what page is the tab on now? (the proxied pages are on ScrollHub's own address, so they can be read)
+  function readFrame(t) {
+    try {
+      var href = t.frame.contentWindow.location.href, real = decode(href);
+      if (real && /^https?:/.test(real)) { t.url = real; }
+      var ti = t.frame.contentDocument && t.frame.contentDocument.title; if (ti) t.title = ti.slice(0, 80);
+    } catch (e) {}
+    paintTab(t); if (t === cur) syncBar();
+  }
+  setInterval(function () { if (cur && cur.url && !cur.loading) readFrame(cur); }, 1200);
+  function goHome(t) { t.run++; stopWarp(t); t.url = ''; t.title = ''; t.loading = false; t.frame.onload = null; t.frame.src = 'about:blank'; t.frame.hidden = true; paintRecent(t.home, t); t.home.hidden = false; paintTab(t); syncBar(); try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+
+  // ---------- HUD controls ----------
+  $('addr').addEventListener('submit', function (e) { e.preventDefault(); var u = toUrl($('where').value); if (u) go(cur, u); $('where').blur(); });
+  $('where').addEventListener('focus', function () { this.select(); });
+  $('newtab').onclick = function () { newTab(); };
+  $('back').onclick = function () { try { cur.frame.contentWindow.history.back(); } catch (e) {} };
+  $('fwd').onclick = function () { try { cur.frame.contentWindow.history.forward(); } catch (e) {} };
+  $('reload').onclick = function () { if (cur.url) go(cur, cur.url); };
+  $('gohome').onclick = function () { goHome(cur); };
+  $('popout').onclick = function () { if (!cur.url) return; engine().then(function () { window.open(sj.encodeUrl(cur.url), '_blank'); }); };
+  $('full').onclick = function () { var s = $('stage'), f = s.requestFullscreen || s.webkitRequestFullscreen; if (f) { var r = f.call(s); if (r && r.catch) r.catch(function () {}); } };
+  addEventListener('keydown', function (e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey) return; var k = e.key.toLowerCase();
+    if (k === 't') { e.preventDefault(); newTab(); }
+    else if (k === 'w') { e.preventDefault(); closeTab(cur); }
+    else if (k === 'l' || k === 'd') { e.preventDefault(); $('where').focus(); }
+    else if (/^[1-8]$/.test(k) && tabs[+k - 1]) { e.preventDefault(); select(tabs[+k - 1]); }
+  });
+  function flash(text) { $('stitle').textContent = text; }
+
+  // ---------- status strip: tunnel state, ping, clock ----------
+  function tunnel(s) { $('sstate').textContent = s; var d = $('sdot'); d.style.background = d.style.boxShadow = ''; if (s === 'OFFLINE') { d.style.background = 'var(--bad)'; d.style.boxShadow = '0 0 8px var(--bad)'; } $('chip').classList.toggle('down', s === 'OFFLINE'); }
+  function ping() {
+    var t0 = performance.now();
+    fetch('/logo.svg?ping=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).then(function () {
+      var ms = Math.round(performance.now() - t0); $('sping').textContent = ms + 'ms'; $('chipms').textContent = ms + 'ms';
+      $('chip').classList.toggle('slow', ms > 400); $('chip').classList.remove('down');
+    }, function () { $('sping').textContent = 'lost'; $('chipms').textContent = 'lost'; $('chip').classList.add('down'); });
+  }
+  ping(); setInterval(ping, 5000);
+  function clock() {
+    var d = new Date(), hm = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('sclock').textContent = hm;
+    document.querySelectorAll('[data-clock]').forEach(function (x) { x.textContent = hm.replace(/\s?[AP]M$/i, ''); });
+    document.querySelectorAll('[data-date]').forEach(function (x) { x.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); });
+  }
+  clock(); setInterval(clock, 1000);
+
+  // ---------- start ----------
+  var start = toUrl(new URLSearchParams(location.search).get('u'));
+  newTab(start || '');
+  engine().catch(function () {});   // warm up the tunnel in the background so the first page opens faster
+  window.ShBrowse = { open: function (u) { go(cur, toUrl(u)); }, tabs: tabs };
+})();
+</script>
+</body>
+</html>

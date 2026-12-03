@@ -100,8 +100,8 @@
   }
 
   // ---------- shell: sidebar / topbar / tabbar ----------
-  var NAV = [['home', 'Home', 'house'], ['originals', 'Originals', 'crown'], ['library', 'My Library', 'library-big'], ['store', 'Store', 'shopping-bag'], ['discord', 'Discord', 'message-square'], ['watch', 'Watch', 'tv'], ['friends', 'Friends', 'users'], ['hall', 'Hall of creations', 'sparkles'], ['trophies', 'Trophy room', 'trophy'], ['admin', 'Admin tools', 'shield']];
-  function navItems(tabbar) { return NAV.filter(function (n) { return !(n[0] === 'casino' && !Hub.canCasino()) && !(n[0] === 'store' && !Hub.canStore()) && !(n[0] === 'discord' && Hub.me.kind !== 'user') && !(n[0] === 'friends' && (Hub.me.kind !== 'user' || tabbar)) && !((n[0] === 'hall' || n[0] === 'trophies') && tabbar) && !(n[0] === 'news' && tabbar) && !(n[0] === 'admin' && (!Hub.me.role || tabbar)); }); }
+  var NAV = [['home', 'Home', 'house'], ['originals', 'Originals', 'crown'], ['library', 'My Library', 'library-big'], ['store', 'Store', 'shopping-bag'], ['discord', 'Discord', 'message-square'], ['watch', 'Watch', 'tv'], ['browse', 'Browse', 'globe'], ['friends', 'Friends', 'users'], ['hall', 'Hall of creations', 'sparkles'], ['trophies', 'Trophy room', 'trophy'], ['admin', 'Admin tools', 'shield']];
+  function navItems(tabbar) { return NAV.filter(function (n) { return !(n[0] === 'casino' && !Hub.canCasino()) && !(n[0] === 'store' && !Hub.canStore()) && !(n[0] === 'discord' && Hub.me.kind !== 'user') && !(n[0] === 'friends' && (Hub.me.kind !== 'user' || tabbar)) && !((n[0] === 'hall' || n[0] === 'trophies') && tabbar) && !(n[0] === 'news' && tabbar) && !(n[0] === 'browse' && tabbar) && !(n[0] === 'admin' && (!Hub.me.role || tabbar)); }); }
   function curRoot() { var r = Hub.parse().name; return r === 'genre' || r === 'search' ? 'store' : (r === 'game' ? Hub.lastRoot || 'home' : r); }
   function avatarEl(cls, who) {
     var m = who || Hub.me, a = h('span', { class: 'avatar' + (cls ? ' ' + cls : '') });
@@ -169,6 +169,7 @@
       { t: 'Install queue', s: 'Installs and updates', i: 'download', k: 'install queue updates download', go: function () { location.hash = '#/library/queue'; } },
       { t: 'Store', s: 'Browse every game', i: 'shopping-bag', k: 'store browse all games catalog genre', go: function () { location.hash = '#/store'; }, need: Hub.canStore() },
       { t: 'Discord', s: 'Servers, DMs and voice', i: 'message-square', k: 'discord chat dm voice servers messages talk', go: function () { location.hash = '#/discord'; }, need: me.kind === 'user' },
+      { t: 'Browse', s: 'Open any website through ScrollHub’s proxy', i: 'globe', k: 'browse proxy web website internet tabs search', go: function () { location.hash = '#/browse'; } },
       { t: 'Friends', s: 'Requests, online and offline friends', i: 'users', k: 'friends requests add online', go: function () { location.hash = '#/friends'; }, need: me.kind === 'user' },
       { t: 'Profile', s: 'Your picture, banner and achievements', i: 'user', k: 'profile picture avatar banner achievements me', go: function () { location.hash = '#/profile/' + encodeURIComponent(me.name || ''); }, need: me.kind === 'user' },
       { t: "What's New", s: 'News and changes', i: 'megaphone', k: 'news whats new updates changes changelog', go: function () { location.hash = '#/news'; } },
@@ -222,7 +223,7 @@
   var firstRoute = true, lastKey = '';
   Hub.render = function (keepScroll) {
     var r = Hub.parse(), name = r.name, view = Hub.views[name]; if (!view) { location.replace('#/home'); return; }
-    if (['home', 'originals', 'library', 'casino', 'store', 'discord', 'watch', 'friends', 'hall', 'trophies', 'admin'].indexOf(name) >= 0) Hub.lastRoot = name;
+    if (['home', 'originals', 'library', 'casino', 'store', 'discord', 'watch', 'browse', 'friends', 'hall', 'trophies', 'admin'].indexOf(name) >= 0) Hub.lastRoot = name;
     if (name === 'casino') { location.replace('#/game/scrollhub-casino'); return; }
     if ((name === 'casino' && !Hub.canCasino()) || (name === 'store' && !Hub.canStore()) || (name === 'genre' && !Hub.canStore())) { location.replace('#/home'); return; }
     Hub.closeMenu(); Hub.closeFly();
