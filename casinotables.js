@@ -6,10 +6,11 @@
 // casino.js's wallet (same balance, stats, tournament and win pops
 // as the solo games). Messages arrive over /world-ws as {t:'g', g, a}.
 // ============================================================
-import { walletBet, walletRefund, walletSettle, walletCoins, crashRoll, crashRate, jackpotInfo } from './casino.js';
+import { walletBet, walletRefund, walletSettle, walletCoins, crashRoll, crashRate, jackpotInfo, vipPassUntil } from './casino.js';
+import { initCards, cardsTick, cardsSnapshot, cardsJoin, cardsLeave, cardsMsg } from './casinocards.js';
 
 let io = null; // { broadcast(o), sendTo(pl, o), players: Map }
-export function initTables(api) { io = api; crashRound(); roulRound(); wheelRound(); setInterval(tick, 50); }
+export function initTables(api) { io = api; initCards({ io, emit: (g, o) => emit(g, o), sendCoins: (c) => sendCoins(c), plByCid: (c) => plByCid(c), fail: (pl, g, m) => fail(pl, g, m), hasPass: (pl) => !!(pl.own || vipPassUntil(pl.cid) > Date.now()) }); crashRound(); roulRound(); wheelRound(); setInterval(tick, 50); }
 
 const now = () => Date.now();
 const ERR = { broke: 'Not enough Scrolls', 'bad-bet': 'Enter a valid bet', 'max-bet': 'That’s over the table limit' };
@@ -354,17 +355,19 @@ function tick() {
   try { roulTick(t); } catch (e) { console.error('roulette tick', e.message); }
   try { wheelTick(t); } catch (e) { console.error('wheel tick', e.message); }
   try { bjTick(t); } catch (e) { console.error('bj tick', e.message); }
+  cardsTick(t);
   if (t - jpAt > 1000) { jpAt = t; try { duelTick(t); const j = jackpotInfo(); if (j.pool !== lastJp) { lastJp = j.pool; io.broadcast({ t: 'jp', pool: j.pool, last: j.last }); } } catch (e) {} }
 }
 
 export function tablesSnapshot() {
   const bj = {}; for (const id in tables) bj[id] = bjPub(tables[id]);
-  return { crash: crashPub(), roulette: roulPub(), wheel: Object.assign(wheelPub(), { segs: WHEEL }), bj, duels: duelList(), jp: jackpotInfo() };
+  return Object.assign({ crash: crashPub(), roulette: roulPub(), wheel: Object.assign(wheelPub(), { segs: WHEEL }), bj, duels: duelList(), jp: jackpotInfo() }, cardsSnapshot());
 }
 // A player (re)joined: re-attach their seat at a blackjack table.
 export function tablesJoin(pl) {
   const st = seatOf(pl.cid);
   if (st) { st.s.pid = pl.id; st.s.nick = pl.nick; st.s.away = false; bjEmit(st.T); }
+  try { cardsJoin(pl); } catch (e) {}
 }
 // A player left the floor: free seats, refund open duels.
 export function tablesLeave(pl) {
@@ -373,6 +376,7 @@ export function tablesLeave(pl) {
   let ch = false;
   for (const d of duels.values()) if (d.state === 'open' && d.a.cid === pl.cid) { duels.delete(d.id); walletRefund(d.a.cid, d.amt); ch = true; }
   if (ch) duelsEmit();
+  try { cardsLeave(pl); } catch (e) { console.error('cards leave', e.message); }
 }
 export function handleTableMsg(pl, m) {
   try {
@@ -381,5 +385,6 @@ export function handleTableMsg(pl, m) {
     else if (m.g === 'wheel') wheelMsg(pl, m);
     else if (m.g === 'bj') bjMsg(pl, m);
     else if (m.g === 'duel') duelMsg(pl, m);
+    else cardsMsg(pl, m);
   } catch (e) { console.error('table msg', e.message); }
 }

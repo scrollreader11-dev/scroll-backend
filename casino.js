@@ -76,7 +76,35 @@ export async function initCasino() {
       console.log('casino: one-time account/economy reset applied');
     }
   } catch (e) { console.log('reset check failed:', e.message); }
+  // Scrolls that were sitting on a poker table or a dealer's bank when the server restarted go back to their owners.
+  try {
+    let n = 0;
+    for (const u of Object.values(casino.users)) { if (!u.escrow) continue; for (const k in u.escrow) { const a = Math.max(0, Math.floor(u.escrow[k] || 0)); if (a) { u.coins += a; n++; } } delete u.escrow; }
+    if (n) { save(); flush(); console.log('casino: returned ' + n + ' table balances after restart'); }
+  } catch (e) {}
 }
+// Table money (poker stacks, a dealer's bank, bets in a hand) is mirrored here so a restart can return it.
+export function escrowSet(cid, key, amount) {
+  const p = profileOf(cid); if (!p) return;
+  if (!p.escrow) p.escrow = {};
+  const a = Math.max(0, Math.floor(amount || 0));
+  if (a) p.escrow[key] = a; else delete p.escrow[key];
+  if (!Object.keys(p.escrow).length) delete p.escrow;
+  save();
+}
+// Scrolls the tables delete (poker rake, dealer-table fees) are counted for the owner panel.
+export function burnLog(kind, amount) {
+  const a = Math.max(0, Math.floor(amount || 0)); if (!a) return;
+  if (!casino.cfg.burn) casino.cfg.burn = {};
+  casino.cfg.burn[kind] = (casino.cfg.burn[kind] || 0) + a; save();
+}
+// Takes Scrolls for a table buy-in or a dealer's bank (no per-bet limit: it isn't a bet yet).
+export function walletTake(cid, amount) { const p = profileOf(cid); const a = Math.floor(Number(amount) || 0); if (a < 1) return { error: 'bad-amount' }; if (a > p.coins) return { error: 'broke' }; p.coins -= a; save(); return { ok: true, coins: p.coins }; }
+// ---- VIP Lounge day pass (the room east of the Shop). 100,000 Scrolls for 24 hours unless the owner changes the fee.
+const VIP_FEE = 100000, VIP_PASS_MS = 24 * 3600 * 1000;
+export const vipFee = () => { const v = casino.cfg && casino.cfg.vipFee; return Number.isFinite(v) && v >= 0 ? Math.floor(v) : VIP_FEE; };
+export function vipPassUntil(cid) { const p = casino.users[cid]; return p ? (p.vipUntil || 0) : 0; }
+export function walletName(cid) { const p = casino.users[cid]; return p ? (p.nick || 'player') : 'player'; }
 let dirty = false;
 let rigDry = false, rigPlays = null, rigPending = []; // owner rigging tool: see the Rigging section
 function blob() { return JSON.stringify({ users: casino.users, gotd: casino.gotd, codes: casino.codes, tour: casino.tour, jackpot: casino.jackpot, vipJp: casino.vipJp, custom: casino.custom, cfg: casino.cfg, rigs: casino.rigs, rigLog: casino.rigLog.slice(-120), subBlock: casino.subBlock, trusted: casino.trusted, survey: casino.survey, likes: casino.likes, subs: casino.subs }); }
@@ -241,12 +269,13 @@ export function grantGold(cid, amount) {
 export function ecoAdmin(op, v) {
   if (op === 'tipcap') { const n = Math.floor(Number(v)); if (!(n >= 0 && n <= 1e12)) return { error: 'bad-value', message: 'Enter 0 or more.' }; casino.cfg.tipCap = n; save(); flush(); }
   if (op === 'tut') { const n = Math.floor(Number(v)); if (!(n >= 0 && n <= 1e9)) return { error: 'bad-value', message: 'Enter 0 or more.' }; casino.cfg.tutReward = n; save(); flush(); }
+  if (op === 'vipfee') { const n = Math.floor(Number(v)); if (!(n >= 0 && n <= 1e12)) return { error: 'bad-value', message: 'Enter 0 or more.' }; casino.cfg.vipFee = n; save(); flush(); }
   if (op === 'goldprice') { const n = Math.floor(Number(v)); if (!(n >= 100 && n <= 1e12)) return { error: 'bad-value', message: 'Pick a price of 100 Scrolls or more.' }; casino.cfg.goldPrice = n; save(); flush(); }
   const users = Object.values(casino.users);
   let scrolls = 0, n = 0, over1m = 0, gold = 0, burned = 0;
   for (const u of users) { const c = Math.max(0, u.coins || 0); scrolls += c; n++; if (c >= 1e6) over1m++; gold += Math.floor(u.gold || 0); burned += (u.vip && u.vip.spent) || 0; }
   const top = users.filter((u) => (u.coins || 0) > 0).sort((a, b) => b.coins - a.coins).slice(0, 8).map((u) => ({ nick: u.nick || 'player', coins: u.coins, gold: Math.floor(u.gold || 0) }));
-  return { ok: true, scrolls, accounts: n, over1m, top, tutReward: tutReward(), tipCap: tipCap(), gold, burned, goldPrice: goldPriceOf(casino.cfg), vipJackpot: casino.vipJp ? Math.floor(casino.vipJp.pool) : 1000 };
+  return { ok: true, scrolls, accounts: n, over1m, top, tutReward: tutReward(), tipCap: tipCap(), gold, burned, burn: { ...(casino.cfg.burn || {}) }, vipFee: vipFee(), passes: users.filter((u) => (u.vipUntil || 0) > Date.now()).length, goldPrice: goldPriceOf(casino.cfg), vipJackpot: casino.vipJp ? Math.floor(casino.vipJp.pool) : 1000 };
 }
 
 // ---- staff panel helpers (no HTTP here; server.js checks the caller's role first) ----
@@ -1133,7 +1162,7 @@ function readBody(req) {
 function clampBet(bet, coins) { bet = Math.floor(Number(bet) || 0); return bet; }
 function publicProfile(cid) {
   const p = profileOf(cid);
-  return { coins: p.coins, gold: Math.floor(p.gold || 0), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
+  return { coins: p.coins, gold: Math.floor(p.gold || 0), vipUntil: p.vipUntil || 0, vipFee: vipFee(), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
 }
 function recordPlay(p, bet, payout) {
   if (p.tut && p.tut.on && !p.tut.done && bet >= 1) p.tut.n = Math.min(99, (p.tut.n | 0) + 1); // tutorial progress
@@ -1362,7 +1391,7 @@ export async function handleCasino(url, req, res) {
   }
   if (path.startsWith('/api/casino/vip')) {
     const vb = req.method === 'POST' ? await readBody(req) : {};
-    const r = handleVip(path, vb, { cid, p, cfg: () => casino.cfg, save, flush, users: () => casino.users, publicProfile: () => publicProfile(cid), quest: (k) => dqTick(p, k),
+    const r = handleVip(path, vb, { cid, p, cfg: () => casino.cfg, save, flush, staff: !!(req._auth && (req._auth.role === 'owner' || req._auth.role === 'coowner')), vipFee, passMs: VIP_PASS_MS, burn: burnLog, users: () => casino.users, publicProfile: () => publicProfile(cid), quest: (k) => dqTick(p, k),
       jp: () => { if (!casino.vipJp || typeof casino.vipJp.pool !== 'number') casino.vipJp = { pool: 1000, last: null }; return casino.vipJp; },
       goldItem: (id) => { const it = storeItem(id); return it && it.gold ? it : null; }, crashRoll: () => Math.min(250, rollCrashPoint()), crashRate: () => CRASH_K });
     if (r) { sendJson(res, 200, r); return true; }

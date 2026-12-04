@@ -10,7 +10,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
   var sfx = function (n, a) { SC.sfx && SC.sfx(n, a); };
-  var T = 48, COLS = 76, ROWS = 124, PUBH = 44 * T, WW = COLS * T, WH = ROWS * T, SPEED = 230, TAU = Math.PI * 2;
+  var T = 48, COLS = 92, ROWS = 124, PUBH = 44 * T, WW = COLS * T, WH = ROWS * T, SPEED = 230, TAU = Math.PI * 2;
 
   // ================================================================ CLOCK (server time for shared rounds)
   var clockOff = 0, clockSet = false;
@@ -32,6 +32,8 @@
   fill(46, 16, 58, 28, 'a');  // Duel Arena
   fill(46, 30, 58, 42, 'w');  // Shop
   fill(60, 14, 74, 30, 'k');  // The Arcade (skill games)
+  fill(60, 32, 89, 43, 'v');  // The VIP Lounge: needs a day pass (velvet rope on the Shop's east wall)
+  fill(59, 36, 59, 38, 'V');  //   its door
   fill(27, 47, 40, 122, 'o');  // The Owner Vault: a tall hidden tower below the casino (14 tiles wide, 76 tall). Only a small hatch in The Vault leads down.
   fill(14, 5, 14, 7, 'r'); fill(14, 15, 14, 18, 'c'); fill(14, 34, 14, 37, 'g'); // west doors
   fill(10, 22, 12, 22, 'l');                                                     // slots <-> lounge
@@ -96,6 +98,9 @@
     goldpile: { box: [-48, -18, 48, 0] }, lamp: { box: [-8, -6, 8, 0] }, vzone: { layer: 'decal' }, vcarpet: { layer: 'decal' }, vpool: { layer: 'decal' },
     throne: { box: [-46, -30, 46, 0] }, brazier: { box: [-14, -10, 14, 0] }, vrune: { layer: 'decal' }, vbanner: { layer: 'wall' },
     portal: { box: [-50, -22, 50, 0], act: 'arcade', label: 'Enter ScrollHub Games', ia: [0, 26], pr: -150, ar: 74 },
+    vdoor: { layer: 'decal', act: 'vippass', label: 'VIP Lounge: get a day pass', ia: [-40, 0], pr: -120, ar: 80 },
+    vslot: { box: [-28, -40, 28, 0], act: 'vip', tab: 'slots', label: 'Play Gold Slots', ia: [0, 24], pr: -150 },
+    ptable: { box: [-92, -50, 92, 8], act: 'cards', label: 'Sit down at poker', ia: [0, 40], pr: -150, ar: 110 },
   };
   var OBJ = [];
   function add(type, x, y, o) {
@@ -190,6 +195,22 @@
    [2420, 2050, { skin: 'ninja', body: '#1b1b2a', hat: '', acc: '' }], [2530, 2050, { skin: 'shark', body: '#3a86ff', hat: 'pirate', acc: 'chain' }]].forEach(function (m) { add('npc', m[0], m[1], { look: m[2], stand: true }); });
   add('wardrobe', 2716, 1900);
   add('plant', 2790, 2030);
+
+  // --- The VIP Lounge (east of the Shop). A day pass at the velvet rope lets you in.
+  var vipDoor = add('vdoor', 2856, 1800);
+  add('npc', 2790, 1676, { look: A.NPC.guard, name: 'VIP Bouncer' });
+  add('sign', 3600, 1508, { text: 'THE VIP LOUNGE', color: '#e9c46a', size: 28, v: 9 });
+  add('rug', 3010, 1800, { w: 200, h: 150, text: 'VIP', col: '#4a0d18', size: 26 });
+  [2990, 3070, 3150, 3230].forEach(function (x, i) { add('vslot', x, 1640, { v: i, tab: 'slots' }); });
+  add('crash', 3480, 1652, { act: 'vip', tab: 'crash', label: 'Play VIP Crash' });
+  var vipRich = add('board', 3800, 1556, { title: '👑 GOLD RICH LIST', act: 'vip', tab: 'rich', label: 'See the Gold rich list', footer: 'press E for the full list', rows: [] });
+  add('atm', 3990, 1630, { act: 'vip', tab: 'exchange', label: 'Buy Gold Chips' }); add('atm', 4070, 1630, { act: 'vip', tab: 'exchange', label: 'Buy Gold Chips' });
+  add('wardrobe', 4210, 1640, { act: 'vip', tab: 'shop', label: 'Buy Gold tags' });
+  var pokerObjs = [add('ptable', 3250, 1830, { table: 'p1' }), add('ptable', 3560, 1830, { table: 'p2' }), add('ptable', 3870, 1830, { table: 'p3' })];
+  add('blackjack', 3150, 2040, { act: 'vip', tab: 'bj', label: 'Play VIP Blackjack', v: 4 });
+  add('roulette', 3500, 2040, { act: 'vip', tab: 'roulette', label: 'Play VIP Roulette', v: 3 });
+  var dealerObjs = [add('blackjack', 3850, 2040, { act: 'cards', table: 'd1', label: 'Be the Dealer (table 1)', v: 5 }), add('blackjack', 4180, 2040, { act: 'cards', table: 'd2', label: 'Be the Dealer (table 2)', v: 6 })];
+  add('plant', 2920, 1580); add('plant', 2920, 2080); add('plant', 4280, 2080); add('pillar', 4280, 1830);
 
   // --- The Owner Vault. Everyone can see the small hatch in The Vault; the big hall below it (rows 44+) is never drawn for
   // anyone who is not standing in it, and the server never sends them a word about who is down there.
@@ -309,6 +330,17 @@
   }
   var shadowStrip = (function () { var c = document.createElement('canvas'); c.width = 4; c.height = 32; var g = c.getContext('2d'); var gr = g.createLinearGradient(0, 0, 0, 32); gr.addColorStop(0, 'rgba(8,5,25,.45)'); gr.addColorStop(1, 'rgba(8,5,25,0)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 32); return c; })();
 
+  // VIP Lounge floor: black marble with gold inlay; the doorway is a red carpet.
+  function vipFloor(g, ch, S, v) {
+    var u = S / 48; g.save(); g.scale(u, u);
+    if (ch === 'V') { g.fillStyle = '#7a1022'; g.fillRect(0, 0, 48, 48); g.fillStyle = '#e9c46a'; g.fillRect(0, 3, 48, 2); g.fillRect(0, 43, 48, 2); g.restore(); return; }
+    g.fillStyle = v ? '#16120c' : '#0e0b07'; g.fillRect(0, 0, 48, 48);
+    g.strokeStyle = 'rgba(233,196,106,.32)'; g.lineWidth = 1.2; g.strokeRect(0.5, 0.5, 47, 47);
+    g.strokeStyle = 'rgba(233,196,106,.5)'; g.beginPath(); g.moveTo(24, 10); g.lineTo(38, 24); g.lineTo(24, 38); g.lineTo(10, 24); g.closePath(); g.stroke();
+    g.fillStyle = 'rgba(251,227,161,.55)'; g.beginPath(); g.arc(24, 24, 1.8, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.04)'; g.beginPath(); g.moveTo(4 + v * 9, 0); g.quadraticCurveTo(30, 20, 18 + v * 11, 48); g.stroke();
+    g.restore();
+  }
   function drawTiles() {
     var tx0 = Math.max(0, Math.floor(cam.x / T) - 1), ty0 = Math.max(0, Math.floor(cam.y / T) - 1);
     var tx1 = Math.min(COLS - 1, Math.ceil((cam.x + VW / Z) / T) + 1), ty1 = Math.min(ROWS - 1, Math.ceil((cam.y + VH / Z) / T) + 1);
@@ -317,7 +349,8 @@
       ch = G[ty][tx]; if (ch === '#') continue;
       if (ch === 'd') { A.danceTile(ctx, tx * T, ty * T, tx, ty, tnow); continue; }
       var v = ch === 'g' || ch === 'a' ? (tx + ty) % 2 : ch === 'w' ? tx % 3 : 0;
-      var img = tileImg(ch + v, function (g, S) { A.floorTile(g, ch, 0, 0, S, v); });
+      if (ch === 'v' || ch === 'V') v = (tx + ty) % 2;
+      var img = tileImg(ch + v, function (g, S) { if (ch === 'v' || ch === 'V') vipFloor(g, ch, S, v); else A.floorTile(g, ch, 0, 0, S, v); });
       ctx.drawImage(img, tx * T, ty * T, T + 0.5, T + 0.5);
     }
     for (ty = ty0; ty <= ty1; ty++) for (tx = tx0; tx <= tx1; tx++) {
@@ -458,11 +491,13 @@
   SC.nearType = function (type) { var b = 1e9; OBJ.forEach(function (o) { if (o.type === type) b = Math.min(b, Math.hypot(me.x - o.x, me.y - o.y)); }); return b; };
 
   // ================================================================ MOVEMENT
+  function vipOk() { return !!me.own || ((state.profile && state.profile.vipUntil) || 0) > Date.now(); }
+  SC.vipOk = vipOk;
   function hits(x, y) {
     var x0 = x - 12, x1 = x + 12, y0 = y - 10, y1 = y;
     if (x0 < 0 || x1 > WW || y0 < 0 || y1 > WH - 2) return true;
     var tx0 = Math.floor(x0 / T), tx1 = Math.floor(x1 / T), ty0 = Math.floor(y0 / T), ty1 = Math.floor(y1 / T);
-    for (var ty = ty0; ty <= ty1; ty++) for (var tx = tx0; tx <= tx1; tx++) if (tileAt(tx, ty) === '#') return true;
+    for (var ty = ty0; ty <= ty1; ty++) for (var tx = tx0; tx <= tx1; tx++) { var tch = tileAt(tx, ty); if (tch === '#' || (tch === 'V' && !vipOk())) return true; }
     for (var i = 0; i < BOXES.length; i++) { var b = BOXES[i]; if (x1 > b[0] && x0 < b[2] && y1 > b[1] && y0 < b[3]) return true; }
     return false;
   }
@@ -545,6 +580,9 @@
     if (target.act === 'player' && me.own && me.hammer && !target.p.own && SC.hammerPick) return SC.hammerPick(target.p);
     if (target.act === 'player' && target.p.npc) { var np = target.p; np.emote = { text: NPC_SAY[Math.floor(Math.random() * NPC_SAY.length)], at: performance.now() }; toast('🎰 ' + np.nick + ' is a casino regular (NPC)'); return; }
     if (target.act === 'player') return openPanel('player', target.p);
+    if (target.act === 'vippass') { if (SC.vipDoor) SC.vipDoor(); return; }
+    if (target.act === 'vip') { if (SC.openVip) SC.openVip(target.tab); return; }
+    if (target.act === 'cards') { if (SC.openCards) SC.openCards(target.table); return; }
     if (target.act === 'arcade') { sfx('open'); setTimeout(function () { location.href = '/arcade'; }, 180); return; }
     if (target.act === 'bar') {
       var pend = SC.bar.jobs.some(function (j) { return j.id === me.id && performance.now() - j.t0 < j.ms + 500; });
@@ -880,6 +918,13 @@
   }
   var duelAnim = {};
   SC.onDuelResult = function (d) { var list = d.game === 'flip' ? flipObjs : diceObjs, o = list[d.id % list.length]; o.anim = { t0: tnow, landed: d.res.landed, ra: d.res.ra, rb: d.res.rb, a: d.a.nick, b: d.b ? d.b.nick : '', w: d.res.winnerNick, wn: d.res.winnerNick }; };
+  var RFIX = { 14: 1 };
+  function dealerAsBj(D) {
+    var cv = function (cs) { return (cs || []).map(function (c) { return c.hidden ? c : { n: RFIX[c.r] || c.r, s: c.s }; }); };
+    var seats = [null, null, null, null, null];
+    (D.seats || []).forEach(function (q, i) { if (q) seats[[0, 1, 3, 4][i]] = { bet: q.bet, hand: cv(q.hand), result: q.result }; });
+    return { dealer: cv(D.dealer), seats: seats, phase: D.phase, turn: D.turn >= 0 ? [0, 1, 3, 4][D.turn] : -1 };
+  }
   function syncObjects(dt) {
     var g = SC.gs || {};
     megaSlot.jp = g.jp ? g.jp.pool : 0;
@@ -905,6 +950,11 @@
     });
     // Blackjack tables
     bjTables.forEach(function (o) { o.T = g.bj && g.bj[o.table]; });
+    // VIP Lounge: dealer tables show their live hand, poker tables show who is sitting
+    var CR = SC.cards || {};
+    dealerObjs.forEach(function (o) { var D = CR.pdeal && CR.pdeal[o.table]; o.T = D ? dealerAsBj(D) : null; o.label = D && D.banker ? 'Play at ' + D.banker.nick + '’s table' : 'Be the Dealer'; });
+    pokerObjs.forEach(function (o) { o.P = CR.poker && CR.poker[o.table]; });
+    if (CR.rich) vipRich.rows = CR.rich;
     // Duel pedestals
     flipObjs.concat(diceObjs).forEach(function (o) { if (o.anim) o.anim.age = tnow - o.anim.t0; });
     var open = (g.duels || []).filter(function (d) { return d.state === 'open'; });
@@ -918,7 +968,7 @@
   var GLOWS = OBJ.filter(function (o) { return o.type === 'sign' || o.type === 'slot' || o.type === 'atm' || o.type === 'casebox' || o.type === 'dj' || o.type === 'plinko'; });
 
   // ================================================================ ATMOSPHERE (lights, glints, chatter, ambient sound, big-win show)
-  var LIGHT_COL = { c: '255,196,92', b: '110,150,255', g: '255,214,140', p: '176,130',  w: '255,170,90', a: '255,110,110', k: '120,255,230', o: '255,59,92', l: '90,230,220', r: '255,120,200', d: '255,120,230' };
+  var LIGHT_COL = { v: '233,196,106', V: '233,196,106', c: '255,196,92', b: '110,150,255', g: '255,214,140', p: '176,130',  w: '255,170,90', a: '255,110,110', k: '120,255,230', o: '255,59,92', l: '90,230,220', r: '255,120,200', d: '255,120,230' };
   LIGHT_COL.p = '176,130,255';
   var lightImgs = {}, POOLS = [], BULBS = [];
   function lightImg(col) {
@@ -1162,7 +1212,62 @@
       A.neon(ctx, 'EXIT ▼', o.x, o.y - 40, '#2bd576', 15, tnow, 9);
       return;
     }
+    if (o.type === 'vdoor') { drawVipDoor(o); return; }
+    if (o.type === 'vslot') { drawVipSlot(o); return; }
+    if (o.type === 'ptable') { drawPokerTable(o); return; }
     if (f) f(ctx, o, tnow, npcCtx);
+  }
+  // Velvet rope across the VIP door: hooked shut without a pass, hanging open with one.
+  function drawVipDoor(o) {
+    var x = o.x, y = o.y, open = vipOk(), c = ctx, t = tnow;
+    var post = function (px, py) { A.ell(c, px, py, 9, 4); c.fillStyle = '#8a6519'; c.fill(); c.fillStyle = '#e9c46a'; c.fillRect(px - 3, py - 46, 6, 46); c.strokeStyle = A.OL; c.lineWidth = 2; c.strokeRect(px - 3, py - 46, 6, 46); c.beginPath(); c.arc(px, py - 48, 6, 0, 7); c.fillStyle = '#fbe3a1'; c.fill(); c.stroke(); };
+    var top = y - 66, bot = y + 66;
+    c.strokeStyle = '#a3182f'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath();
+    if (open) { c.moveTo(x, top - 30); c.quadraticCurveTo(x + 18, top + 10, x + 6, top + 28); }
+    else { c.moveTo(x, top - 30); c.quadraticCurveTo(x - 26 + Math.sin(t * 1.5) * 3, y - 10, x, bot - 30); }
+    c.stroke(); c.lineCap = 'butt';
+    post(x, top); post(x, bot);
+    A.rr(c, x - 66, top - 150, 132, 34, 10); c.fillStyle = '#120d06'; c.fill(); c.strokeStyle = '#e9c46a'; c.lineWidth = 2.5; c.stroke();
+    A.label(c, open ? 'VIP · WELCOME' : 'VIP · ' + Number((state.profile && state.profile.vipFee) || 100000).toLocaleString(), x, top - 133, { size: 13, color: '#fbe3a1', stroke: false, weight: 700, maxW: 124 });
+  }
+  function drawVipSlot(o) {
+    var x = o.x, y = o.y, c = ctx, t = tnow, syms = ['👑', '💎', '7️⃣', '🍀', '🔔'];
+    A.ell(c, x, y + 2, 30, 8); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill();
+    A.rr(c, x - 28, y - 104, 56, 104, 10); var g = c.createLinearGradient(0, y - 104, 0, y); g.addColorStop(0, '#3a2c12'); g.addColorStop(1, '#120d06'); c.fillStyle = g; c.fill(); c.strokeStyle = A.OL; c.lineWidth = 3; c.stroke();
+    c.strokeStyle = '#e9c46a'; c.lineWidth = 2; A.rr(c, x - 23, y - 99, 46, 94, 8); c.stroke();
+    A.rr(c, x - 19, y - 72, 38, 22, 4); c.fillStyle = '#fffaf0'; c.fill(); c.strokeStyle = A.OL; c.lineWidth = 2; c.stroke();
+    c.font = '11px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (var k = 0; k < 3; k++) c.fillText(syms[(Math.floor(t * 0.7 + o.v * 2 + k * 3)) % syms.length], x - 12 + k * 12, y - 61);
+    for (var b = 0; b < 5; b++) { c.beginPath(); c.arc(x - 16 + b * 8, y - 88, 2.4, 0, 7); c.fillStyle = (Math.floor(t * 5) + b + o.v) % 2 ? '#fbe3a1' : '#a3182f'; c.fill(); }
+    c.font = '15px serif'; c.fillText('👑', x, y - 114);
+    A.rr(c, x - 14, y - 40, 28, 10, 3); c.fillStyle = '#a3182f'; c.fill();
+    c.strokeStyle = '#e9c46a'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 28, y - 66); c.lineTo(x + 36, y - 66); c.lineTo(x + 36, y - 86); c.stroke(); c.beginPath(); c.arc(x + 36, y - 89, 4, 0, 7); c.fillStyle = '#c81e3a'; c.fill();
+  }
+  // A six-seat poker table. Shows the live board, pot and who is sitting.
+  var PSEAT = [[0, 1], [-0.62, 0.78], [-0.92, -0.25], [-0.32, -1], [0.32, -1], [0.92, -0.25]];
+  function drawPokerTable(o) {
+    var x = o.x, y = o.y - 20, c = ctx, P = o.P, RX = 84, RY = 36;
+    A.ell(c, x, y + 30, RX + 8, RY * 0.5); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill();
+    c.fillStyle = '#4a2e10'; c.beginPath(); c.ellipse(x, y + 8, RX + 8, RY + 8, 0, 0, 7); c.fill(); c.strokeStyle = A.OL; c.lineWidth = 3; c.stroke();
+    var fg = c.createRadialGradient(x, y - 8, 6, x, y, RX); fg.addColorStop(0, '#1c6b50'); fg.addColorStop(1, '#0d3b2c');
+    c.fillStyle = fg; c.beginPath(); c.ellipse(x, y, RX, RY, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(233,196,106,.8)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y, RX - 6, RY - 5, 0, 0, 7); c.stroke();
+    // seats
+    for (var i = 0; i < 6; i++) {
+      var sx = x + PSEAT[i][0] * (RX + 10), sy = y + PSEAT[i][1] * (RY + 12), q = P && P.seats && P.seats[i];
+      c.beginPath(); c.arc(sx, sy, 8, 0, 7); c.fillStyle = q ? (P.turn === i ? '#fbe3a1' : '#a3182f') : '#2a1f10'; c.fill(); c.strokeStyle = A.OL; c.lineWidth = 2; c.stroke();
+      if (q && q.inHand && !q.folded) { A.rr(c, sx - 7, sy - 22, 7, 10, 1.5); c.fillStyle = '#6b1426'; c.fill(); A.rr(c, sx, sy - 22, 7, 10, 1.5); c.fill(); }
+    }
+    // board cards
+    var board = (P && P.board) || [];
+    for (var b = 0; b < 5; b++) {
+      var cx = x - 34 + b * 17; A.rr(c, cx - 6.5, y - 9, 13, 18, 2);
+      if (board[b]) { c.fillStyle = '#fffdf7'; c.fill(); c.fillStyle = board[b].s === '♥' || board[b].s === '♦' ? '#c81e3a' : '#111'; c.font = 'bold 7px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(({ 14: 'A', 13: 'K', 12: 'Q', 11: 'J', 10: 'T' }[board[b].r] || board[b].r) + board[b].s, cx, y); }
+      else { c.strokeStyle = 'rgba(233,196,106,.35)'; c.lineWidth = 1; c.stroke(); }
+    }
+    var players = P ? P.seats.filter(Boolean).length : 0;
+    A.rr(c, x - 70, y - RY - 52, 140, 30, 9); c.fillStyle = '#120d06'; c.fill(); c.strokeStyle = '#e9c46a'; c.lineWidth = 2; c.stroke();
+    A.label(c, '♠ ' + (P ? P.name : 'Poker') + (P ? ' · ' + P.sb + '/' + P.bb : ''), x, y - RY - 43, { size: 10, color: '#fbe3a1', stroke: false, weight: 700, maxW: 132 });
+    A.label(c, players + '/6 seated' + (P && P.pot ? ' · pot ' + Number(P.pot).toLocaleString() : ''), x, y - RY - 30, { size: 8.5, color: '#b8a98a', stroke: false, weight: 500, maxW: 132 });
   }
   // ---- Among Us style vent hop: hop onto the hatch, squash, get sucked in; coming back you pop out and land with a squish.
   var VENT_IN = 1.05, VENT_OUT = 1.0;
@@ -1274,7 +1379,7 @@
     var sx = mm.width / g.w, sy = mm.height / g.h;
     if (!mmBase) {
       mmBase = document.createElement('canvas'); mmBase.width = mm.width; mmBase.height = mm.height; var b = mmBase.getContext('2d');
-      var COL = { r: '#4b2a86', b: '#1d2a66', c: '#7d1d36', g: '#9c8a64', p: '#3a2d6e', w: '#8a5a32', l: '#145a63', d: '#b03a8a', a: '#5b5f73', k: '#3b2a8f', o: '#7a1630' };
+      var COL = { r: '#4b2a86', b: '#1d2a66', c: '#7d1d36', g: '#9c8a64', p: '#3a2d6e', w: '#8a5a32', l: '#145a63', d: '#b03a8a', a: '#5b5f73', k: '#3b2a8f', o: '#7a1630', v: '#3a2c12', V: '#7a1022' };
       for (var ty = mode ? 44 : 0; ty < (mode ? ROWS : 44); ty++) for (var tx = 0; tx < COLS; tx++) { var ch = G[ty][tx]; b.fillStyle = ch === '#' ? '#120e2e' : COL[ch]; b.fillRect((tx * T - x0) * sx, (ty * T - y0) * sy, T * sx + 0.6, T * sy + 0.6); }
       b.fillStyle = 'rgba(255,255,255,.55)'; ACTS.forEach(function (o) { if ((mode ? o.y < PUBH : o.y >= PUBH) || (o.ownerOnly && !me.own)) return; b.fillRect((o.x - x0) * sx - 1, (o.y - y0) * sy - 1, 2, 2); });
     }
@@ -1456,6 +1561,7 @@
       case 'vsize': { var vz = m.id === me.id ? me : players[m.id]; if (vz) { vz.scale = m.s || 1; SC.vfx.add('warp', vz.id, vz.x, vz.y); } break; }
       case 'vhammer': { var vh = m.id === me.id ? me : players[m.id]; if (vh) vh.hammer = !!m.on; if (vh && m.on && Math.hypot(vh.x - me.x, vh.y - me.y) < 700) sfx('chip'); break; }
       case 'vdeny': toast('Only owners can use that.'); break;
+      case 'vipdeny': toast('🎩 The VIP Lounge needs a day pass. Talk to the velvet rope.'); break;
       case 'vannounce': announce(m.text, m.by); break;
       case 'vfx': {
         if (m.k === 'vent') { var vw0 = m.id === me.id ? me : players[m.id]; if (vw0) startVent(vw0, m.d === 'out' ? 'out' : 'in'); break; }

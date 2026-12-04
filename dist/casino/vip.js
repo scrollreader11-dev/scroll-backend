@@ -168,12 +168,56 @@
   }, true);
 
   function open(tab) {
+    if (SC.vipOk && !SC.vipOk()) { passModal(); return; }
     if (SC.closePanel) try { SC.closePanel(); } catch (e) {}
     V.open = true; root.classList.add('open'); sfx('open');
     refresh().then(function () { show(tab || V.tab); });
   }
   function close() { V.open = false; root.classList.remove('open'); stopCrashLoop(); sfx('close'); }
   SC.openVip = open;
+
+  // ---------------------------------------------------------------- the day pass (velvet rope)
+  var pm = document.createElement('div'); pm.id = 'vipPass';
+  pm.innerHTML = '<div class="vp-card" role="dialog" aria-labelledby="vpT"><div class="vp-rope"></div><h3 id="vpT">THE VIP LOUNGE</h3><p class="vp-s">Gold Slots with a progressive jackpot, VIP Blackjack, Crash and Roulette, live Texas Hold\'em, and tables where you can be the dealer.</p>' +
+    '<div class="vp-fee"><span>Day pass</span><b id="vpFee">📜 100,000</b><small>Good for 24 hours. The fee is not refunded.</small></div>' +
+    '<div class="vp-row"><button class="vp-btn" id="vpBuy">Pay and walk in</button><button class="vp-no" id="vpNo">Not now</button></div><div class="vp-msg" id="vpMsg"></div></div>';
+  document.body.appendChild(pm);
+  var pcss = document.createElement('style');
+  pcss.textContent = '#vipPass{position:fixed;inset:0;z-index:2147483601;display:none;align-items:center;justify-content:center;background:rgba(5,3,1,.72);padding:16px;font-family:Fredoka,sans-serif}#vipPass.open{display:flex;animation:vipIn .3s}' +
+    '#vipPass .vp-card{position:relative;width:min(440px,100%);padding:30px 26px 24px;border-radius:22px;background:radial-gradient(500px 260px at 50% -20%,#3a2c12,#0b0907 70%);border:1px solid #a8822d;box-shadow:0 0 0 6px #0b0907,0 0 0 7px rgba(233,196,106,.35),0 40px 80px rgba(0,0,0,.7);text-align:center;color:#f6eedb}' +
+    '#vipPass .vp-rope{position:absolute;left:20px;right:20px;top:-10px;height:22px;border-bottom:6px solid #a3182f;border-radius:0 0 50% 50%}' +
+    '#vipPass h3{font-family:Cinzel,serif;font-weight:800;letter-spacing:.2em;font-size:22px;margin:4px 0 8px;color:#fbe3a1}' +
+    '#vipPass .vp-s{color:#b8a98a;font-size:14px;line-height:1.5;margin:0 0 18px}' +
+    '#vipPass .vp-fee{border:1px solid rgba(233,196,106,.35);border-radius:16px;padding:14px;margin-bottom:18px;background:rgba(0,0,0,.3)}#vipPass .vp-fee span{display:block;color:#b8a98a;font-size:13px}#vipPass .vp-fee b{display:block;font-size:30px;color:#fbe3a1;font-variant-numeric:tabular-nums}#vipPass .vp-fee small{color:#b8a98a}' +
+    '#vipPass .vp-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}#vipPass .vp-btn{height:50px;padding:0 24px;border-radius:14px;border:1px solid #a8822d;background:linear-gradient(180deg,#fbe3a1,#e9c46a 60%,#c99a3a);color:#2a1a02;font:700 17px Fredoka,sans-serif;cursor:pointer;box-shadow:0 5px 0 #6e5216}#vipPass .vp-btn:disabled{filter:grayscale(.6) brightness(.7)}' +
+    '#vipPass .vp-no{height:50px;padding:0 20px;border-radius:14px;border:1px solid rgba(233,196,106,.4);background:transparent;color:#fbe3a1;font:600 15px Fredoka,sans-serif;cursor:pointer}#vipPass .vp-msg{min-height:22px;margin-top:12px;color:#ff8a8a;font-weight:600}';
+  document.head.appendChild(pcss);
+  function passModal() {
+    var p = SC.state.profile || {}, fee = p.vipFee != null ? p.vipFee : 100000;
+    $('vpFee').textContent = '📜 ' + fmt(fee); $('vpMsg').textContent = '';
+    $('vpBuy').disabled = (p.coins || 0) < fee; if ((p.coins || 0) < fee) $('vpMsg').textContent = 'You need ' + fmt(fee - (p.coins || 0)) + ' more Scrolls.';
+    pm.classList.add('open'); sfx('open');
+  }
+  pm.addEventListener('mousedown', function (e) { if (e.target === pm) pm.classList.remove('open'); });
+  $('vpNo').onclick = function () { pm.classList.remove('open'); };
+  $('vpBuy').onclick = function () {
+    var b = this; b.disabled = true;
+    api('vip/pass', {}).then(function (d) {
+      if (d.error) { $('vpMsg').textContent = d.message || 'That didn\'t work.'; b.disabled = false; return; }
+      setBal(d); sfx('coins'); burst(90); pm.classList.remove('open');
+      toast('🎩 Welcome to the VIP Lounge. Your pass lasts 24 hours.');
+    });
+  };
+  SC.vipDoor = function () {
+    var p = SC.state.profile || {};
+    if (SC.vipOk && SC.vipOk()) { var left = Math.max(0, (p.vipUntil || 0) - Date.now()); toast(p.vipUntil ? '🎩 Your VIP pass has ' + Math.floor(left / 3600000) + 'h ' + Math.floor(left / 60000) % 60 + 'm left. Walk right in.' : '🎩 Walk right in.'); return; }
+    passModal();
+  };
+  window.addEventListener('keydown', function (e) { if (pm.classList.contains('open')) { if (e.key === 'Escape') pm.classList.remove('open'); e.stopPropagation(); } }, true);
+  // Gold rich list board inside the lounge
+  SC.cards = SC.cards || {};
+  function pollRich() { api('vip/top').then(function (d) { if (d && d.rows) SC.cards.rich = d.rows.slice(0, 5).map(function (r) { return { n: r.nick, v: '🪙 ' + fmt(r.gold) }; }); if (SC.cards.rich && !SC.cards.rich.length) SC.cards.rich = [{ n: 'Nobody yet', v: '' }]; }); }
+  setTimeout(pollRich, 4000); setInterval(pollRich, 60000);
 
   function refresh() {
     return api('vip/state').then(function (d) {
@@ -558,7 +602,7 @@
     var pill = document.createElement('button'); pill.className = 'pill'; pill.id = 'goldPill'; pill.title = 'VIP Lounge: Gold Chips';
     pill.style.cssText = 'cursor:pointer;font-family:inherit;color:inherit;background:linear-gradient(180deg,#3a2c12,#1a1308);border-color:#120e2e';
     pill.innerHTML = '🪙 <span class="coin" id="goldHud" style="color:#fbe3a1">0</span><span style="font-size:13px;color:#e9c46a;margin-left:2px">VIP</span>';
-    pill.onclick = function () { open(); };
+    pill.onclick = function () { if (SC.vipOk && !SC.vipOk()) passModal(); else open('exchange'); };
     var coins = tl.querySelector('#coins'); var after = coins ? coins.closest('.pill') : null;
     if (after && after.nextSibling) tl.insertBefore(pill, after.nextSibling); else tl.appendChild(pill);
   }

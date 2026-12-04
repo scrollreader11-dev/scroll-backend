@@ -91,7 +91,7 @@ export function handleVip(path, body, env) {
   const out = (o) => ({ ok: true, ...o, gold: p.gold, jackpot: jp.pool, profile: env.publicProfile() });
 
   if (act === '' || act === 'state') {
-    return out({ price, jpLast: jp.last || null, stats: { ...p.vip }, slots: VSLOT.map((s) => ({ sym: s[0], pay: s[2] })), twoCherry: TWO_CHERRY, bj: bj[cid] ? bjView(bj[cid], bj[cid].done) : null, crash: crash[cid] && !crash[cid].done ? { startTime: crash[cid].startTime, k: crash[cid].k, bet: crash[cid].bet } : null, closed: !!cfg.closed });
+    return out({ price, vipUntil: p.vipUntil || 0, vipFee: env.vipFee(), jpLast: jp.last || null, stats: { ...p.vip }, slots: VSLOT.map((s) => ({ sym: s[0], pay: s[2] })), twoCherry: TWO_CHERRY, bj: bj[cid] ? bjView(bj[cid], bj[cid].done) : null, crash: crash[cid] && !crash[cid].done ? { startTime: crash[cid].startTime, k: crash[cid].k, bet: crash[cid].bet } : null, closed: !!cfg.closed });
   }
   if (act === 'top') {
     const rows = Object.values(env.users()).filter((u) => (u.gold || 0) > 0).sort((a, b) => b.gold - a.gold).slice(0, 25)
@@ -99,6 +99,18 @@ export function handleVip(path, body, env) {
     return { ok: true, rows, jackpot: jp.pool, jpLast: jp.last || null };
   }
   if (cfg.closed) return { error: 'closed', message: 'The casino is closed for now.' };
+
+  // ---- the day pass that opens the VIP Lounge door. The fee is deleted.
+  if (act === 'pass') {
+    const t = Date.now();
+    if ((p.vipUntil || 0) > t) return out({ vipUntil: p.vipUntil, already: true });
+    const fee = env.vipFee();
+    if (fee > p.coins) return { error: 'broke', message: 'The VIP pass costs ' + fee.toLocaleString('en-US') + ' Scrolls.' };
+    p.coins -= fee; p.vipUntil = t + env.passMs; p.vip.passes = (p.vip.passes || 0) + 1; env.burn('vippass', fee);
+    env.save(); env.flush();
+    return out({ vipUntil: p.vipUntil, paid: fee });
+  }
+  if (!env.staff && (p.vipUntil || 0) <= Date.now()) return { error: 'no-pass', message: 'You need a VIP pass. Buy one at the velvet rope east of the Shop.' };
 
   // ---- exchange: Scrolls in, Gold out (the Scrolls are deleted)
   if (act === 'buy') {

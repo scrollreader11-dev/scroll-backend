@@ -420,16 +420,24 @@
   PANES.economy = function (host) {
     // Economy health + limits
     var eco = h('div'), tCap = inp('Scrolls a player can send per day', { type: 'number', inputmode: 'numeric' }), tTut = inp('Tutorial reward', { type: 'number', inputmode: 'numeric' });
+    var vFee = inp('VIP day pass (Scrolls)', { type: 'number', inputmode: 'numeric' }), gPrice = inp('Scrolls per Gold Chip', { type: 'number', inputmode: 'numeric' }), gUser = inp('Username'), gAmt = inp('Gold Chips (minus takes away)', { type: 'number', inputmode: 'numeric' });
     function paintEco(x) {
       Hub.clear(eco); if (!x || !x.ok) { eco.appendChild(empty('Could not load the economy.')); return; }
-      tCap.value = x.tipCap; tTut.value = x.tutReward;
+      tCap.value = x.tipCap; tTut.value = x.tutReward; vFee.value = x.vipFee; gPrice.value = x.goldPrice;
       var avg = x.accounts ? Math.round(x.scrolls / x.accounts) : 0;
-      eco.appendChild(h('div', { class: 'ss', style: 'margin-bottom:8px', text: Hub.num(x.scrolls) + ' Scrolls exist across ' + Hub.num(x.accounts) + ' accounts (about ' + Hub.num(avg) + ' each). ' + Hub.num(x.over1m) + ' accounts have a million or more.' }));
+      eco.appendChild(h('div', { class: 'ss', style: 'margin-bottom:8px', text: Hub.num(x.scrolls) + ' Scrolls exist across ' + Hub.num(x.accounts) + ' accounts (about ' + Hub.num(avg) + ' each). ' + Hub.num(x.over1m) + ' accounts have a million or more. ' + Hub.num(x.gold || 0) + ' Gold Chips exist. ' + Hub.num(x.passes || 0) + ' VIP passes are active.' }));
+      var bn = x.burn || {}, burned = (x.burned || 0) + (bn.vippass || 0) + (bn.poker || 0) + (bn.dealer || 0);
+      eco.appendChild(h('div', { class: 'ss', style: 'margin-bottom:8px', text: 'Scrolls deleted so far: ' + Hub.num(burned) + ' (Gold Chips ' + Hub.num(x.burned || 0) + ', VIP passes ' + Hub.num(bn.vippass || 0) + ', poker rake ' + Hub.num(bn.poker || 0) + ', dealer fees ' + Hub.num(bn.dealer || 0) + ').' }));
       if (x.tutReward > 20000) eco.appendChild(h('div', { class: 'ss', style: 'color:#ff8a8a;margin-bottom:8px', text: 'The tutorial pays ' + Hub.num(x.tutReward) + ' Scrolls to every new account. That is the main way Scrolls flood in, because anyone can make a new account. Set it to 5,000 or less below.' }));
       if (x.top && x.top.length) eco.appendChild(h('div', { class: 'adm-list' }, x.top.map(function (u) { return h('div', { class: 'adm-pr' }, [h('div', { class: 'sp' }, [h('div', { class: 'nn', text: u.nick }), h('div', { class: 'ss', text: Hub.num(u.coins) + ' Scrolls' })])]); })));
     }
     function setEco(op, el, msg) { return function (b) { busy(b, post({ action: 'eco', op: op, value: Number(el.value) })).then(function (x) { if (x && x.ok) { Hub.toast(msg); paintEco(x); } else toastErr(x); }); }; }
     host.appendChild(card('Economy health', 'How many Scrolls exist, and who holds the most.', eco));
+    host.appendChild(card('VIP Lounge and Gold Chips', 'The VIP room east of the Shop. The pass fee and Scrolls spent on Gold are deleted.', [
+      h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:160px' }, vFee), btn('Save pass price', setEco('vipfee', vFee, 'VIP pass price saved'))]),
+      h('div', { class: 'adm-row wrap', style: 'margin-top:8px' }, [h('div', { style: 'flex:1;min-width:160px' }, gPrice), btn('Save Gold price', setEco('goldprice', gPrice, 'Gold price saved'))]),
+      h('div', { class: 'adm-row wrap', style: 'margin-top:8px' }, [h('div', { style: 'flex:1;min-width:130px' }, gUser), h('div', { style: 'flex:1;min-width:130px' }, gAmt), btn('Give Gold', function (b) { var n = Math.floor(Number(gAmt.value)); if (!gUser.value.trim() || !n) { Hub.toast('Enter a username and an amount', { bad: true }); return; } busy(b, post({ action: 'eco', op: 'givegold', username: gUser.value.trim(), amount: n })).then(function (x) { if (x && x.ok) Hub.toast(x.username + ' now has ' + Hub.num(x.gold) + ' Gold'); else toastErr(x); }); })])
+    ]));
     host.appendChild(card('Scroll limits', 'These stop new or alt accounts from farming free Scrolls and passing them on.', [
       h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:160px' }, tCap), btn('Save limit', setEco('tipcap', tCap, 'Daily send limit saved'))]),
       h('div', { class: 'adm-row wrap', style: 'margin-top:8px' }, [h('div', { style: 'flex:1;min-width:160px' }, tTut), btn('Save reward', setEco('tut', tTut, 'Tutorial reward saved'))])

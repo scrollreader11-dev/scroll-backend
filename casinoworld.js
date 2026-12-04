@@ -5,14 +5,14 @@
 // server.js routes /world-ws here.
 // ============================================================
 import { WebSocketServer } from 'ws';
-import { worldIdentity, worldProfile, worldLook, worldOwnsEmote, getCosmetics, setPlayHook, setJackpotHook } from './casino.js';
+import { worldIdentity, worldProfile, worldLook, worldOwnsEmote, getCosmetics, setPlayHook, setJackpotHook, vipPassUntil } from './casino.js';
 import { chatSay, ipOf } from './chatguard.js';
 import { initTables, tablesSnapshot, tablesJoin, tablesLeave, handleTableMsg } from './casinotables.js';
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
 // Must match the client map (dist/casino/world.js): 60 x 44 tiles of 48px.
-const TILE = 48, WORLD_W = 76 * TILE, WORLD_H = 124 * TILE;   // rows 0..43 are the casino everyone sees; rows 44..123 are the secret Owner Vault
+const TILE = 48, WORLD_W = 92 * TILE, WORLD_H = 124 * TILE;   // rows 0..43 are the casino everyone sees; rows 44..123 are the secret Owner Vault
 const SPAWN = { x: 30 * TILE, y: 38 * TILE };
 const SPEED = 230;            // px/s walking (client sprint is not allowed)
 const MAX_PLAYERS = 150;
@@ -150,7 +150,9 @@ for (let i = 0; i < NPC_COUNT; i++) npcSpawn(false);
 
 // ---- Owner Vault operations. Everything here is checked against the account role the socket was opened with.
 const VFX = new Set(['party', 'fireworks', 'storm', 'disco', 'snow']);
-const SPOTS = { lobby: [1440, 1824], slots: [350, 500], stakes: [1440, 330], lounge: [360, 1500], vault: [2515, 400], arena: [2515, 1000], shop: [2520, 1700], arcade: [3240, 900], owner: [VAULT.inn.x, VAULT.inn.y] };
+const VIPR = { x0: 59 * TILE + 24, x1: 90 * TILE, y0: 32 * TILE, y1: 44 * TILE };
+const inVip = (x, y) => x >= VIPR.x0 && x <= VIPR.x1 && y >= VIPR.y0 && y < VIPR.y1;
+const SPOTS = { vip: [3300, 1760], lobby: [1440, 1824], slots: [350, 500], stakes: [1440, 330], lounge: [360, 1500], vault: [2515, 400], arena: [2515, 1000], shop: [2520, 1700], arcade: [3240, 900], owner: [VAULT.inn.x, VAULT.inn.y] };
 // An owner going down the hatch (or coming back up) vanishes from, or reappears for, everyone who is not an owner.
 function setVault(me, inside, quiet) {   // quiet: the vent hop already told everyone what happened
   if (inside === !!me.hidden) return;
@@ -309,6 +311,8 @@ export function handleWorldUpgrade(req, socket, head) {
         // Frozen by staff, or trying to step into the Owner Vault without being an owner: stay where you were.
         if (now < me.tpUntil || now < (me.lockUntil || 0)) return;
         if ((me.frozen > now) || (!me.own && y > VAULT.y0)) { send(ws, { t: 'pos', x: Math.round(me.x), y: Math.round(me.y) }); return; }
+        // The VIP Lounge (east of the Shop) needs a day pass; without one the velvet rope holds you back.
+        if (!me.own && inVip(x, y) && !inVip(me.x, me.y) && vipPassUntil(me.cid) <= now) { send(ws, { t: 'pos', x: Math.round(me.x), y: Math.round(me.y) }); send(ws, { t: 'vipdeny' }); return; }
         // No teleporting: limit distance to what walking could cover (+ slack for jitter).
         const maxD = SPEED * (me.fast ? 2.1 : 1) * dt * 1.6 + 30;
         const dx = x - me.x, dy = y - me.y, d = Math.hypot(dx, dy);
