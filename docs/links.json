@@ -1,7 +1,9 @@
 {
-  "updated": "2026-11-27",
+  "updated": "2026-12-03",
   "links": [
-    { "name": "Main", "url": "https://scroll-hub.onrender.com" },
-    { "name": "Backup", "url": "https://scroll-backend-lkgl.onrender.com" }
+    {
+      "name": "Main",
+      "url": "https://scrollhub-03g8.onrender.com"
+    }
   ]
 }

@@ -4,7 +4,7 @@
 
 <br/>
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Open-success?style=for-the-badge&logo=rocket&logoColor=white)](https://scroll-hub.onrender.com)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Open-success?style=for-the-badge&logo=rocket&logoColor=white)](https://scrollhub-03g8.onrender.com)
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Deploy on Render](https://img.shields.io/badge/Deploy-Render-46E3B7?style=for-the-badge&logo=render&logoColor=white)](https://render.com)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
@@ -18,7 +18,7 @@
 
 *A fast, self-hosted unblocked-games platform with a Discord-style social layer, a walkable casino and real-time multiplayer, built to run on free hosting.*
 
-[**Play now**](https://scroll-hub.onrender.com) · [Find the newest link](https://scrollreader11-dev.github.io/scroll-backend/) · [Features](#features) · [Deploy your own](#deploy-your-own) · [Tech](#tech-stack)
+[**Play now**](https://scrollhub-03g8.onrender.com) · [Find the newest link](https://scrollreader11-dev.github.io/scroll-backend/) · [Features](#features) · [Deploy your own](#deploy-your-own) · [Tech](#tech-stack)
 
 </div>
 
