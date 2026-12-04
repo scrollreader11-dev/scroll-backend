@@ -344,7 +344,7 @@ export function grantCoins(cid, amount) {
 }
 
 // ---- Economy limits and health (owner panel > Economy)
-const TIP_MIN_PLAYS = 25, TIP_CAP = 50000;
+const TIP_MIN_PLAYS = 0, TIP_CAP = 5000000; // allow tipping immediately, up to 5M/day (or adjust in Owner panel > Economy)
 const tipCap = () => { const v = casino.cfg && casino.cfg.tipCap; return Number.isFinite(v) && v >= 0 ? Math.floor(v) : TIP_CAP; };
 export function grantGold(cid, amount) {
   if (!cid) return null; const p = profileOf(cid); if (!p) return null;
