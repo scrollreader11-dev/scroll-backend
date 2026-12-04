@@ -15,7 +15,7 @@ import { handleVip, goldPriceOf } from './casinovip.js';
 import './dist/arcade/bannergen.js'; // sets globalThis.SHBanner (custom banners from the Sprite Studio)
 
 const CASINO_FILE = pathJoin(tmpdir(), 'scrollhub-casino.json');
-const START_COINS = 10000000;   // every new account starts with 10 million (sorry gift after the December 3 reset)
+const START_COINS = 20000000;   // every new account starts with 20 million (sorry gift after the December 3 reset)
 const DAILY_COINS = 750;
 const DAILY_MS = 20 * 3600 * 1000; // claimable every 20h
 // Casino limits used when the Owner panel leaves them at 0. The owner can still set other numbers there.
