@@ -142,7 +142,7 @@
     // ---- Full backup: every account, Scroll, item, outfit, gim, map, picture, message and setting
     var fullFile = h('input', { type: 'file', accept: '.gz,.json,application/gzip,application/json', hidden: true }), fmsg = h('div', { class: 'ss', style: 'margin-top:8px' });
     function bb(label, fn, o) { var b = btn(label, function () { fn(b); }, o); return b; }
-    host.appendChild(card('Full backup', 'One file with EVERYTHING players have: accounts, Scrolls, Gold, items, outfits and gims, Sprite Studio creations, game maps, pictures, friends, messages, chat and every setting. Keep it somewhere safe, like your computer or Google Drive. Video files are not inside (they stay in your video storage).', [
+    host.appendChild(card('Full backup', 'One file with EVERYTHING players have: accounts, Scrolls, Poker Chips, items, outfits and gims, Sprite Studio creations, game maps, pictures, friends, messages, chat and every setting. Keep it somewhere safe, like your computer or Google Drive. Video files are not inside (they stay in your video storage).', [
       h('div', { class: 'adm-row wrap' }, [
         bb('Download everything', function (b) {
           b.disabled = true; fmsg.textContent = 'Making the backup…';

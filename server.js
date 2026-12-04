@@ -784,7 +784,7 @@ async function handleAdmin(req, res, body, who) {
       const acct = await accountByName(String(body.username || ''));
       if (!acct) return sendJson(res, 200, { error: 'no-account', message: 'No account with that username.' });
       const bal = grantGold(acct.id, amount);
-      logEvent('coins', acct.username, (amount >= 0 ? '+' : '') + amount + ' Gold Chips');
+      logEvent('coins', acct.username, (amount >= 0 ? '+' : '') + amount + ' Poker Chips');
       return sendJson(res, 200, { ok: true, username: acct.username, gold: bal });
     }
     if (op && op !== 'state' && who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });

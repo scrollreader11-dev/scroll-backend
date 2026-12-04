@@ -17,8 +17,10 @@ export const VWHEEL = (() => { const w = []; const add = (m, n) => { for (let i 
   const order = []; let a = w.filter((x) => x === 0), b = w.filter((x) => x !== 0); while (a.length || b.length) { if (b.length) order.push(b.shift()); if (a.length) order.push(a.shift()); if (a.length && order.length % 3 === 2) order.push(a.shift()); } return order; })();
 // Gold Plinko payouts by landing slot (0..12).
 export const VPLINKO = [70, 16, 5, 2, 0.8, 0.35, 0.2, 0.35, 0.8, 2, 5, 16, 70];       // Scrolls per Gold Chip unless the owner changes it
-const JP_SEED = 1000, JP_CUT = 0.02;   // the Gold jackpot starts at 1,000 Gold and takes 2% of every slots bet
-const MAX_BET = 1_000_000;
+const JP_SEED = 20000, JP_CUT = 0.02;   // the VIP jackpot starts at 20,000 Poker Chips and takes 2% of every slots bet
+const MAX_BET = 20_000_000;
+// Gold Chips are retired: every VIP game uses Poker Chips. Old Gold turns into chips at the same Scroll value.
+export const GOLD_TO_CHIPS = 20;
 
 // ---------------------------------------------------------------- Gold slots
 // Weights out of 100. Three 👑 wins the whole Gold jackpot. Pays below are "times your bet", paid back with the bet.
@@ -66,21 +68,22 @@ const ROUL_OK = (c) => c === 'n00' || ['red', 'black', 'even', 'odd', 'low', 'hi
 const bj = {}, crash = {};
 
 function vipOf(p) {
-  if (!Number.isFinite(p.gold)) p.gold = 0;
+  if (Number.isFinite(p.gold) && p.gold > 0) { p.chips = Math.floor((p.chips || 0) + p.gold * GOLD_TO_CHIPS); }
+  p.gold = 0; if (!Number.isFinite(p.chips)) p.chips = 0;
   if (!p.vip || typeof p.vip !== 'object') p.vip = { bought: 0, spent: 0, wagered: 0, won: 0, biggest: 0, plays: 0 };
   return p.vip;
 }
 function takeBet(p, raw) {
   const bet = Math.floor(Number(raw) || 0);
-  if (!(bet >= 1)) return { error: 'bad-bet', message: 'Bet at least 1 Gold Chip.' };
-  if (bet > MAX_BET) return { error: 'max-bet', message: 'The VIP limit is ' + MAX_BET.toLocaleString('en-US') + ' Gold a bet.' };
-  if (bet > p.gold) return { error: 'no-gold', message: 'You don’t have that many Gold Chips. Buy more in the Exchange tab.' };
-  p.gold -= bet;
+  if (!(bet >= 1)) return { error: 'bad-bet', message: 'Bet at least 1 chip.' };
+  if (bet > MAX_BET) return { error: 'max-bet', message: 'The VIP limit is ' + MAX_BET.toLocaleString('en-US') + ' chips a bet.' };
+  if (bet > p.chips) return { error: 'no-chips', message: 'You don’t have that many chips. Buy more at the Chip Cashier by the door.' };
+  p.chips -= bet;
   return { bet };
 }
 function settle(env, p, bet, payout) {
   const v = vipOf(p); payout = Math.max(0, Math.floor(payout));
-  p.gold += payout; v.wagered += bet; v.plays++;
+  p.chips += payout; v.wagered += bet; v.plays++;
   if (payout > bet) v.won += payout - bet;
   if (payout > v.biggest) v.biggest = payout;
   try { env.quest && env.quest('play'); if (payout > bet) env.quest && env.quest('win'); } catch (e) {}
@@ -96,14 +99,14 @@ export function handleVip(path, body, env) {
   const act = path.slice('/api/casino/vip'.length).replace(/^\//, '');
   const { p, cid } = env, cfg = env.cfg() || {}, jp = env.jp(), price = goldPriceOf(cfg);
   vipOf(p);
-  const out = (o) => ({ ok: true, ...o, gold: p.gold, jackpot: jp.pool, profile: env.publicProfile() });
+  const out = (o) => ({ ok: true, ...o, gold: 0, chips: p.chips, jackpot: jp.pool, profile: env.publicProfile() });
 
   if (act === '' || act === 'state') {
-    return out({ price, inRoom: env.inRoom(), chips: p.chips || 0, chipPrice: env.chipPrice, wheel: VWHEEL, plinko: VPLINKO, vipUntil: p.vipUntil || 0, vipFee: env.vipFee(), jpLast: jp.last || null, stats: { ...p.vip }, slots: VSLOT.map((s) => ({ sym: s[0], pay: s[2] })), twoCherry: TWO_CHERRY, bj: bj[cid] ? bjView(bj[cid], bj[cid].done) : null, crash: crash[cid] && !crash[cid].done ? { startTime: crash[cid].startTime, k: crash[cid].k, bet: crash[cid].bet } : null, closed: !!cfg.closed });
+    return out({ price, inRoom: env.inRoom(), chipPrice: env.chipPrice, wheel: VWHEEL, plinko: VPLINKO, vipUntil: p.vipUntil || 0, vipFee: env.vipFee(), jpLast: jp.last || null, stats: { ...p.vip }, slots: VSLOT.map((s) => ({ sym: s[0], pay: s[2] })), twoCherry: TWO_CHERRY, bj: bj[cid] ? bjView(bj[cid], bj[cid].done) : null, crash: crash[cid] && !crash[cid].done ? { startTime: crash[cid].startTime, k: crash[cid].k, bet: crash[cid].bet } : null, closed: !!cfg.closed });
   }
   if (act === 'top') {
-    const rows = Object.values(env.users()).filter((u) => (u.gold || 0) > 0).sort((a, b) => b.gold - a.gold).slice(0, 25)
-      .map((u) => ({ nick: u.nick || 'player', gold: u.gold, biggest: (u.vip && u.vip.biggest) || 0, color: u.color || '', tag: u.tag || '' }));
+    const rows = Object.values(env.users()).filter((u) => (u.chips || 0) > 0).sort((a, b) => b.chips - a.chips).slice(0, 25)
+      .map((u) => ({ nick: u.nick || 'player', chips: u.chips, biggest: (u.vip && u.vip.biggest) || 0, color: u.color || '', tag: u.tag || '' }));
     return { ok: true, rows, jackpot: jp.pool, jpLast: jp.last || null };
   }
   if (cfg.closed) return { error: 'closed', message: 'The casino is closed for now.' };
@@ -154,24 +157,16 @@ export function handleVip(path, body, env) {
     return out({ path, slot, mult, win: payout, bet: t.bet });
   }
 
-  // ---- exchange: Scrolls in, Gold out (the Scrolls are deleted)
-  if (act === 'buy') {
-    const n = Math.floor(Number(body.count) || 0);
-    if (!(n >= 1 && n <= 100000)) return { error: 'bad-amount', message: 'Buy from 1 to 100,000 Gold Chips at a time.' };
-    const cost = price * n;
-    if (cost > p.coins) return { error: 'broke', message: 'That costs ' + cost.toLocaleString('en-US') + ' Scrolls.' };
-    p.coins -= cost; p.gold += n; p.vip.bought += n; p.vip.spent += cost;
-    env.save(); env.flush();
-    return out({ bought: n, cost });
-  }
+  // ---- the old Gold exchange is retired (Poker Chips are bought at the Chip Cashier)
+  if (act === 'buy') return { error: 'retired', message: 'Gold is gone. Buy Poker Chips at the Chip Cashier instead.' };
 
   // ---- Gold-only items
   if (act === 'item') {
     const it = env.goldItem(String(body.itemId || ''));
     if (!it) return { error: 'bad-item' };
     if (p.inventory.includes(it.id)) return { error: 'owned', message: 'You already own that.' };
-    if (p.gold < it.gold) return { error: 'no-gold', message: 'That costs ' + it.gold.toLocaleString('en-US') + ' Gold Chips.' };
-    p.gold -= it.gold; p.inventory.push(it.id); env.save(); env.flush();
+    if (p.chips < it.gold) return { error: 'no-chips', message: 'That costs ' + it.gold.toLocaleString('en-US') + ' chips.' };
+    p.chips -= it.gold; p.inventory.push(it.id); env.save(); env.flush();
     return out({ item: it.id });
   }
 
@@ -220,8 +215,8 @@ export function handleVip(path, body, env) {
     }
     if (op === 'double') {
       if (g.player.length !== 2) return { error: 'bad-action', message: 'You can only double on your first two cards.' };
-      if (p.gold < g.bet) return { error: 'no-gold', message: 'You need ' + g.bet + ' more Gold Chips to double.' };
-      p.gold -= g.bet; g.bet *= 2; g.player.push(g.deck.pop());
+      if (p.chips < g.bet) return { error: 'no-chips', message: 'You need ' + g.bet + ' more chips to double.' };
+      p.chips -= g.bet; g.bet *= 2; g.player.push(g.deck.pop());
       if (handValue(g.player) > 21) { g.done = true; g.result = 'bust'; settle(env, p, g.bet, 0); } else bjSettle(env, p, g);
       env.save(); return out({ bj: bjView(g, true) });
     }

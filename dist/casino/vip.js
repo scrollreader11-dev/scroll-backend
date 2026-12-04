@@ -1,5 +1,5 @@
 /* ============================================================
-   Scrolls Casino — VIP Lounge games (Gold Chips) + the Chip Cashier.
+   Scrolls Casino — VIP Lounge games + the Chip Cashier. Everything here is played with Poker Chips.
    Each machine in the VIP room (east of the Shop) opens its game in a normal
    casino popup. A day pass opens the velvet rope; games only work while you
    stand inside the room. Server: /api/casino/vip/* (casinovip.js).
@@ -10,7 +10,7 @@
   var toast = function (m) { SC.toast(m); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var V = { open: false, tab: '', gold: 0, chips: 0, jackpot: 0, price: 10000, chipPrice: 500, bet: 10, state: null, busy: false };
+  var V = { open: false, tab: '', gold: 0, chips: 0, jackpot: 0, price: 10000, chipPrice: 500, bet: 100, state: null, busy: false };
 
   // ---------------------------------------------------------------- styles (casino look: purple panels, thick outlines, gold)
   var css = document.createElement('style');
@@ -180,7 +180,7 @@
   // ---------------------------------------------------------------- shell: a normal casino popup
   var root = document.createElement('div'); root.id = 'vip'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true');
   root.innerHTML = '<div class="pcard-wrap"><div class="phead"><div class="pico" id="vIco">🎰</div><div class="grow"><h2 id="vTitle">VIP</h2><div class="sub" id="vSub"></div></div>' +
-    '<div class="pbal" id="vBal">🪙 0</div><button class="pclose" id="vClose" aria-label="Close">✕</button></div><div class="pbody" id="vStage"></div></div>';
+    '<div class="pbal" id="vBal">♣ 0</div><button class="pclose" id="vClose" aria-label="Close">✕</button></div><div class="pbody" id="vStage"></div></div>';
   document.body.appendChild(root);
   var fx = document.createElement('canvas'); fx.className = 'vfx'; root.appendChild(fx);
   var $ = function (id) { return document.getElementById(id); };
@@ -190,11 +190,11 @@
   window.addEventListener('keydown', function (e) { if (!V.open) return; if (e.key === 'Escape') { e.preventDefault(); close(); } e.stopPropagation(); }, true);
 
   var VIEWS = {
-    slots: ['🎰', 'Gold Slots', 'Three crowns win the Gold jackpot'], bj: ['🃏', 'VIP Blackjack', 'Dealer hits soft 17 · blackjack pays 6 to 5'],
+    slots: ['🎰', 'VIP Slots', 'Three crowns win the chip jackpot'], bj: ['🃏', 'VIP Blackjack', 'Dealer hits soft 17 · blackjack pays 6 to 5'],
     crash: ['🚀', 'VIP Crash', 'Cash out before it blows'], roulette: ['🎡', 'VIP Roulette', 'Double zero wheel'],
-    dice: ['🎲', 'Gold Dice', 'Pick your odds'], wheel: ['🎯', 'Gold Wheel', 'One spin, up to ×7'], plinko: ['🔻', 'Gold Plinko', 'Up to ×70 on the edges'],
-    exchange: ['🪙', 'Gold Cashier', 'Trade Scrolls for Gold Chips'], chips: ['♣', 'Chip Cashier', 'Poker Chips for the card tables'],
-    rich: ['👑', 'Gold Rich List', 'Who holds the most Gold'], shop: ['🎩', 'Gold Tags', 'Name tags you can only buy with Gold']
+    dice: ['🎲', 'VIP Dice', 'Pick your odds'], wheel: ['🎯', 'VIP Wheel', 'One spin, up to ×7'], plinko: ['🔻', 'VIP Plinko', 'Up to ×70 on the edges'],
+    chips: ['♣', 'Chip Cashier', 'Poker Chips for the card tables'],
+    rich: ['👑', 'Chip Rich List', 'Who holds the most Poker Chips'], shop: ['🎩', 'VIP Tags', 'Name tags you can only buy with chips']
   };
   function inRoom() { try { return !!(SC.inVipRoom && SC.inVipRoom()); } catch (e) { return false; } }
   function open(tab) {
@@ -215,15 +215,14 @@
     });
   }
   function setBal(d) {
-    if (d.gold != null) V.gold = d.gold; if (d.jackpot != null) V.jackpot = d.jackpot; if (d.chips != null) V.chips = d.chips;
+    if (d.jackpot != null) V.jackpot = d.jackpot; if (d.chips != null) V.chips = d.chips;
     if (d.profile) SC.setProfile(d.profile);
     paintBal();
     var jp = $('vJpN'); if (jp) tweenNum(jp, V.jackpot);
   }
   function paintBal() {
     var p = SC.state.profile || {};
-    $('vBal').textContent = V.tab === 'chips' ? '♣ ' + fmt(V.chips) + ' · 📜 ' + fmt(p.coins || 0) : V.tab === 'exchange' ? '🪙 ' + fmt(V.gold) + ' · 📜 ' + fmt(p.coins || 0) : '🪙 ' + fmt(V.gold);
-    var hud = $('goldHud'); if (hud) hud.textContent = fmt(V.gold);
+    $('vBal').textContent = V.tab === 'chips' ? '♣ ' + fmt(V.chips) + ' · 📜 ' + fmt(p.coins || 0) : '♣ ' + fmt(V.chips);
     var ch = $('chipHud'); if (ch) ch.textContent = fmt(V.chips);
   }
   function tweenNum(el, to, fmtFn) {
@@ -236,7 +235,7 @@
     stopCrashLoop(); V.tab = tab; var v = VIEWS[tab] || VIEWS.slots;
     $('vIco').textContent = v[0]; $('vTitle').textContent = v[1]; $('vSub').textContent = v[2]; paintBal();
     stage.innerHTML = ''; stage.scrollTop = 0;
-    ({ slots: viewSlots, bj: viewBj, crash: viewCrash, roulette: viewRoul, dice: viewDice, wheel: viewWheel, plinko: viewPlinko, exchange: viewExchange, chips: viewChips, rich: viewRich, shop: viewShop })[tab]();
+    ({ slots: viewSlots, bj: viewBj, crash: viewCrash, roulette: viewRoul, dice: viewDice, wheel: viewWheel, plinko: viewPlinko, exchange: viewChips, chips: viewChips, rich: viewRich, shop: viewShop })[tab]();
   }
   function add(html) { var d = document.createElement('div'); d.innerHTML = html; stage.appendChild(d); return d; }
   function fail(d) { toast(d.message || (SC.errMsg ? SC.errMsg(d.error) : d.error)); }
@@ -244,22 +243,22 @@
   var CHIPS = [[1, '#5c7cfa'], [5, '#d81b3f'], [25, '#14803f'], [100, '#1b1636'], [500, '#7b2cbf']];
   function betBar(host, extra) {
     var w = document.createElement('div'); w.className = 'vbet';
-    w.innerHTML = '<label for="vBetIn" style="color:var(--mut);font-size:13px">Bet (Gold)</label><input id="vBetIn" type="number" min="1" inputmode="numeric" value="' + V.bet + '">' +
+    w.innerHTML = '<label for="vBetIn" style="color:var(--mut);font-size:13px">Bet (chips)</label><input id="vBetIn" type="number" min="1" inputmode="numeric" value="' + V.bet + '">' +
       CHIPS.map(function (c) { return '<button class="vchip" style="background:' + c[1] + '" data-c="' + c[0] + '" aria-label="Add ' + c[0] + '">+' + c[0] + '</button>'; }).join('') +
       '<button class="btn small dark" data-m="half">½</button><button class="btn small dark" data-m="x2">×2</button><button class="btn small dark" data-m="max">Max</button>' + (extra || '');
     host.appendChild(w);
     var inp = w.querySelector('#vBetIn');
     inp.oninput = function () { V.bet = Math.max(1, Math.floor(+inp.value || 1)); };
     w.querySelectorAll('[data-c]').forEach(function (b) { b.onclick = function () { V.bet = Math.max(1, (+inp.value || 0) + +b.dataset.c); inp.value = V.bet; sfx('chip'); }; });
-    w.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var m = b.dataset.m, v = +inp.value || 1; V.bet = Math.max(1, m === 'half' ? Math.floor(v / 2) : m === 'x2' ? v * 2 : V.gold); inp.value = V.bet; sfx('chip'); }; });
+    w.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var m = b.dataset.m, v = +inp.value || 1; V.bet = Math.max(1, m === 'half' ? Math.floor(v / 2) : m === 'x2' ? v * 2 : V.chips); inp.value = V.bet; sfx('chip'); }; });
     return w;
   }
   function betVal() { var i = $('vBetIn'); return Math.max(1, Math.floor(+(i && i.value) || V.bet || 1)); }
   function msg(el, text, cls) { if (!el) return; el.className = 'vmsg ' + (cls || ''); el.textContent = text; }
   function winMsg(el, d, label) {
-    if (d.win > 0 && d.win > d.bet) { msg(el, (label ? label + ' · ' : '') + '+' + fmt(d.win - d.bet) + ' Gold', 'win'); sfx(d.win >= d.bet * 10 ? 'bigwin' : 'win'); burst(d.win >= d.bet * 10 ? 140 : 40); }
+    if (d.win > 0 && d.win > d.bet) { msg(el, (label ? label + ' · ' : '') + '+' + fmt(d.win - d.bet) + ' chips', 'win'); sfx(d.win >= d.bet * 10 ? 'bigwin' : 'win'); burst(d.win >= d.bet * 10 ? 140 : 40); }
     else if (d.win > 0) msg(el, (label ? label + ' · ' : '') + 'Got ' + fmt(d.win) + ' back', 'push');
-    else { msg(el, (label ? label + ' · ' : '') + '−' + fmt(d.bet) + ' Gold', 'lose'); sfx('lose'); }
+    else { msg(el, (label ? label + ' · ' : '') + '−' + fmt(d.bet) + ' chips', 'lose'); sfx('lose'); }
   }
 
   var parts = [], fxRun = false;
@@ -276,11 +275,11 @@
     if (parts.length) requestAnimationFrame(fxTick); else { fxRun = false; c.clearRect(0, 0, fx.width, fx.height); }
   }
 
-  // ---------------------------------------------------------------- Gold Slots
+  // ---------------------------------------------------------------- VIP Slots
   var SYMS = ['🍒', '🍋', '🔔', '🍀', '7️⃣', '💎', '👑'];
   function viewSlots() {
     var st = V.state || {}, last = st.jpLast;
-    add('<div class="vjp"><div class="l">GOLD JACKPOT</div><div class="n" id="vJpN" data-v="' + V.jackpot + '">' + fmt(Math.floor(V.jackpot)) + '</div><div class="w">' + (last ? 'Last won by ' + esc(last.nick) + ' for ' + fmt(last.amount) + ' Gold' : 'Nobody has hit it yet') + '</div></div>' +
+    add('<div class="vjp"><div class="l">♣ CHIP JACKPOT</div><div class="n" id="vJpN" data-v="' + V.jackpot + '">' + fmt(Math.floor(V.jackpot)) + '</div><div class="w">' + (last ? 'Last won by ' + esc(last.nick) + ' for ' + fmt(last.amount) + ' chips' : 'Nobody has hit it yet') + '</div></div>' +
       '<div class="vmachine"><div class="vreels">' + [0, 1, 2].map(function (i) { return '<div class="vreel"><div class="vstrip" id="vStrip' + i + '"></div></div>'; }).join('') + '<div class="vpay" id="vPay"></div></div></div>');
     betBar(stage);
     add('<div class="vrow"><button class="btn gold" id="vSpin">Spin</button></div><div class="vmsg" id="vSlMsg"></div>');
@@ -308,7 +307,7 @@
   }
   function slotsDone(d) {
     V.busy = false; $('vSpin').disabled = false; setBal(d);
-    if (d.jackpotWon) { $('vPay').classList.add('hit'); msg($('vSlMsg'), '👑 JACKPOT! +' + fmt(d.win) + ' Gold', 'win'); sfx('jackpot'); burst(220); return; }
+    if (d.jackpotWon) { $('vPay').classList.add('hit'); msg($('vSlMsg'), '👑 JACKPOT! +' + fmt(d.win) + ' chips', 'win'); sfx('jackpot'); burst(220); return; }
     if (d.win > 0) $('vPay').classList.add('hit');
     winMsg($('vSlMsg'), d, d.mult ? d.mult + '×' : '');
   }
@@ -349,7 +348,7 @@
     bjPrev = g; $('vDv').textContent = g.dv; $('vPv').textContent = g.pv;
     var ctl = V.bjCtl;
     if (!g.done) {
-      ctl.innerHTML = '<div class="vrow"><button class="btn green" data-a="hit">Hit</button><button class="btn gold" data-a="stand">Stand</button>' + (g.canDouble ? '<button class="btn dark" data-a="double">Double (' + fmt(g.bet) + ')</button>' : '') + '</div><div class="vpick">Bet: <b>' + fmt(g.bet) + ' Gold</b></div>';
+      ctl.innerHTML = '<div class="vrow"><button class="btn green" data-a="hit">Hit</button><button class="btn gold" data-a="stand">Stand</button>' + (g.canDouble ? '<button class="btn dark" data-a="double">Double (' + fmt(g.bet) + ')</button>' : '') + '</div><div class="vpick">Bet: <b>' + fmt(g.bet) + ' chips</b></div>';
       ctl.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { ctl.querySelectorAll('button').forEach(function (x) { x.disabled = true; }); api('vip/bj/' + b.dataset.a, {}).then(function (d) { if (d.error) { fail(d); bjPaint(bjPrev); return; } setBal(d); bjPaint(d.bj); }); }; });
       return;
     }
@@ -383,7 +382,7 @@
   }
   function crashFlying() {
     var g = CR.g;
-    CR.ctl.innerHTML = '<div class="vrow"><button class="btn green" id="vCash">Cash out</button></div><div class="vpick">Bet: <b>' + fmt(g.bet) + ' Gold</b>' + (g.auto ? ' · auto cash out at <b>' + g.auto + '×</b>' : '') + '</div>';
+    CR.ctl.innerHTML = '<div class="vrow"><button class="btn green" id="vCash">Cash out</button></div><div class="vpick">Bet: <b>' + fmt(g.bet) + ' chips</b>' + (g.auto ? ' · auto cash out at <b>' + g.auto + '×</b>' : '') + '</div>';
     $('vCash').onclick = function () { this.disabled = true; api('vip/crash/cashout', { mult: mult() }).then(crashEnd); };
     stopCrashLoop();
     (function frame() { if (!CR.g || CR.g.over) return; var m = mult(); drawCrash(m, performance.now() - g.t0, false); var b = $('vCash'); if (b && !b.disabled) b.textContent = 'Cash out ' + fmt(Math.floor(g.bet * m)); CR.loop = requestAnimationFrame(frame); })();
@@ -395,7 +394,7 @@
     g.over = true; stopCrashLoop(); setBal(d);
     var el = $('vCrM'); if (!el) return;
     if (d.cashed) { drawCrash(d.cashed, Math.log(d.cashed) / g.k, false, d.cashed); el.className = 'vcm'; el.innerHTML = '+' + fmt(d.win - g.bet) + '<small>Cashed out at ' + d.cashed.toFixed(2) + '× · it crashed at ' + d.point.toFixed(2) + '×</small>'; sfx('cash'); burst(d.cashed >= 5 ? 110 : 40); }
-    else { drawCrash(d.point, Math.log(d.point) / g.k, true); el.className = 'vcm bust'; el.innerHTML = 'CRASHED ' + d.point.toFixed(2) + '×<small>' + (d.late ? 'Too late! ' : '') + '−' + fmt(g.bet) + ' Gold</small>'; sfx('boom'); }
+    else { drawCrash(d.point, Math.log(d.point) / g.k, true); el.className = 'vcm bust'; el.innerHTML = 'CRASHED ' + d.point.toFixed(2) + '×<small>' + (d.late ? 'Too late! ' : '') + '−' + fmt(g.bet) + ' chips</small>'; sfx('boom'); }
     CR.hist.unshift(d.point); CR.hist.length = Math.min(CR.hist.length, 14); paintHist();
     CR.g = null; setTimeout(function () { if (V.tab === 'crash' && !CR.g) crashIdle(); }, 600);
   }
@@ -416,7 +415,7 @@
     c.lineTo(X(el), H - pad); c.lineTo(X(0), H - pad); c.closePath(); c.fillStyle = bust ? 'rgba(255,92,108,.22)' : 'rgba(255,209,102,.2)'; c.fill();
     if (cashAt) { var ct = Math.log(cashAt) / k; c.fillStyle = '#2bd576'; c.beginPath(); c.arc(X(ct), Y(cashAt), 7 * dpr, 0, 7); c.fill(); }
     c.font = (28 * dpr) + 'px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(bust ? '💥' : '🚀', X(el), Y(m) - 6 * dpr); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-    var big = $('vCrM'); if (big && !bust && !cashAt && CR.g && !CR.g.over) { big.className = 'vcm'; big.innerHTML = m.toFixed(2) + '×<small>' + fmt(Math.floor(CR.g.bet * m)) + ' Gold if you cash out now</small>'; }
+    var big = $('vCrM'); if (big && !bust && !cashAt && CR.g && !CR.g.over) { big.className = 'vcm'; big.innerHTML = m.toFixed(2) + '×<small>' + fmt(Math.floor(CR.g.bet * m)) + ' chips if you cash out now</small>'; }
   }
 
   // ---------------------------------------------------------------- VIP Roulette (0 and 00)
@@ -486,7 +485,7 @@
     });
   }
 
-  // ---------------------------------------------------------------- Gold Dice
+  // ---------------------------------------------------------------- VIP Dice
   function viewDice() {
     var ch = V.diceChance || 50;
     add('<div class="vbox"><div class="dnum" id="dNum">00.00</div><div class="dbar"><i id="dFill" style="width:' + ch + '%"></i><em id="dMark" style="left:50%"></em></div>' +
@@ -507,7 +506,7 @@
     };
   }
 
-  // ---------------------------------------------------------------- Gold Wheel
+  // ---------------------------------------------------------------- VIP Wheel
   var WCOL = { 0: '#2c2468', 1.2: '#5c7cfa', 2: '#14803f', 3: '#b185ff', 5: '#ff9f1c', 7: '#d81b3f' };
   var WH = { ang: 0, spinning: false };
   function viewWheel() {
@@ -540,7 +539,7 @@
     });
   }
 
-  // ---------------------------------------------------------------- Gold Plinko
+  // ---------------------------------------------------------------- VIP Plinko
   var PL = { balls: [] };
   function viewPlinko() {
     add('<canvas class="vcv" id="gP" width="680" height="560" style="width:min(480px,100%);border-radius:18px;border:4px solid var(--line);background:#191347"></canvas>');
@@ -572,20 +571,6 @@
         if (seg >= pts.length - 1) { ball.x = pts[pts.length - 1].x; ball.y = pts[pts.length - 1].y; drawPl(); PL.balls.splice(PL.balls.indexOf(ball), 1); setTimeout(drawPl, 600); bt.disabled = false; setBal(d); winMsg($('gPMsg'), d, d.mult + '×'); return; }
         var a = pts[seg], b = pts[seg + 1]; ball.x = a.x + (b.x - a.x) * u; ball.y = a.y + (b.y - a.y) * u - Math.sin(u * Math.PI) * 12; if (u < .1 && seg > 0) sfx('tick'); drawPl(); requestAnimationFrame(f); })(t0);
     });
-  }
-
-  // ---------------------------------------------------------------- Gold Cashier (Scrolls → Gold)
-  function viewExchange() {
-    var p = SC.state.profile || {}, price = V.price, can = Math.floor((p.coins || 0) / price);
-    add('<div class="vbox"><div class="vx2"><div><div class="big" id="vXs">📜 ' + fmt(price) + '</div><div class="hint">Scrolls</div></div><div style="font-size:26px">➜</div><div><div class="big g" id="vXg">🪙 1</div><div class="hint">Gold Chip</div></div></div>' +
-      '<div class="vbet"><label for="vXn" style="color:var(--mut);font-size:13px">How many</label><input id="vXn" type="number" min="1" value="1" inputmode="numeric"><button class="btn small dark" data-x="10">10</button><button class="btn small dark" data-x="100">100</button><button class="btn small dark" data-x="max">All I can</button></div>' +
-      '<div class="vrow"><button class="btn gold" id="vXgo">Buy Gold Chips</button></div><div class="vmsg" id="vXmsg"></div>' +
-      '<div class="hint">You can afford ' + fmt(can) + '. Gold Chips can’t be sent to other players or turned back into Scrolls. The Scrolls you trade are deleted.</div></div>');
-    var n = $('vXn');
-    function upd() { var k = Math.max(1, Math.floor(+n.value || 1)); $('vXs').textContent = '📜 ' + fmt(k * price); $('vXg').textContent = '🪙 ' + fmt(k); $('vXgo').disabled = k > can; }
-    n.oninput = upd; stage.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { n.value = b.dataset.x === 'max' ? Math.max(1, can) : b.dataset.x; upd(); sfx('chip'); }; }); upd();
-    $('vXgo').onclick = function () { var k = Math.max(1, Math.floor(+n.value || 1)); this.disabled = true;
-      api('vip/buy', { count: k }).then(function (d) { if (d.error) { fail(d); upd(); return; } setBal(d); sfx('coins'); burst(Math.min(140, 30 + k)); msg($('vXmsg'), '+' + fmt(d.bought) + ' Gold Chips', 'win'); setTimeout(function () { if (V.tab === 'exchange') show('exchange'); }, 1100); }); };
   }
 
   // ---------------------------------------------------------------- Chip Cashier (Scrolls ⇄ Poker Chips): stacks build as you pick, chips fly into your rack
@@ -632,12 +617,12 @@
     paint(true);
   }
 
-  // ---------------------------------------------------------------- Rich list + Gold tags
+  // ---------------------------------------------------------------- Rich list + VIP tags
   function viewRich() {
     var c = add('<div class="hint">Loading…</div>');
     api('vip/top').then(function (d) {
-      if (!d || !d.rows || !d.rows.length) { c.innerHTML = '<div class="hint">Nobody has Gold yet. Be the first.</div>'; return; }
-      c.innerHTML = d.rows.map(function (r, i) { return '<div class="vlr' + (i === 0 ? ' t1' : '') + '"><div class="rk">' + (i === 0 ? '👑' : i + 1) + '</div><div class="nm">' + esc(r.nick) + (r.tag ? ' <small>' + esc(r.tag) + '</small>' : '') + '<br><small>Biggest win ' + fmt(r.biggest) + '</small></div><div class="gv">🪙 ' + fmt(r.gold) + '</div></div>'; }).join('');
+      if (!d || !d.rows || !d.rows.length) { c.innerHTML = '<div class="hint">Nobody has chips yet. Be the first.</div>'; return; }
+      c.innerHTML = d.rows.map(function (r, i) { return '<div class="vlr' + (i === 0 ? ' t1' : '') + '"><div class="rk">' + (i === 0 ? '👑' : i + 1) + '</div><div class="nm">' + esc(r.nick) + (r.tag ? ' <small>' + esc(r.tag) + '</small>' : '') + '<br><small>Biggest win ' + fmt(r.biggest) + '</small></div><div class="gv">♣ ' + fmt(r.chips) + '</div></div>'; }).join('');
     });
   }
   function viewShop() {
@@ -646,9 +631,9 @@
     var g = add('<div class="vshop"></div>').firstChild;
     g.innerHTML = items.map(function (it) {
       var own = inv.indexOf(it.id) >= 0, wearing = p.tag === it.label;
-      return '<div class="vitem"><div class="tg">' + esc(it.label) + '</div><div class="pr">🪙 ' + fmt(it.gold) + ' Gold</div>' +
-        (wearing ? '<button class="btn dark" disabled>Wearing</button>' : own ? '<button class="btn dark" data-eq="' + it.id + '">Wear it</button>' : '<button class="btn gold" data-buy="' + it.id + '"' + (V.gold < it.gold ? ' disabled' : '') + '>Buy</button>') + '</div>';
-    }).join('') || '<div class="hint">No Gold tags yet.</div>';
+      return '<div class="vitem"><div class="tg">' + esc(it.label) + '</div><div class="pr">♣ ' + fmt(it.gold) + ' chips</div>' +
+        (wearing ? '<button class="btn dark" disabled>Wearing</button>' : own ? '<button class="btn dark" data-eq="' + it.id + '">Wear it</button>' : '<button class="btn gold" data-buy="' + it.id + '"' + (V.chips < it.gold ? ' disabled' : '') + '>Buy</button>') + '</div>';
+    }).join('') || '<div class="hint">No VIP tags yet.</div>';
     g.querySelectorAll('[data-buy]').forEach(function (b) { b.onclick = function () { b.disabled = true; api('vip/item', { itemId: b.dataset.buy }).then(function (d) { if (d.error) { fail(d); b.disabled = false; return; } setBal(d); sfx('coins'); burst(70); wear(b.dataset.buy); }); }; });
     g.querySelectorAll('[data-eq]').forEach(function (b) { b.onclick = function () { wear(b.dataset.eq); }; });
   }
@@ -657,7 +642,7 @@
   // ---------------------------------------------------------------- the day pass (velvet rope)
   var pm = document.createElement('div'); pm.id = 'vipPass';
   pm.innerHTML = '<div class="pcard-wrap" style="width:min(440px,100%)"><div class="phead"><div class="pico">🎩</div><div class="grow"><h2>VIP Lounge</h2><div class="sub">Day pass</div></div><button class="pclose" id="vpNo" aria-label="Close">✕</button></div>' +
-    '<div class="pbody" style="text-align:center"><p style="color:var(--mut);margin:0 0 14px;line-height:1.5">Gold Slots with a jackpot, VIP Blackjack, Crash, Roulette, Gold Dice, Gold Wheel and Gold Plinko, live Texas Hold’em, and tables where you can be the dealer.</p>' +
+    '<div class="pbody" style="text-align:center"><p style="color:var(--mut);margin:0 0 14px;line-height:1.5">VIP Slots with a chip jackpot, VIP Blackjack, Crash, Roulette, VIP Dice, Wheel and Plinko, all played with Poker Chips, live Texas Hold’em, and tables where you can be the dealer.</p>' +
     '<div style="background:rgba(0,0,0,.25);border:3px solid var(--line);border-radius:16px;padding:12px;margin-bottom:14px"><div style="color:var(--mut);font-size:13px">Day pass</div><div id="vpFee" style="font-size:30px;font-weight:700;color:var(--gold)">📜 100,000</div><div style="color:var(--mut);font-size:13px">Good for 24 hours. Not refunded.</div></div>' +
     '<button class="btn gold" id="vpBuy">Pay and walk in</button><div id="vpMsg" style="min-height:22px;margin-top:10px;color:var(--red);font-weight:700"></div></div></div>';
   document.body.appendChild(pm);
@@ -690,17 +675,17 @@
   window.addEventListener('keydown', function (e) { if (pm.classList.contains('open')) { if (e.key === 'Escape') pm.classList.remove('open'); e.stopPropagation(); } }, true);
 
   SC.cards = SC.cards || {};
-  function pollRich() { api('vip/top').then(function (d) { if (d && d.rows) SC.cards.rich = d.rows.length ? d.rows.slice(0, 5).map(function (r) { return { n: r.nick, v: '🪙 ' + fmt(r.gold) }; }) : [{ n: 'Nobody yet', v: '' }]; }); }
+  function pollRich() { api('vip/top').then(function (d) { if (d && d.rows) SC.cards.rich = d.rows.length ? d.rows.slice(0, 5).map(function (r) { return { n: r.nick, v: '♣ ' + fmt(r.chips) }; }) : [{ n: 'Nobody yet', v: '' }]; }); }
   setTimeout(pollRich, 4000); setInterval(pollRich, 60000);
 
-  // ---------------------------------------------------------------- HUD: just shows your Gold and chips (no shortcut into the lounge)
+  // ---------------------------------------------------------------- HUD: just shows your Poker Chips (no shortcut into the lounge)
   function hud() {
     var tl = document.querySelector('.hud.tl'); if (!tl || $('goldPill')) return;
-    var pill = document.createElement('div'); pill.className = 'pill'; pill.id = 'goldPill'; pill.title = 'Gold Chips and Poker Chips. Spend them in the VIP Lounge, east of the Shop.';
-    pill.innerHTML = '🪙 <span class="coin" id="goldHud" style="color:#ffd166">0</span> <span style="opacity:.5">·</span> ♣ <span class="coin" id="chipHud">0</span>';
+    var pill = document.createElement('div'); pill.className = 'pill'; pill.id = 'goldPill'; pill.title = 'Poker Chips. Buy them and play in the VIP Lounge, east of the Shop.';
+    pill.innerHTML = '♣ <span class="coin" id="chipHud" style="color:#ffd166">0</span>';
     var coins = tl.querySelector('#coins'), after = coins ? coins.closest('.pill') : null;
     if (after && after.nextSibling) tl.insertBefore(pill, after.nextSibling); else tl.appendChild(pill);
   }
   hud();
-  SC.profileListeners.push(function (p) { if (!p) return; if (p.gold != null) V.gold = p.gold; if (p.chips != null) V.chips = p.chips; var h = $('goldHud'); if (h) h.textContent = fmt(V.gold); var c = $('chipHud'); if (c) c.textContent = fmt(V.chips); if (V.open) paintBal(); });
+  SC.profileListeners.push(function (p) { if (!p) return; if (p.chips != null) V.chips = p.chips; var c = $('chipHud'); if (c) c.textContent = fmt(V.chips); if (V.open) paintBal(); });
 })();

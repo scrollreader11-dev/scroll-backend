@@ -11,7 +11,7 @@ import { join as pathJoin } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { handleMore, liveSnap, liveRestore } from './casinomore.js';
 import { handleArcade } from './casinoarcade.js';
-import { handleVip, goldPriceOf } from './casinovip.js';
+import { handleVip, goldPriceOf, GOLD_TO_CHIPS } from './casinovip.js';
 import './dist/arcade/bannergen.js'; // sets globalThis.SHBanner (custom banners from the Sprite Studio)
 
 const CASINO_FILE = pathJoin(tmpdir(), 'scrollhub-casino.json');
@@ -88,13 +88,23 @@ export async function initCasino() {
   // casino must never overwrite the real one. (The old "one-time reset" here is gone for good: a database
   // error could make it think it had never run, and it wiped everyone.)
   await loadFromKv();
-  if (!kvLoaded) { const retry = setInterval(async () => { await loadFromKv(); if (kvLoaded) { clearInterval(retry); console.log('casino: database back, saves resume'); } }, 15000); }
+  if (!kvLoaded) { const retry = setInterval(async () => { await loadFromKv(); if (kvLoaded) { clearInterval(retry); console.log('casino: database back, saves resume'); goldToChips(); } }, 15000); }
   // Scrolls that were sitting on a poker table or a dealer's bank when the server restarted go back to their owners.
   try {
     let n = 0;
     for (const u of Object.values(casino.users)) { if (!u.escrow) continue; for (const k in u.escrow) { const a = Math.max(0, Math.floor(u.escrow[k] || 0)); if (a) { if (k.charAt(0) === 'c') u.chips = (u.chips || 0) + a; else u.coins += a; n++; } } delete u.escrow; }   // keys starting with c are Poker Chips
     if (n) { save(); flush(); console.log('casino: returned ' + n + ' table balances after restart'); }
   } catch (e) {}
+  goldToChips();
+}
+// Gold Chips are retired: everyone's Gold becomes Poker Chips at the same Scroll value (1 Gold = 20 chips),
+// and the VIP jackpot is scaled the same way. Runs only once the real data has loaded.
+function goldToChips() {
+  if (!kvLoaded) return;
+  let n = 0;
+  for (const u of Object.values(casino.users)) { if (u && Number.isFinite(u.gold) && u.gold > 0) { u.chips = Math.floor((u.chips || 0) + u.gold * GOLD_TO_CHIPS); u.gold = 0; n++; } }
+  if (casino.vipJp && !casino.cfg.jpChips) { casino.vipJp.pool = Math.round(casino.vipJp.pool * GOLD_TO_CHIPS); if (casino.vipJp.last) casino.vipJp.last.amount = Math.round((casino.vipJp.last.amount || 0) * GOLD_TO_CHIPS); }
+  if (n || !casino.cfg.jpChips) { casino.cfg.jpChips = 1; save(); flush(); if (n) console.log('casino: turned Gold into Poker Chips for ' + n + ' players'); }
 }
 // Table money (poker stacks, a dealer's bank, bets in a hand) is mirrored here so a restart can return it.
 export function escrowSet(cid, key, amount) {
@@ -348,7 +358,8 @@ const TIP_MIN_PLAYS = 0, TIP_CAP = 5000000; // allow tipping immediately, up to 
 const tipCap = () => { const v = casino.cfg && casino.cfg.tipCap; return Number.isFinite(v) && v >= 0 ? Math.floor(v) : TIP_CAP; };
 export function grantGold(cid, amount) {
   if (!cid) return null; const p = profileOf(cid); if (!p) return null;
-  p.gold = Math.max(0, Math.floor((p.gold || 0) + (Number(amount) || 0))); save(); flush(); return p.gold;
+  // Gold is retired: this now gives Poker Chips.
+  p.chips = Math.max(0, Math.floor((p.chips || 0) + (Number(amount) || 0))); save(); flush(); return p.chips;
 }
 export function ecoAdmin(op, v) {
   if (op === 'tipcap') { const n = Math.floor(Number(v)); if (!(n >= 0 && n <= 1e12)) return { error: 'bad-value', message: 'Enter 0 or more.' }; casino.cfg.tipCap = n; save(); flush(); }
@@ -357,9 +368,9 @@ export function ecoAdmin(op, v) {
   if (op === 'goldprice') { const n = Math.floor(Number(v)); if (!(n >= 100 && n <= 1e12)) return { error: 'bad-value', message: 'Pick a price of 100 Scrolls or more.' }; casino.cfg.goldPrice = n; save(); flush(); }
   const users = Object.values(casino.users);
   let scrolls = 0, n = 0, over1m = 0, gold = 0, burned = 0;
-  for (const u of users) { const c = Math.max(0, u.coins || 0); scrolls += c; n++; if (c >= 1e6) over1m++; gold += Math.floor(u.gold || 0); burned += (u.vip && u.vip.spent) || 0; }
-  const top = users.filter((u) => (u.coins || 0) > 0).sort((a, b) => b.coins - a.coins).slice(0, 8).map((u) => ({ nick: u.nick || 'player', coins: u.coins, gold: Math.floor(u.gold || 0) }));
-  return { ok: true, scrolls, accounts: n, over1m, top, tutReward: tutReward(), tipCap: tipCap(), gold, burned, burn: { ...(casino.cfg.burn || {}) }, vipFee: vipFee(), passes: users.filter((u) => (u.vipUntil || 0) > Date.now()).length, goldPrice: goldPriceOf(casino.cfg), vipJackpot: casino.vipJp ? Math.floor(casino.vipJp.pool) : 1000 };
+  for (const u of users) { const c = Math.max(0, u.coins || 0); scrolls += c; n++; if (c >= 1e6) over1m++; gold += Math.floor(u.chips || 0); burned += (u.vip && u.vip.spent) || 0; }
+  const top = users.filter((u) => (u.coins || 0) > 0).sort((a, b) => b.coins - a.coins).slice(0, 8).map((u) => ({ nick: u.nick || 'player', coins: u.coins, gold: Math.floor(u.chips || 0) }));
+  return { ok: true, scrolls, accounts: n, over1m, top, tutReward: tutReward(), tipCap: tipCap(), gold, burned, burn: { ...(casino.cfg.burn || {}) }, vipFee: vipFee(), passes: users.filter((u) => (u.vipUntil || 0) > Date.now()).length, goldPrice: goldPriceOf(casino.cfg), vipJackpot: casino.vipJp ? Math.floor(casino.vipJp.pool) : 20000 };
 }
 
 // ---- staff panel helpers (no HTTP here; server.js checks the caller's role first) ----
@@ -611,12 +622,12 @@ export const STORE = [
   { id: 'fx_shimmer', type: 'color', label: '✨ Gold Shimmer (animated)', value: 'fx:shimmer', price: 55000, rarity: 'legendary' },
   { id: 'fx_rainbow', type: 'color', label: '🌈 Rainbow (animated)', value: 'fx:rainbow', price: 90000, rarity: 'mythic' },
   // VIP Lounge name tags: bought with Gold Chips only (see casinovip.js)
-  { id: 'gold_roller', type: 'tag', label: '🪙 High Roller', price: 0, gold: 25, rarity: 'legendary', fx: 'pulse' },
-  { id: 'gold_vip', type: 'tag', label: '🎩 VIP', price: 0, gold: 75, rarity: 'legendary', fx: 'shimmer' },
-  { id: 'gold_whale', type: 'tag', label: '🐋 Whale', price: 0, gold: 200, rarity: 'mythic', fx: 'gold' },
-  { id: 'gold_tycoon', type: 'tag', label: '💼 Tycoon', price: 0, gold: 500, rarity: 'mythic', fx: 'shimmer' },
-  { id: 'gold_bank', type: 'tag', label: '🏦 The Bank', price: 0, gold: 1500, rarity: 'mythic', fx: 'rainbow' },
-  { id: 'gold_king', type: 'tag', label: '👑 Gold King', price: 0, gold: 5000, rarity: 'mythic', fx: 'gold' },
+  { id: 'gold_roller', type: 'tag', label: '🪙 High Roller', price: 0, gold: 500, rarity: 'legendary', fx: 'pulse' },
+  { id: 'gold_vip', type: 'tag', label: '🎩 VIP', price: 0, gold: 1500, rarity: 'legendary', fx: 'shimmer' },
+  { id: 'gold_whale', type: 'tag', label: '🐋 Whale', price: 0, gold: 4000, rarity: 'mythic', fx: 'gold' },
+  { id: 'gold_tycoon', type: 'tag', label: '💼 Tycoon', price: 0, gold: 10000, rarity: 'mythic', fx: 'shimmer' },
+  { id: 'gold_bank', type: 'tag', label: '🏦 The Bank', price: 0, gold: 30000, rarity: 'mythic', fx: 'rainbow' },
+  { id: 'gold_king', type: 'tag', label: '👑 Chip King', price: 0, gold: 100000, rarity: 'mythic', fx: 'gold' },
   // Profile banners (shown behind your name on your profile card).
   { id: 'ban_sunset', type: 'banner', label: '🌅 Sunset Banner', value: 'linear-gradient(135deg,#ff6ec7,#ffa94d)', price: 8000, rarity: 'uncommon' },
   { id: 'ban_ocean', type: 'banner', label: '🌊 Ocean Banner', value: 'linear-gradient(135deg,#4cc9f0,#4361ee)', price: 8000, rarity: 'uncommon' },
@@ -1246,7 +1257,7 @@ function readBody(req) {
 function clampBet(bet, coins) { bet = Math.floor(Number(bet) || 0); return bet; }
 function publicProfile(cid) {
   const p = profileOf(cid);
-  return { coins: p.coins, gold: Math.floor(p.gold || 0), chips: Math.floor(p.chips || 0), chipPrice: CHIP_PRICE, vipUntil: p.vipUntil || 0, vipFee: vipFee(), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
+  return { coins: p.coins, gold: 0, chips: Math.floor(p.chips || 0), chipPrice: CHIP_PRICE, vipUntil: p.vipUntil || 0, vipFee: vipFee(), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
 }
 function recordPlay(p, bet, payout) {
   if (p.tut && p.tut.on && !p.tut.done && bet >= 1) p.tut.n = Math.min(99, (p.tut.n | 0) + 1); // tutorial progress
@@ -1476,7 +1487,7 @@ export async function handleCasino(url, req, res) {
   if (path.startsWith('/api/casino/vip')) {
     const vb = req.method === 'POST' ? await readBody(req) : {};
     const r = handleVip(path, vb, { cid, p, cfg: () => casino.cfg, save, flush, inRoom: () => !vipRoomCheck || vipRoomCheck(cid), chipPrice: CHIP_PRICE, vipFee, passMs: VIP_PASS_MS, burn: burnLog, users: () => casino.users, publicProfile: () => publicProfile(cid), quest: (k) => dqTick(p, k),
-      jp: () => { if (!casino.vipJp || typeof casino.vipJp.pool !== 'number') casino.vipJp = { pool: 1000, last: null }; return casino.vipJp; },
+      jp: () => { if (!casino.vipJp || typeof casino.vipJp.pool !== 'number') casino.vipJp = { pool: 20000, last: null }; return casino.vipJp; },
       goldItem: (id) => { const it = storeItem(id); return it && it.gold ? it : null; }, crashRoll: () => Math.min(250, rollCrashPoint()), crashRate: () => CRASH_K });
     if (r) { sendJson(res, 200, r); return true; }
   }
@@ -1640,7 +1651,7 @@ export async function handleCasino(url, req, res) {
     if (!it) return (sendJson(res, 200, { error: 'bad-item' }), true);
     if (it.staff || it.quest) return (sendJson(res, 200, { error: 'not-for-sale', message: 'You can only earn that one.' }), true);
     if ((itemCfg(it) || {}).off) return (sendJson(res, 200, { error: 'unavailable', message: 'That item is not for sale right now.' }), true);
-    if (it.gold) return (sendJson(res, 200, { error: 'gold-only', message: 'That one is sold in the VIP Lounge for Gold Chips.' }), true);
+    if (it.gold) return (sendJson(res, 200, { error: 'gold-only', message: 'That one is sold in the VIP Lounge for Poker Chips.' }), true);
     if (p.inventory.includes(it.id) || it.price === 0) return (sendJson(res, 200, { error: 'owned', profile: publicProfile(cid) }), true);
     const cost = priceOf(it);
     if (cost > p.coins) return (sendJson(res, 200, { error: 'broke', profile: publicProfile(cid) }), true);

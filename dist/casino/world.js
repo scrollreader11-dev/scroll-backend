@@ -99,7 +99,7 @@
     throne: { box: [-46, -30, 46, 0] }, brazier: { box: [-14, -10, 14, 0] }, vrune: { layer: 'decal' }, vbanner: { layer: 'wall' },
     portal: { box: [-50, -22, 50, 0], act: 'arcade', label: 'Enter ScrollHub Games', ia: [0, 26], pr: -150, ar: 74 },
     vdoor: { layer: 'decal', act: 'vippass', label: 'VIP Lounge: get a day pass', ia: [-40, 0], pr: -120, ar: 80 },
-    vslot: { box: [-28, -40, 28, 0], act: 'vip', tab: 'slots', label: 'Play Gold Slots', ia: [0, 24], pr: -150 },
+    vslot: { box: [-28, -40, 28, 0], act: 'vip', tab: 'slots', label: 'Play VIP Slots', ia: [0, 24], pr: -150 },
     vgame: { box: [-32, -40, 32, 0], act: 'vip', label: 'Play', ia: [0, 26], pr: -160 },
     ptable: { box: [-92, -50, 92, 8], act: 'cards', label: 'Sit down at poker', ia: [0, 40], pr: -150, ar: 110 },
   };
@@ -204,18 +204,18 @@
   add('rug', 3010, 1800, { w: 200, h: 150, text: 'VIP', col: '#4a0d18', size: 26 });
   [2990, 3070, 3150, 3230].forEach(function (x, i) { add('vslot', x, 1640, { v: i, tab: 'slots' }); });
   add('crash', 3480, 1652, { act: 'vip', tab: 'crash', label: 'Play VIP Crash' });
-  var vipRich = add('board', 3800, 1556, { title: '👑 GOLD RICH LIST', act: 'vip', tab: 'rich', label: 'See the Gold rich list', footer: 'press E for the full list', rows: [] });
-  add('atm', 3990, 1630, { act: 'vip', tab: 'exchange', label: 'Buy Gold Chips' }); add('atm', 4070, 1630, { act: 'vip', tab: 'exchange', label: 'Buy Gold Chips' });
-  add('wardrobe', 4210, 1640, { act: 'vip', tab: 'shop', label: 'Buy Gold tags' });
+  var vipRich = add('board', 3800, 1556, { title: '👑 CHIP RICH LIST', act: 'vip', tab: 'rich', label: 'See the chip rich list', footer: 'press E for the full list', rows: [] });
+  add('atm', 3990, 1630, { act: 'vip', tab: 'chips', label: 'Buy Poker Chips' }); add('atm', 4070, 1630, { act: 'vip', tab: 'chips', label: 'Buy Poker Chips' });
+  add('wardrobe', 4210, 1640, { act: 'vip', tab: 'shop', label: 'Buy VIP tags' });
   var pokerObjs = [add('ptable', 3250, 1830, { table: 'p1' }), add('ptable', 3560, 1830, { table: 'p2' }), add('ptable', 3870, 1830, { table: 'p3' })];
   add('blackjack', 3150, 2040, { act: 'vip', tab: 'bj', label: 'Play VIP Blackjack', v: 4 });
   add('roulette', 3500, 2040, { act: 'vip', tab: 'roulette', label: 'Play VIP Roulette', v: 3 });
   var dealerObjs = [add('blackjack', 3850, 2040, { act: 'cards', table: 'd1', label: 'Be the Dealer (table 1)', v: 5 }), add('blackjack', 4180, 2040, { act: 'cards', table: 'd2', label: 'Be the Dealer (table 2)', v: 6 })];
   add('plant', 2920, 1580); add('plant', 2920, 2080); add('plant', 4280, 2080); add('pillar', 4280, 1830);
   // VIP-only games and the Poker Chip cashier
-  add('vgame', 4060, 1840, { k: 'dice', tab: 'dice', label: 'Play Gold Dice' });
-  add('vgame', 4170, 1840, { k: 'wheel', tab: 'wheel', label: 'Spin the Gold Wheel' });
-  add('vgame', 3320, 2040, { k: 'plinko', tab: 'plinko', label: 'Play Gold Plinko' });
+  add('vgame', 4060, 1840, { k: 'dice', tab: 'dice', label: 'Play VIP Dice' });
+  add('vgame', 4170, 1840, { k: 'wheel', tab: 'wheel', label: 'Spin the VIP Wheel' });
+  add('vgame', 3320, 2040, { k: 'plinko', tab: 'plinko', label: 'Play VIP Plinko' });
   add('vgame', 2990, 1990, { k: 'chips', tab: 'chips', label: 'Chip Cashier: buy Poker Chips' });
 
   // --- The Owner Vault. Everyone can see the small hatch in The Vault; the big hall below it (rows 44+) is never drawn for
@@ -1252,8 +1252,8 @@
     A.rr(c, x - 14, y - 40, 28, 10, 3); c.fillStyle = '#a3182f'; c.fill();
     c.strokeStyle = '#e9c46a'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 28, y - 66); c.lineTo(x + 36, y - 66); c.lineTo(x + 36, y - 86); c.stroke(); c.beginPath(); c.arc(x + 36, y - 89, 4, 0, 7); c.fillStyle = '#c81e3a'; c.fill();
   }
-  // VIP-only game cabinets (Gold Dice, Gold Wheel, Gold Plinko) and the Chip Cashier.
-  var VG = { dice: ['GOLD DICE', '#2bd576', '#0f5132'], wheel: ['GOLD WHEEL', '#ff9f1c', '#6b3a00'], plinko: ['GOLD PLINKO', '#b185ff', '#3b1f7a'], chips: ['♣ CHIPS', '#ffd166', '#5c3d00'] };
+  // VIP-only game cabinets (VIP Dice, Wheel, Plinko) and the Chip Cashier.
+  var VG = { dice: ['VIP DICE', '#2bd576', '#0f5132'], wheel: ['VIP WHEEL', '#ff9f1c', '#6b3a00'], plinko: ['VIP PLINKO', '#b185ff', '#3b1f7a'], chips: ['♣ CHIPS', '#ffd166', '#5c3d00'] };
   function drawVipGame(o) {
     var x = o.x, y = o.y, c = ctx, t = tnow, V = VG[o.k] || VG.dice, W = 64, H = 112;
     A.ell(c, x, y + 2, 34, 9); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill();
