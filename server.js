@@ -34,6 +34,7 @@ import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
 import { relinkAccount, accountId } from './auth.js';
 import { recoveryStatus, recoveryCheck, recoveryRun } from './recovery.js';
+import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
 import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost } from './discord.js';
@@ -763,6 +764,9 @@ async function handleAdmin(req, res, body, who) {
   if (action === 'recover') {
     if (who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
     const op = String(body.op || '');
+    if (op === 'bkstate') return sendJson(res, 200, { ok: true, ...backupState(), list: await gitList().catch(() => []) });
+    if (op === 'bkgit') return sendJson(res, 200, await gitBackupNow());
+    if (op === 'bkgitrestore') { try { const o = parseBackup(await gitFetch(String(body.path || ''))); audit(who, 'backup.restore', '', 'GitHub ' + body.path); return sendJson(res, 200, await restoreAll(o)); } catch (e) { return sendJson(res, 200, { error: 'failed', message: e.message }); } }
     if (op === 'oldstatus') return sendJson(res, 200, { ok: true, ...recoveryStatus() });
     if (op === 'oldcheck') return sendJson(res, 200, await recoveryCheck());
     if (op === 'oldrun') { logEvent('coins', 'Recovery', 'Bringing back old database'); return sendJson(res, 200, await recoveryRun()); }
@@ -2969,6 +2973,21 @@ const httpServer = createServer(async (req, res) => {
   if (url === '/api/staff/act' && req.method === 'POST') return handleStaff(req, res);
   if ((url === '/api/racing/start' || url === '/api/racing/finish') && req.method === 'POST') return handleRacing(req, res, url);
   if (url === '/api/admin/gameimg' && req.method === 'POST') return handleGameImg(req, res);
+  // Full backups (owner only): download everything, or upload a backup file to restore it.
+  if (url === '/api/admin/fullbackup' && req.method === 'GET') {
+    const who = await resolveSession(req).catch(() => null);
+    if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
+    try { const gz = await dumpGz(); res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename="scrollhub-backup-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json.gz"', 'Cache-Control': 'no-store', 'Content-Length': gz.length }); return res.end(gz); }
+    catch (e) { return sendJson(res, 500, { error: 'backup-failed', message: e.message }); }
+  }
+  if (url === '/api/admin/fullrestore' && req.method === 'POST') {
+    const who = await resolveSession(req).catch(() => null);
+    if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
+    const bits = []; let n = 0;
+    req.on('data', (d) => { n += d.length; if (n > 300 * 1048576) req.destroy(); else bits.push(d); });
+    req.on('end', async () => { try { const o = parseBackup(Buffer.concat(bits)); audit(who, 'backup.restore', '', o.count + ' items from ' + o.at); sendJson(res, 200, await restoreAll(o)); } catch (e) { sendJson(res, 200, { error: 'bad-file', message: e.message }); } });
+    return;
+  }
   if (url.startsWith('/ci/')) return serveGameImg(req, res, url);
   // Which commit is live (Render sets RENDER_GIT_COMMIT). Open /api/version to check a deploy.
   if (url === '/api/version') {

@@ -139,6 +139,42 @@
 
   // ---------- Backup and export ----------
   P.backup = function (host) {
+    // ---- Full backup: every account, Scroll, item, outfit, gim, map, picture, message and setting
+    var fullFile = h('input', { type: 'file', accept: '.gz,.json,application/gzip,application/json', hidden: true }), fmsg = h('div', { class: 'ss', style: 'margin-top:8px' });
+    function bb(label, fn, o) { var b = btn(label, function () { fn(b); }, o); return b; }
+    host.appendChild(card('Full backup', 'One file with EVERYTHING players have: accounts, Scrolls, Gold, items, outfits and gims, Sprite Studio creations, game maps, pictures, friends, messages, chat and every setting. Keep it somewhere safe, like your computer or Google Drive. Video files are not inside (they stay in your video storage).', [
+      h('div', { class: 'adm-row wrap' }, [
+        bb('Download everything', function (b) {
+          b.disabled = true; fmsg.textContent = 'Making the backup…';
+          fetch('/api/admin/fullbackup', { headers: { Authorization: 'Bearer ' + Hub.token() }, cache: 'no-store' }).then(function (r) {
+            if (!r.ok) return r.json().then(function (j) { throw new Error((j && (j.message || j.error)) || 'http ' + r.status); });
+            var name = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'scrollhub-backup.json.gz';
+            return r.blob().then(function (bl) { var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000); fmsg.textContent = 'Saved ' + name + ' (' + Math.round(bl.size / 1024) + ' KB). Keep it safe: it has everyone\'s data.'; });
+          }).catch(function (e) { fmsg.textContent = 'Backup failed: ' + e.message; }).then(function () { b.disabled = false; });
+        }, { primary: true }),
+        bb('Restore from a backup file', function () { fullFile.click(); }, { ghost: true })
+      ]), fmsg, fullFile
+    ]));
+    fullFile.addEventListener('change', function () {
+      var f = fullFile.files && fullFile.files[0]; fullFile.value = ''; if (!f) return;
+      confirmBox('Restore everything from "' + f.name + '"?', 'Every account, Scroll, item, creation and setting goes back to what this file has. Anything newer is replaced. The site restarts when it finishes (about a minute).', 'Restore everything').then(function (ok) {
+        if (!ok) return; fmsg.textContent = 'Uploading and restoring…';
+        Hub.api('/api/admin/fullrestore', { raw: f }).then(function (r) { if (r && r.ok) { fmsg.textContent = 'Restored ' + r.restored + ' items. The site is restarting: this page reloads in 30 seconds.'; setTimeout(function () { location.reload(); }, 30000); } else fmsg.textContent = (r && (r.message || r.error)) || 'Restore failed.'; });
+      });
+    });
+    // ---- daily copies on a private GitHub repo
+    var gbox = h('div');
+    host.appendChild(card('Daily backups on GitHub', 'A copy of the full backup every day, kept in a PRIVATE GitHub repo (the newest 30). If the database ever locks again, nothing is lost.', gbox));
+    function paintGit() {
+      post({ action: 'recover', op: 'bkstate' }).then(function (x) {
+        Hub.clear(gbox); if (!x || !x.ok) { gbox.appendChild(empty((x && (x.message || x.error)) || 'Could not check.')); return; }
+        if (!x.git) { gbox.appendChild(h('div', { class: 'ss', text: 'Not set up yet. In Render → Environment add GITHUB_BACKUP_REPO (your private repo, like scrollreader11-dev/scrollhub-backups) and GITHUB_BACKUP_TOKEN (a GitHub token that can write to that repo only).' })); return; }
+        gbox.appendChild(h('div', { class: 'ss', text: 'Saving to ' + x.repo + '. ' + (x.lastGit ? 'Last copy: ' + x.lastGit.name + ' (' + x.lastGit.kb + ' KB).' : '') + (x.lastGitError ? ' Last problem: ' + x.lastGitError : '') }));
+        gbox.appendChild(h('div', { class: 'adm-row', style: 'margin:8px 0' }, [bb('Back up to GitHub now', function (b) { b.disabled = true; post({ action: 'recover', op: 'bkgit' }).then(function (r) { b.disabled = false; r && r.ok ? Hub.toast('Saved ' + r.name) : toastErr(r); paintGit(); }); }, { primary: true })]));
+        (x.list || []).forEach(function (f) { gbox.appendChild(h('div', { class: 'adm-pr' }, [h('div', { class: 'sp' }, [h('div', { class: 'nn mono', text: f.name }), h('div', { class: 'ss', text: f.kb + ' KB' })]), bb('Restore', function (b) { confirmBox('Restore everything from ' + f.name + '?', 'Every account, Scroll, item, creation and setting goes back to this copy. The site restarts when it finishes.', 'Restore everything').then(function (ok) { if (ok) { b.disabled = true; post({ action: 'recover', op: 'bkgitrestore', path: f.path }).then(function (r) { r && r.ok ? Hub.toast('Restored. The site is restarting.') : toastErr(r); }); } }); }, { ghost: true })])); });
+      });
+    }
+    paintGit();
     var file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
     host.appendChild(card('Export', 'Downloads one file with your site settings, scheduled announcements, custom games, the audit log and traffic totals. It never includes passwords, keys, or the teacher link.', h('div', { class: 'adm-row' }, [btn('Download backup', function (b) { K.busy(b, post({ action: 'backup.export' })).then(function (r) { if (!r || !r.ok) return toastErr(r); var blob = new Blob([JSON.stringify(r.file, null, 2)], { type: 'application/json' }), a = h('a', { href: URL.createObjectURL(blob), download: 'scrollhub-backup-' + new Date().toISOString().slice(0, 10) + '.json' }); document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); Hub.toast('Backup downloaded'); }); }, { primary: true, icon: 'download' })])));
     host.appendChild(card('Restore settings', 'Loads the site settings from a backup file you exported earlier: maintenance, school options, season, site look, game switches, schedule and branding. Accounts, Scrolls and items are not touched.', [file, h('div', { class: 'adm-row' }, [btn('Choose a backup file', function () { file.click(); })])]));
