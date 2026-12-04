@@ -10,11 +10,16 @@ import crypto from 'node:crypto';
 const KV_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
 const KV_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const kvEnabled = !!(KV_URL && KV_TOKEN);
+const kvHealth = { ok: true, error: '', at: 0, lastOk: 0 };
 async function kv(cmd) {
   if (!kvEnabled) return null;
-  const r = await fetch(KV_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + KV_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) });
-  if (!r.ok) throw new Error('kv ' + r.status);
-  const j = await r.json();
+  let r, j;
+  try {
+    r = await fetch(KV_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + KV_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) });
+    j = await r.json().catch(() => null);
+  } catch (e) { Object.assign(kvHealth, { ok: false, error: 'no answer: ' + e.message, at: Date.now() }); throw e; }
+  if (!r.ok || (j && j.error)) { Object.assign(kvHealth, { ok: false, error: 'HTTP ' + r.status + ' ' + String((j && j.error) || '').slice(0, 200), at: Date.now() }); throw new Error('kv ' + r.status + ' ' + ((j && j.error) || '')); }
+  kvHealth.ok = true; kvHealth.lastOk = Date.now();
   if (j && j.error) throw new Error('kv ' + j.error);   // e.g. a request limit: never read that as "no such account"
   return j ? j.result : null;
 }
@@ -352,6 +357,13 @@ export async function handleAuth(url, req, res) {
 
   // Is this username taken? The sign-in screen asks as you type, so its button can say
   // "Sign in" for a name that exists and "Create account" for a new one.
+  // Shows whether the database is answering, and its last error (no secrets).
+  if (path === '/api/auth/dbstatus') {
+    let live = 'skipped';
+    if (kvEnabled) { try { await kv(['PING']); live = 'answering'; } catch (e) { live = 'refusing'; } }
+    sendJson(res, 200, { ok: true, database: kvEnabled ? live : 'not set up', lastError: kvHealth.error, lastErrorAt: kvHealth.at ? new Date(kvHealth.at).toISOString() : null, lastOkAt: kvHealth.lastOk ? new Date(kvHealth.lastOk).toISOString() : null });
+    return true;
+  }
   if (path === '/api/auth/exists' && req.method === 'GET') {
     const username = normUser(new URL(req.url || url, 'http://x').searchParams.get('u'));
     if (!USER_RE.test(username)) { sendJson(res, 200, { ok: true, valid: false, exists: false }); return true; }
