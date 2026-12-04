@@ -10,6 +10,7 @@ import { join as pathJoin } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { handleMore, liveSnap, liveRestore } from './casinomore.js';
 import { handleArcade } from './casinoarcade.js';
+import { handleVip, goldPriceOf } from './casinovip.js';
 import './dist/arcade/bannergen.js'; // sets globalThis.SHBanner (custom banners from the Sprite Studio)
 
 const CASINO_FILE = pathJoin(tmpdir(), 'scrollhub-casino.json');
@@ -59,7 +60,7 @@ export function relImg(u) {
   return m ? m[1] : s;
 }
 function fixImgs(p) { if (p) { if (p.avatar) p.avatar = relImg(p.avatar); if (p.banner_url) p.banner_url = relImg(p.banner_url); } }
-function load(raw) { try { const d0 = JSON.parse(raw); if (d0 && Array.isArray(d0.custom)) { casino.custom = d0.custom; syncCustomStore(); } if (d0 && Array.isArray(d0.subs)) casino.subs = d0.subs; if (d0 && d0.subBlock && typeof d0.subBlock === 'object') casino.subBlock = d0.subBlock; if (d0 && d0.likes && typeof d0.likes === 'object') casino.likes = d0.likes; if (d0 && d0.trusted && typeof d0.trusted === 'object') casino.trusted = d0.trusted; if (d0 && d0.survey && typeof d0.survey === 'object') casino.survey = d0.survey; } catch (e) {} try { const d = JSON.parse(raw); if (d && d.users) { casino.users = d.users; for (const k in casino.users) fixImgs(casino.users[k]); } if (d && 'gotd' in d) casino.gotd = d.gotd; if (d && d.codes) casino.codes = d.codes; if (d && d.tour) casino.tour = d.tour; if (d && d.jackpot) casino.jackpot = d.jackpot; if (d && Array.isArray(d.rigs)) casino.rigs = d.rigs; if (d && Array.isArray(d.rigLog)) casino.rigLog = d.rigLog; if (d && d.cfg) casino.cfg = { closed: false, maxBet: 0, minBet: 0, maxPayout: 0, games: {}, ...d.cfg, games: { ...(d.cfg.games || {}) } }; } catch (e) {} }
+function load(raw) { try { const d0 = JSON.parse(raw); if (d0 && Array.isArray(d0.custom)) { casino.custom = d0.custom; syncCustomStore(); } if (d0 && Array.isArray(d0.subs)) casino.subs = d0.subs; if (d0 && d0.subBlock && typeof d0.subBlock === 'object') casino.subBlock = d0.subBlock; if (d0 && d0.likes && typeof d0.likes === 'object') casino.likes = d0.likes; if (d0 && d0.trusted && typeof d0.trusted === 'object') casino.trusted = d0.trusted; if (d0 && d0.survey && typeof d0.survey === 'object') casino.survey = d0.survey; } catch (e) {} try { const d = JSON.parse(raw); if (d && d.users) { casino.users = d.users; for (const k in casino.users) fixImgs(casino.users[k]); } if (d && 'gotd' in d) casino.gotd = d.gotd; if (d && d.codes) casino.codes = d.codes; if (d && d.tour) casino.tour = d.tour; if (d && d.jackpot) casino.jackpot = d.jackpot; if (d && d.vipJp && typeof d.vipJp.pool === 'number') casino.vipJp = d.vipJp; if (d && Array.isArray(d.rigs)) casino.rigs = d.rigs; if (d && Array.isArray(d.rigLog)) casino.rigLog = d.rigLog; if (d && d.cfg) casino.cfg = { closed: false, maxBet: 0, minBet: 0, maxPayout: 0, games: {}, ...d.cfg, games: { ...(d.cfg.games || {}) } }; } catch (e) {} }
 export async function initCasino() {
   try { if (fs.existsSync(CASINO_FILE)) load(fs.readFileSync(CASINO_FILE, 'utf8')); } catch (e) {}
   try { const s = await kvGet('sh:casino'); if (s) load(s); } catch (e) { console.log('kv casino load failed:', e.message); }
@@ -78,7 +79,7 @@ export async function initCasino() {
 }
 let dirty = false;
 let rigDry = false, rigPlays = null, rigPending = []; // owner rigging tool: see the Rigging section
-function blob() { return JSON.stringify({ users: casino.users, gotd: casino.gotd, codes: casino.codes, tour: casino.tour, jackpot: casino.jackpot, custom: casino.custom, cfg: casino.cfg, rigs: casino.rigs, rigLog: casino.rigLog.slice(-120), subBlock: casino.subBlock, trusted: casino.trusted, survey: casino.survey, likes: casino.likes, subs: casino.subs }); }
+function blob() { return JSON.stringify({ users: casino.users, gotd: casino.gotd, codes: casino.codes, tour: casino.tour, jackpot: casino.jackpot, vipJp: casino.vipJp, custom: casino.custom, cfg: casino.cfg, rigs: casino.rigs, rigLog: casino.rigLog.slice(-120), subBlock: casino.subBlock, trusted: casino.trusted, survey: casino.survey, likes: casino.likes, subs: casino.subs }); }
 function save() { dirty = true; if (rigDry) return; try { fs.writeFileSync(CASINO_FILE, blob()); } catch (e) {} }
 async function flush() { if (!dirty) return; dirty = false; try { await kvSet('sh:casino', blob()); } catch (e) { dirty = true; } }
 setInterval(flush, 8000);
@@ -233,14 +234,19 @@ export function grantCoins(cid, amount) {
 // ---- Economy limits and health (owner panel > Economy)
 const TIP_MIN_PLAYS = 25, TIP_CAP = 50000;
 const tipCap = () => { const v = casino.cfg && casino.cfg.tipCap; return Number.isFinite(v) && v >= 0 ? Math.floor(v) : TIP_CAP; };
+export function grantGold(cid, amount) {
+  if (!cid) return null; const p = profileOf(cid); if (!p) return null;
+  p.gold = Math.max(0, Math.floor((p.gold || 0) + (Number(amount) || 0))); save(); flush(); return p.gold;
+}
 export function ecoAdmin(op, v) {
   if (op === 'tipcap') { const n = Math.floor(Number(v)); if (!(n >= 0 && n <= 1e12)) return { error: 'bad-value', message: 'Enter 0 or more.' }; casino.cfg.tipCap = n; save(); flush(); }
   if (op === 'tut') { const n = Math.floor(Number(v)); if (!(n >= 0 && n <= 1e9)) return { error: 'bad-value', message: 'Enter 0 or more.' }; casino.cfg.tutReward = n; save(); flush(); }
+  if (op === 'goldprice') { const n = Math.floor(Number(v)); if (!(n >= 100 && n <= 1e12)) return { error: 'bad-value', message: 'Pick a price of 100 Scrolls or more.' }; casino.cfg.goldPrice = n; save(); flush(); }
   const users = Object.values(casino.users);
-  let scrolls = 0, n = 0, over1m = 0;
-  for (const u of users) { const c = Math.max(0, u.coins || 0); scrolls += c; n++; if (c >= 1e6) over1m++; }
-  const top = users.filter((u) => (u.coins || 0) > 0).sort((a, b) => b.coins - a.coins).slice(0, 8).map((u) => ({ nick: u.nick || 'player', coins: u.coins }));
-  return { ok: true, scrolls, accounts: n, over1m, top, tutReward: tutReward(), tipCap: tipCap() };
+  let scrolls = 0, n = 0, over1m = 0, gold = 0, burned = 0;
+  for (const u of users) { const c = Math.max(0, u.coins || 0); scrolls += c; n++; if (c >= 1e6) over1m++; gold += Math.floor(u.gold || 0); burned += (u.vip && u.vip.spent) || 0; }
+  const top = users.filter((u) => (u.coins || 0) > 0).sort((a, b) => b.coins - a.coins).slice(0, 8).map((u) => ({ nick: u.nick || 'player', coins: u.coins, gold: Math.floor(u.gold || 0) }));
+  return { ok: true, scrolls, accounts: n, over1m, top, tutReward: tutReward(), tipCap: tipCap(), gold, burned, goldPrice: goldPriceOf(casino.cfg), vipJackpot: casino.vipJp ? Math.floor(casino.vipJp.pool) : 1000 };
 }
 
 // ---- staff panel helpers (no HTTP here; server.js checks the caller's role first) ----
@@ -491,6 +497,13 @@ export const STORE = [
   { id: 'fx_pulse', type: 'color', label: '💫 Pulse Glow (animated)', value: 'fx:pulse', price: 40000, rarity: 'legendary' },
   { id: 'fx_shimmer', type: 'color', label: '✨ Gold Shimmer (animated)', value: 'fx:shimmer', price: 55000, rarity: 'legendary' },
   { id: 'fx_rainbow', type: 'color', label: '🌈 Rainbow (animated)', value: 'fx:rainbow', price: 90000, rarity: 'mythic' },
+  // VIP Lounge name tags: bought with Gold Chips only (see casinovip.js)
+  { id: 'gold_roller', type: 'tag', label: '🪙 High Roller', price: 0, gold: 25, rarity: 'legendary', fx: 'pulse' },
+  { id: 'gold_vip', type: 'tag', label: '🎩 VIP', price: 0, gold: 75, rarity: 'legendary', fx: 'shimmer' },
+  { id: 'gold_whale', type: 'tag', label: '🐋 Whale', price: 0, gold: 200, rarity: 'mythic', fx: 'gold' },
+  { id: 'gold_tycoon', type: 'tag', label: '💼 Tycoon', price: 0, gold: 500, rarity: 'mythic', fx: 'shimmer' },
+  { id: 'gold_bank', type: 'tag', label: '🏦 The Bank', price: 0, gold: 1500, rarity: 'mythic', fx: 'rainbow' },
+  { id: 'gold_king', type: 'tag', label: '👑 Gold King', price: 0, gold: 5000, rarity: 'mythic', fx: 'gold' },
   // Profile banners (shown behind your name on your profile card).
   { id: 'ban_sunset', type: 'banner', label: '🌅 Sunset Banner', value: 'linear-gradient(135deg,#ff6ec7,#ffa94d)', price: 8000, rarity: 'uncommon' },
   { id: 'ban_ocean', type: 'banner', label: '🌊 Ocean Banner', value: 'linear-gradient(135deg,#4cc9f0,#4361ee)', price: 8000, rarity: 'uncommon' },
@@ -1013,7 +1026,7 @@ function ensureLook(p) {
   for (const k of LOOK_SLOTS) if (typeof p.look[k] !== 'string') p.look[k] = LOOK_DEFAULT[k];
   return p.look;
 }
-function ownsItem(p, it) { return !!it && ((it.price === 0 && !it.staff && !it.quest) || p.inventory.includes(it.id)); }
+function ownsItem(p, it) { return !!it && ((it.price === 0 && !it.staff && !it.quest && !it.gold) || p.inventory.includes(it.id)); }
 // Resolved look values the renderer needs (ids -> draw keys).
 function lookValues(p) {
   const l = ensureLook(p); const out = {};
@@ -1120,7 +1133,7 @@ function readBody(req) {
 function clampBet(bet, coins) { bet = Math.floor(Number(bet) || 0); return bet; }
 function publicProfile(cid) {
   const p = profileOf(cid);
-  return { coins: p.coins, lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
+  return { coins: p.coins, gold: Math.floor(p.gold || 0), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
 }
 function recordPlay(p, bet, payout) {
   if (p.tut && p.tut.on && !p.tut.done && bet >= 1) p.tut.n = Math.min(99, (p.tut.n | 0) + 1); // tutorial progress
@@ -1347,6 +1360,13 @@ export async function handleCasino(url, req, res) {
     if (max && bet > max) { sendJson(res, 200, { error: 'max-bet', max, message: 'The table limit is ' + max + ' Scrolls.' }); return true; }
     if (min && bet > 0 && bet < min) { sendJson(res, 200, { error: 'min-bet', min, message: 'The minimum bet is ' + min + ' Scrolls.' }); return true; }
   }
+  if (path.startsWith('/api/casino/vip')) {
+    const vb = req.method === 'POST' ? await readBody(req) : {};
+    const r = handleVip(path, vb, { cid, p, cfg: () => casino.cfg, save, flush, users: () => casino.users, publicProfile: () => publicProfile(cid), quest: (k) => dqTick(p, k),
+      jp: () => { if (!casino.vipJp || typeof casino.vipJp.pool !== 'number') casino.vipJp = { pool: 1000, last: null }; return casino.vipJp; },
+      goldItem: (id) => { const it = storeItem(id); return it && it.gold ? it : null; }, crashRoll: () => Math.min(250, rollCrashPoint()), crashRate: () => CRASH_K });
+    if (r) { sendJson(res, 200, r); return true; }
+  }
   if (path.startsWith('/api/casino/g/')) {
     const mb = req.method === 'POST' ? await readBody(req) : {};
     const ar = handleArcade(path, mb, { cid, p, cfg: () => casino.cfg, save, publicProfile: () => publicProfile(cid), users: () => casino.users, quest: (k) => dqTick(p, k) });
@@ -1507,6 +1527,7 @@ export async function handleCasino(url, req, res) {
     if (!it) return (sendJson(res, 200, { error: 'bad-item' }), true);
     if (it.staff || it.quest) return (sendJson(res, 200, { error: 'not-for-sale', message: 'You can only earn that one.' }), true);
     if ((itemCfg(it) || {}).off) return (sendJson(res, 200, { error: 'unavailable', message: 'That item is not for sale right now.' }), true);
+    if (it.gold) return (sendJson(res, 200, { error: 'gold-only', message: 'That one is sold in the VIP Lounge for Gold Chips.' }), true);
     if (p.inventory.includes(it.id) || it.price === 0) return (sendJson(res, 200, { error: 'owned', profile: publicProfile(cid) }), true);
     const cost = priceOf(it);
     if (cost > p.coins) return (sendJson(res, 200, { error: 'broke', profile: publicProfile(cid) }), true);
@@ -1525,7 +1546,7 @@ export async function handleCasino(url, req, res) {
     if (!it || !ownsItem(p, it)) return (sendJson(res, 200, { error: 'not-owned' }), true);
     if (it.type === 'emote') return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); // emotes are used, not equipped
     if (LOOK_SLOTS.includes(it.type)) ensureLook(p)[it.type] = it.id;
-    else if (it.type === 'tag') { p.tag = it.label; if (it.custom || it.staff || it.quest) p.titleFx = it.fx || ''; }
+    else if (it.type === 'tag') { p.tag = it.label; if (it.custom || it.staff || it.quest || it.gold) p.titleFx = it.fx || ''; }
     else if (it.type === 'banner') p.banner = it.ref || it.value;
     else if (it.type === 'avatar') p.avatarFx = it.value;
     else if (it.type === 'titlefx') p.titleFx = it.value;

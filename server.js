@@ -28,7 +28,7 @@ import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom } from './bedwa
 import { worldIdentity, bwStats, hasProfile, grantPyramid } from './casino.js';
 import { tableState, tableControl } from './casinotables.js';
 import { setChatCheck, setIpFn, recent as chatRecent } from './chatguard.js';
-import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trustList, isTrusted, questEvent, questsView, questClaim, surveyState, surveySubmit, surveyAdmin, surveySet, subBlockSet, subBlockList, hallSprites, hallMapSubs, subPending, subLatest, subList, subGet, subDecide, tourAdmin, rigList, rigAdd, rigDelete, rigClear, rigToggle, casinoCfgGet, casinoCfgSet, adminPlayerOp, PLAYER_OPS, handleCasino, initCasino, getCosmetics, handleBattleUpgrade, grantCoins, buildAchievements, setGotdOverride, getGotdOverride, createEventCode, listEventCodes, deleteEventCode, grantEveryone, setTourPrizes, endTournamentNow, tournamentState, publicUserCard, coinRank, setProfileImage, setProfileMeta, getProfileMeta, adminStoreList, adminProfile, adminSetCoins, adminGiveItem, adminGiveAllItems, adminTakeItem, adminClearInventory, adminSetField, adminResetProfile, walletCoins, ecoAdmin } from './casino.js';
+import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trustList, isTrusted, questEvent, questsView, questClaim, surveyState, surveySubmit, surveyAdmin, surveySet, subBlockSet, subBlockList, hallSprites, hallMapSubs, subPending, subLatest, subList, subGet, subDecide, tourAdmin, rigList, rigAdd, rigDelete, rigClear, rigToggle, casinoCfgGet, casinoCfgSet, adminPlayerOp, PLAYER_OPS, handleCasino, initCasino, getCosmetics, handleBattleUpgrade, grantCoins, buildAchievements, setGotdOverride, getGotdOverride, createEventCode, listEventCodes, deleteEventCode, grantEveryone, setTourPrizes, endTournamentNow, tournamentState, publicUserCard, coinRank, setProfileImage, setProfileMeta, getProfileMeta, adminStoreList, adminProfile, adminSetCoins, adminGiveItem, adminGiveAllItems, adminTakeItem, adminClearInventory, adminSetField, adminResetProfile, walletCoins, ecoAdmin, grantGold } from './casino.js';
 import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan } from './auth.js';
@@ -758,6 +758,14 @@ async function handleAdmin(req, res, body, who) {
   // Economy health and limits (changing them is owner only).
   if (action === 'eco') {
     const op = String(body.op || '');
+    if (op === 'givegold') {
+      const amount = Math.max(-10000000, Math.min(10000000, Math.floor(Number(body.amount) || 0)));
+      const acct = await accountByName(String(body.username || ''));
+      if (!acct) return sendJson(res, 200, { error: 'no-account', message: 'No account with that username.' });
+      const bal = grantGold(acct.id, amount);
+      logEvent('coins', acct.username, (amount >= 0 ? '+' : '') + amount + ' Gold Chips');
+      return sendJson(res, 200, { ok: true, username: acct.username, gold: bal });
+    }
     if (op && op !== 'state' && who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
     const r = ecoAdmin(op, body.value);
     if (r.ok && op && op !== 'state') logEvent('coins', 'Economy', op + ' set to ' + body.value);
