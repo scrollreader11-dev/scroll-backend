@@ -137,7 +137,7 @@ async function createSession(acct) {
   const token = crypto.randomBytes(24).toString('hex');
   const sess = { id: acct.id, username: acct.username, iat: Date.now(), exp: Date.now() + SESSION_MS };
   sessions.set(token, sess);
-  try { await kvSet(sessKey(token), JSON.stringify(sess)); } catch (e) {}
+  try { await kv(['SET', sessKey(token), JSON.stringify(sess), 'PX', String(SESSION_MS)]); } catch (e) {}   // expires with the session
   return token;
 }
 async function loadSession(token) {
