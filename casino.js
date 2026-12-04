@@ -5,6 +5,7 @@
 // Identity = sh_cid / sh_nick cookies (same as chat).
 // ============================================================
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join as pathJoin } from 'node:path';
 import { WebSocketServer } from 'ws';
@@ -45,6 +46,14 @@ export async function kvSet(key, value) {
   if (j && j.error) throw new Error('kv set ' + j.error);
 }
 
+async function kvCmd(cmd, path = '') {
+  if (!kvEnabled) return null;
+  const r = await fetch(KV_URL + path, { method: 'POST', headers: { Authorization: 'Bearer ' + KV_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || (j && j.error)) throw new Error('kv ' + r.status + ' ' + ((j && j.error) || ''));
+  if (path === '/pipeline') { const bad = (j || []).find((x) => x && x.error); if (bad) throw new Error('kv ' + bad.error); return j; }
+  return j ? j.result : null;
+}
 const casino = { users: {}, gotd: null, codes: {}, tour: null, custom: [], subs: [], subBlock: {}, trusted: {}, survey: null, likes: {}, rigs: [], rigLog: [], cfg: { closed: false, maxBet: 0, minBet: 0, maxPayout: 0, games: {} } }; // cid -> profile; gotd override; event codes; weekly tournament
 const TUT_PLAYS = 3, TUT_REWARD = 5000, TUT_VER = 2;   // was 1,000,000: every new account got a million, which flooded the economy
 // Owner-adjustable tour settings (admin panel > Site controls): on/off, reward, and a version that replays it for everyone.
@@ -102,33 +111,53 @@ export function vipPassUntil(cid) { const p = casino.users[cid]; return p ? (p.v
 export function walletName(cid) { const p = casino.users[cid]; return p ? (p.nick || 'player') : 'player'; }
 let dirty = false;
 let rigDry = false, rigPlays = null, rigPending = []; // owner rigging tool: see the Rigging section
+function blobMeta() { const o = JSON.parse(blob()); delete o.users; return JSON.stringify(o); }
 function blob() { return JSON.stringify({ users: casino.users, gotd: casino.gotd, codes: casino.codes, tour: casino.tour, jackpot: casino.jackpot, vipJp: casino.vipJp, custom: casino.custom, cfg: casino.cfg, rigs: casino.rigs, rigLog: casino.rigLog.slice(-120), subBlock: casino.subBlock, trusted: casino.trusted, survey: casino.survey, likes: casino.likes, subs: casino.subs }); }
 function save() { dirty = true; if (rigDry) return; try { fs.writeFileSync(CASINO_FILE, blob()); } catch (e) {} }
-let kvLoaded = !kvEnabled, lastBak = 0;
+let kvLoaded = !kvEnabled;
+// Every player is saved on their own (hash sh:cu, one field per player), and only when their profile changed.
+// Sending everyone at once on every save is what used up the database's monthly allowance.
+const savedHash = new Map();   // id -> md5 of what the database has for that player
+const md5 = (x) => createHash('md5').update(x).digest('hex');
 async function loadFromKv() {
   if (!kvEnabled) { kvLoaded = true; return; }
   try {
     const s = await kvGet('sh:casino');
-    if (s) load(s);
+    const h = await kvCmd(['HGETALL', 'sh:cu']);
+    if (s) load(s);                                    // settings, codes, jackpot… (and, in the old format, the players)
+    if (Array.isArray(h) && h.length) {
+      const users = {};
+      for (let i = 0; i < h.length; i += 2) { try { users[h[i]] = JSON.parse(h[i + 1]); fixImgs(users[h[i]]); savedHash.set(h[i], md5(h[i + 1])); } catch (e) {} }
+      casino.users = users;
+    } else if (Object.keys(casino.users).length) { dirty = true; console.log('casino: moving ' + Object.keys(casino.users).length + ' players to per-player saves'); }
     kvLoaded = true;
-    // Keep a copy of what we started from, plus rolling backups (see flush).
-    if (s && Object.keys(casino.users).length) { try { await kvSet('sh:casino:boot', s); } catch (e) {} }
   } catch (e) { console.log('casino: database read failed, holding saves:', e.message); }
 }
+let flushing = false;
 async function flush() {
-  if (!dirty) return;
-  if (!kvLoaded) return;                         // never write before the real data was read
-  dirty = false;
+  if (!dirty || !kvLoaded || flushing || !kvEnabled) return;
+  flushing = true; dirty = false;
   try {
-    const b = blob(); await kvSet('sh:casino', b);
-    // Rolling backups: one every 3 hours, eight kept (a full day).
-    if (Date.now() - lastBak > 3 * 3600 * 1000 && Object.keys(casino.users).length) { lastBak = Date.now(); try { await kvSet('sh:casino:bak:' + Math.floor(Date.now() / (3 * 3600 * 1000)) % 8, b); } catch (e) {} }
-  } catch (e) { dirty = true; }
+    await kvSet('sh:casino', blobMeta());              // small: no players inside (skipped when unchanged)
+    const sets = [], dels = [];
+    for (const id in casino.users) { const j = JSON.stringify(casino.users[id]), hh = md5(j); if (savedHash.get(id) !== hh) sets.push([id, j, hh]); }
+    for (const id of savedHash.keys()) if (!(id in casino.users)) dels.push(id);
+    for (let i = 0; i < sets.length; i += 100) {
+      const part = sets.slice(i, i + 100);
+      await kvCmd([['HSET', 'sh:cu', ...part.flatMap((x) => [x[0], x[1]])]], '/pipeline');
+      for (const x of part) savedHash.set(x[0], x[2]);
+    }
+    if (dels.length) { await kvCmd([['HDEL', 'sh:cu', ...dels]], '/pipeline'); dels.forEach((id) => savedHash.delete(id)); }
+    // A full backup twice a day.
+    const lb = (casino.cfg && casino.cfg.lastBackupAt) || 0;
+    if (Date.now() - lb > 12 * 3600 * 1000 && Object.keys(casino.users).length) { casino.cfg.lastBackupAt = Date.now(); try { await kvSet('sh:casino:bak:' + Math.floor(Date.now() / (12 * 3600 * 1000)) % 4, blob()); } catch (e) {} dirty = true; }
+  } catch (e) { dirty = true; console.log('casino: save failed:', e.message); }
+  flushing = false;
 }
 // Owner tool: list the backups and bring one back.
 export async function casinoBackups() {
   const out = [];
-  for (const k of ['sh:casino', 'sh:casino:boot', ...Array.from({ length: 8 }, (_, i) => 'sh:casino:bak:' + i)]) {
+  for (const k of ['sh:casino:boot', ...Array.from({ length: 8 }, (_, i) => 'sh:casino:bak:' + i)]) {
     try { const v = await kvGet(k); if (!v) continue; const d = JSON.parse(v); const us = Object.values(d.users || {}); out.push({ key: k, users: us.length, scrolls: us.reduce((a, u) => a + Math.max(0, u.coins || 0), 0), top: us.sort((a, b) => (b.coins || 0) - (a.coins || 0)).slice(0, 3).map((u) => (u.nick || 'player') + ' ' + (u.coins || 0)) }); } catch (e) {}
   }
   return out;
@@ -137,7 +166,7 @@ export async function casinoRestore(key) {
   if (!/^sh:casino(:boot|:bak:[0-7])$/.test(key)) return { error: 'bad-key' };
   const v = await kvGet(key); if (!v) return { error: 'empty', message: 'That backup is empty.' };
   try { await kvSet('sh:casino:before-restore', blob()); } catch (e) {}
-  casino.users = {}; load(v); kvLoaded = true; dirty = true; save(); await flush();
+  casino.users = {}; load(v); const had = [...savedHash.keys()]; savedHash.clear(); had.forEach((id) => savedHash.set(id, 'stale')); kvLoaded = true; dirty = true; save(); await flush();
   return { ok: true, users: Object.keys(casino.users).length };
 }
 // Owner tool: casino profiles that carry a name, so an account that lost its link can be pointed back at its old one.

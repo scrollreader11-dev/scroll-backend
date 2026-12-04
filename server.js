@@ -1,3 +1,4 @@
+import './kvguard.js';   // must stay first: guards and meters every database call
 import { randomBytes, createHash } from 'node:crypto';
 import * as nfs from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -136,6 +137,7 @@ async function kvGet(key) {
   });
   if (!r.ok) throw new Error('kv get ' + r.status);
   const j = await r.json();
+  if (j && j.error) throw new Error('kv get ' + j.error);
   return j && typeof j.result === 'string' ? j.result : null;
 }
 async function kvSet(key, value) {
@@ -155,7 +157,7 @@ async function kvFlush() {
     if (_stateDirty) { _stateDirty = false; await kvSet('sh:state', JSON.stringify({ settings: admin.settings, bansByIp: admin.bansByIp, stats, customGames: admin.customGames, chatOwners: admin.chatOwners, audit: admin.audit, notes: admin.notes })); }
   } catch (e) { _stateDirty = true; }
   try {
-    if (_chatDirty) { _chatDirty = false; const trimmed = {}; for (const k in chat.messages) trimmed[k] = (chat.messages[k] || []).slice(-800); await kvSet('sh:chat', JSON.stringify({ channels: chat.channels, messages: trimmed, rev: chat.rev, announcements: chat.announcements })); }
+    if (_chatDirty) { _chatDirty = false; const trimmed = {}; for (const k in chat.messages) trimmed[k] = (chat.messages[k] || []).slice(-300); await kvSet('sh:chat', JSON.stringify({ channels: chat.channels, messages: trimmed, rev: chat.rev, announcements: chat.announcements })); }
   } catch (e) { _chatDirty = true; }
 }
 setInterval(kvFlush, 60000);
@@ -2163,7 +2165,7 @@ async function socialFlush() {
   try { await kvSet('sh:blocked', JSON.stringify(blockedData)); } catch (e) { _socialDirty = true; }
   try { await kvSet('sh:reports', JSON.stringify(reports.slice(-200))); } catch (e) { _socialDirty = true; }
 }
-setInterval(socialFlush, 60000);
+setInterval(socialFlush, 300000);
 try { const s = await kvGet('sh:friends'); if (s) Object.assign(friendsData, JSON.parse(s)); } catch (e) {}
 try { const s = await kvGet('sh:dms'); if (s) Object.assign(dms, JSON.parse(s)); } catch (e) {}
 try { const s = await kvGet('sh:dmreads'); if (s) Object.assign(dmReads, JSON.parse(s)); } catch (e) {}
