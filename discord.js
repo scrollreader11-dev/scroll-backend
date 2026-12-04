@@ -64,7 +64,7 @@ export async function initDiscord(deps) {
   ensureGlobal();
   ensureModHQ();
   ensureVoiceChannels();
-  setInterval(flush, 12000);
+  setInterval(flush, 60000);
 }
 // Every server should have somewhere to talk. Servers that lost (or never had) a voice channel get one.
 function ensureVoiceChannels() {

@@ -39,7 +39,8 @@ kvGet(KEY).then((s) => { if (s) load(s); }).catch((e) => console.log('gamemaps k
 let dirty = false;
 function blob() { return JSON.stringify(store); }
 export function save() { dirty = true; try { fs.writeFileSync(FILE, blob()); } catch (e) {} }
-setInterval(() => { if (!dirty) return; dirty = false; kvSet(KEY, blob()).catch(() => { dirty = true; }); }, 8000);
+setInterval(() => { if (!dirty) return; dirty = false; kvSet(KEY, blob()).catch(() => { dirty = true; }); }, 120000);
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { if (dirty) { dirty = false; kvSet(KEY, blob()).catch(() => {}); } });
 
 // ---- settings: push into the shared game rules
 export function applySettings() {

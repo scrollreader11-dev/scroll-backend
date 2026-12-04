@@ -147,7 +147,7 @@ export function profilesByNick(name) {
     .map(([id, u]) => ({ id, coins: u.coins || 0, gold: Math.floor(u.gold || 0), items: (u.inventory || []).length, plays: (u.stats && u.stats.plays) || 0, peak: (u.stats && u.stats.peak) || 0 }))
     .sort((a, b) => b.coins - a.coins);
 }
-setInterval(flush, 8000);
+setInterval(flush, 60000);   // once a minute (plus on shutdown): the free database plan has a request allowance
 export { flush as flushCasino };
 // Flush on shutdown so a redeploy doesn't drop the last few seconds.
 for (const sig of ['SIGTERM', 'SIGINT']) {

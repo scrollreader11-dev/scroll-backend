@@ -157,7 +157,7 @@ async function kvFlush() {
     if (_chatDirty) { _chatDirty = false; const trimmed = {}; for (const k in chat.messages) trimmed[k] = (chat.messages[k] || []).slice(-800); await kvSet('sh:chat', JSON.stringify({ channels: chat.channels, messages: trimmed, rev: chat.rev, announcements: chat.announcements })); }
   } catch (e) { _chatDirty = true; }
 }
-setInterval(kvFlush, 12000);
+setInterval(kvFlush, 60000);
 
 const admin = {
   settings: { maintenance: false, redirect: '', announcement: '', schoolMode: false, schoolSet: 'blooket' },
@@ -2159,7 +2159,7 @@ async function socialFlush() {
   try { await kvSet('sh:blocked', JSON.stringify(blockedData)); } catch (e) { _socialDirty = true; }
   try { await kvSet('sh:reports', JSON.stringify(reports.slice(-200))); } catch (e) { _socialDirty = true; }
 }
-setInterval(socialFlush, 8000);
+setInterval(socialFlush, 60000);
 try { const s = await kvGet('sh:friends'); if (s) Object.assign(friendsData, JSON.parse(s)); } catch (e) {}
 try { const s = await kvGet('sh:dms'); if (s) Object.assign(dms, JSON.parse(s)); } catch (e) {}
 try { const s = await kvGet('sh:dmreads'); if (s) Object.assign(dmReads, JSON.parse(s)); } catch (e) {}
@@ -3090,7 +3090,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
 });
 // Best-effort final flush so the last messages aren't lost on shutdown.
 for (const sig of ['SIGTERM', 'SIGINT']) {
-  process.on(sig, async () => { try { await kvFlush(); } catch {} process.exit(0); });
+  process.on(sig, async () => { try { await Promise.all([kvFlush(), socialFlush()]); } catch {} setTimeout(() => process.exit(0), 3000); });   // give the casino, videos and maps time to save too
 }
 
 

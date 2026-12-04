@@ -42,7 +42,8 @@ function save() { dirty = true; }
 setInterval(async () => {
   if (!dirty) return; dirty = false;
   try { await kvSet('sh:videos', JSON.stringify({ list: V.list.slice(0, 2000), vbans: V.vbans })); } catch (e) { dirty = true; }
-}, 4000).unref();
+}, 60000).unref();
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { if (dirty) { dirty = false; kvSet('sh:videos', JSON.stringify({ list: V.list.slice(0, 2000), vbans: V.vbans })).catch(() => {}); } });
 
 export async function initVideos(deps) {
   kvGet = deps.kvGet || kvGet; kvSet = deps.kvSet || kvSet; logEvent = deps.logEvent || logEvent; durable = !!deps.durable;

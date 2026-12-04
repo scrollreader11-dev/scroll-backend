@@ -21,7 +21,7 @@ export async function createPush(deps) {
     try { nfs.writeFileSync(FILE, body); } catch {}
     try { await kvSet('sh:push', body); } catch { dirty = true; }
   }
-  setInterval(flush, 15000).unref();
+  setInterval(flush, 60000).unref();
 
   let v = (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) ? { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY } : (admin.settings.vapid || null);
   if (!v || !v.publicKey) { v = webpush.generateVAPIDKeys(); admin.settings.vapid = v; try { await saveState(); } catch {} }
