@@ -32,6 +32,7 @@ import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trus
 import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
 import { relinkAccount, accountId } from './auth.js';
+import { recoveryStatus, recoveryCheck, recoveryRun } from './recovery.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
 import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost } from './discord.js';
@@ -760,6 +761,9 @@ async function handleAdmin(req, res, body, who) {
   if (action === 'recover') {
     if (who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
     const op = String(body.op || '');
+    if (op === 'oldstatus') return sendJson(res, 200, { ok: true, ...recoveryStatus() });
+    if (op === 'oldcheck') return sendJson(res, 200, await recoveryCheck());
+    if (op === 'oldrun') { logEvent('coins', 'Recovery', 'Bringing back old database'); return sendJson(res, 200, await recoveryRun()); }
     if (op === 'backups') return sendJson(res, 200, { ok: true, list: await casinoBackups() });
     if (op === 'restore') { const r = await casinoRestore(String(body.key || '')); logEvent('coins', 'Recovery', 'Restored casino from ' + body.key); return sendJson(res, 200, r); }
     if (op === 'lookup') { const u = String(body.username || ''); return sendJson(res, 200, { ok: true, current: await accountId(u).catch(() => null), profiles: profilesByNick(u) }); }
