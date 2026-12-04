@@ -15,7 +15,7 @@ function gate(env, game, bet) {
   if (cfg.closed) return { error: 'closed', message: 'The casino is closed for now.' };
   const g = (cfg.games && cfg.games[game]) || {};
   if (g.off) return { error: 'disabled', message: (MORE_NAMES[game] || 'This game') + ' is switched off right now.' };
-  const max = g.max || cfg.maxBet || 5000; // 5,000 unless the owner set a limit
+  const max = g.max || cfg.maxBet || 0; // no limit unless the owner set one
   if (max && bet > max) return { error: 'max-bet', max, message: 'The table limit is ' + max + ' Scrolls.' };
   const min = g.min || cfg.minBet || 0;
   if (min && bet < min) return { error: 'min-bet', min, message: 'The minimum bet is ' + min + ' Scrolls.' };

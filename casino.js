@@ -17,7 +17,7 @@ const START_COINS = 1000;
 const DAILY_COINS = 750;
 const DAILY_MS = 20 * 3600 * 1000; // claimable every 20h
 // Casino limits used when the Owner panel leaves them at 0. The owner can still set other numbers there.
-const DEFAULT_MAX_BET = 5000;     // biggest bet allowed on one play
+const DEFAULT_MAX_BET = 0;        // no limit on one bet unless the owner sets one in casino settings
 const DEFAULT_MAX_WIN = 25000;    // biggest payout from one play (the slots progressive jackpot is separate)
 export function maxBetFor(game) { const cf = casino.cfg || {}, gc = (cf.games && game && cf.games[game]) || {}; return gc.max || cf.maxBet || DEFAULT_MAX_BET; }
 export function maxWin() { return (casino.cfg && casino.cfg.maxPayout) || DEFAULT_MAX_WIN; }
@@ -1026,7 +1026,7 @@ export function walletCoins(cid) { const p = casino.users[cid]; return p ? p.coi
 export function walletBet(cid, bet) {
   const p = profileOf(cid); bet = Math.floor(Number(bet) || 0);
   if (bet < 1) return { error: 'bad-bet' };
-  if (bet > maxBetFor()) return { error: 'max-bet' };
+  const mx = maxBetFor(); if (mx && bet > mx) return { error: 'max-bet', max: mx };
   if (bet > p.coins) return { error: 'broke' };
   p.coins -= bet; save(); return { ok: true, coins: p.coins };
 }
