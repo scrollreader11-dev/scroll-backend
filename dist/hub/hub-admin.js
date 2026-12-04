@@ -418,6 +418,29 @@
 
   // ---------- economy (owner) ----------
   PANES.economy = function (host) {
+    // Gems + economy health
+    var eco = h('div'), gPrice = inp('Scrolls per Gem', { type: 'number', inputmode: 'numeric' }), gUser = inp('Username'), gAmt = inp('Gems (minus takes away)', { type: 'number', inputmode: 'numeric' });
+    var tCap = inp('Scrolls a player can send per day', { type: 'number', inputmode: 'numeric' }), tTut = inp('Tutorial reward', { type: 'number', inputmode: 'numeric' });
+    function paintEco(x) {
+      Hub.clear(eco); if (!x || !x.ok) { eco.appendChild(empty('Could not load the economy.')); return; }
+      gPrice.value = x.price; tCap.value = x.tipCap; tTut.value = x.tutReward;
+      var avg = x.accounts ? Math.round(x.scrolls / x.accounts) : 0;
+      eco.appendChild(h('div', { class: 'ss', style: 'margin-bottom:8px', text: Hub.num(x.scrolls) + ' Scrolls exist across ' + Hub.num(x.accounts) + ' accounts (about ' + Hub.num(avg) + ' each). ' + Hub.num(x.over1m) + ' accounts have a million or more. ' + Hub.num(x.gems) + ' Gems exist, and Gem buying has destroyed ' + Hub.num(x.burned) + ' Scrolls so far.' }));
+      if (x.tutReward > 20000) eco.appendChild(h('div', { class: 'ss', style: 'color:#ff8a8a;margin-bottom:8px', text: 'The tutorial pays ' + Hub.num(x.tutReward) + ' Scrolls to every new account. That is the main way Scrolls flood in, because anyone can make a new account. Set it to 5,000 or less below.' }));
+      if (x.top && x.top.length) eco.appendChild(h('div', { class: 'adm-list' }, x.top.map(function (u) { return h('div', { class: 'adm-pr' }, [h('div', { class: 'sp' }, [h('div', { class: 'nn', text: u.nick }), h('div', { class: 'ss', text: Hub.num(u.coins) + ' Scrolls, ' + Hub.num(u.gems) + ' Gems' })])]); })));
+    }
+    function loadEco() { post({ action: 'gems', op: 'state' }).then(paintEco); }
+    function setEco(op, el, msg) { return function (b) { busy(b, post({ action: 'gems', op: op, value: Number(el.value) })).then(function (x) { if (x && x.ok) { Hub.toast(msg); paintEco(x); } else toastErr(x); }); }; }
+    host.appendChild(card('Economy health', 'How many Scrolls and Gems exist, and who holds the most.', eco));
+    host.appendChild(card('Gems', 'The rare currency. Players buy Gems with Scrolls in the casino Shop, and those Scrolls are destroyed. Gems cannot be bet or sent between players.', [
+      h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:160px' }, gPrice), btn('Set Gem price', setEco('price', gPrice, 'Gem price saved'))]),
+      h('div', { class: 'adm-row wrap', style: 'margin-top:8px' }, [h('div', { style: 'flex:1;min-width:130px' }, gUser), h('div', { style: 'flex:1;min-width:130px' }, gAmt), btn('Give Gems', function (b) { var n = Math.floor(Number(gAmt.value)); if (!gUser.value.trim() || !n) { Hub.toast('Enter a username and an amount', { bad: true }); return; } busy(b, post({ action: 'gems', op: 'give', username: gUser.value.trim(), amount: n })).then(function (x) { if (x && x.ok) { Hub.toast(x.username + ' now has ' + Hub.num(x.gems) + ' Gems'); loadEco(); } else toastErr(x); }); })])
+    ]));
+    host.appendChild(card('Scroll limits', 'These stop new or alt accounts from farming free Scrolls and passing them on.', [
+      h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:160px' }, tCap), btn('Save limit', setEco('tipcap', tCap, 'Daily send limit saved'))]),
+      h('div', { class: 'adm-row wrap', style: 'margin-top:8px' }, [h('div', { style: 'flex:1;min-width:160px' }, tTut), btn('Save reward', setEco('tut', tTut, 'Tutorial reward saved'))])
+    ]));
+    loadEco();
     var all = inp('Amount', { type: 'number', inputmode: 'numeric' });
     host.appendChild(card('Give Scrolls to everyone', 'An event gift. Lands on every account, online or not.', h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:160px' }, all), btn('Give to all accounts', function (b) { var n = Math.floor(Number(all.value)); if (!(n > 0)) { Hub.toast('Enter an amount first', { bad: true }); return; } confirmBox('Give ' + Hub.num(n) + ' Scrolls to everyone?', 'Every account receives this amount.', 'Give').then(function (ok) { if (ok) busy(b, post({ action: 'giveallaccounts', amount: n })).then(function (x) { x && x.ok ? Hub.toast('Sent to ' + Hub.num(x.count) + ' accounts') : toastErr(x); }); }); }, { primary: true })])));
     // codes

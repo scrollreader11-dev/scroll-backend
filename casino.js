@@ -42,7 +42,7 @@ export async function kvSet(key, value) {
 }
 
 const casino = { users: {}, gotd: null, codes: {}, tour: null, custom: [], subs: [], subBlock: {}, trusted: {}, survey: null, likes: {}, rigs: [], rigLog: [], cfg: { closed: false, maxBet: 0, minBet: 0, maxPayout: 0, games: {} } }; // cid -> profile; gotd override; event codes; weekly tournament
-const TUT_PLAYS = 3, TUT_REWARD = 1000000, TUT_VER = 2;
+const TUT_PLAYS = 3, TUT_REWARD = 5000, TUT_VER = 2;   // was 1,000,000: every new account got a million, which flooded the economy
 // Owner-adjustable tour settings (admin panel > Site controls): on/off, reward, and a version that replays it for everyone.
 const tutOn = () => !(casino.cfg && casino.cfg.tutOn === false);
 const tutReward = () => { const v = casino.cfg && casino.cfg.tutReward; return Number.isFinite(v) && v >= 0 ? Math.floor(v) : TUT_REWARD; };
@@ -230,6 +230,30 @@ export function grantCoins(cid, amount) {
   return p.coins;
 }
 
+// ---- Gems: the rare currency. Bought with Scrolls (those Scrolls are destroyed), spent on Gem-only items.
+// Gems can't be bet, tipped or traded, so the casino and alt accounts can't make more of them.
+const GEM_PRICE = 100000;
+const TIP_MIN_PLAYS = 25, TIP_CAP = 50000;
+const tipCap = () => { const v = casino.cfg && casino.cfg.tipCap; return Number.isFinite(v) && v >= 0 ? Math.floor(v) : TIP_CAP; };
+export const gemPrice = () => { const v = casino.cfg && casino.cfg.gemPrice; return Number.isFinite(v) && v >= 1000 ? Math.floor(v) : GEM_PRICE; };
+export function grantGems(cid, amount) {
+  if (!cid) return null;
+  const p = profileOf(cid); if (!p) return null;
+  p.gems = Math.max(0, Math.floor((p.gems | 0) + (Number(amount) || 0)));
+  save(); flush();
+  return p.gems;
+}
+export function gemsAdmin(op, v) {
+  if (op === 'price') { const n = Math.floor(Number(v)); if (!(n >= 1000 && n <= 1e12)) return { error: 'bad-value', message: 'Pick a price from 1,000 to 1,000,000,000,000 Scrolls.' }; casino.cfg.gemPrice = n; save(); flush(); }
+  if (op === 'tipcap') { const n = Math.floor(Number(v)); if (!(n >= 0 && n <= 1e12)) return { error: 'bad-value', message: 'Enter 0 or more.' }; casino.cfg.tipCap = n; save(); flush(); }
+  if (op === 'tut') { const n = Math.floor(Number(v)); if (!(n >= 0 && n <= 1e9)) return { error: 'bad-value', message: 'Enter 0 or more.' }; casino.cfg.tutReward = n; save(); flush(); }
+  const users = Object.values(casino.users);
+  let scrolls = 0, gems = 0, burned = 0, n = 0, over1m = 0;
+  for (const u of users) { const c = Math.max(0, u.coins || 0); scrolls += c; gems += u.gems | 0; burned += (u.stats && u.stats.gemSpent) || 0; n++; if (c >= 1e6) over1m++; }
+  const top = users.filter((u) => (u.coins || 0) > 0).sort((a, b) => b.coins - a.coins).slice(0, 8).map((u) => ({ nick: u.nick || 'player', coins: u.coins, gems: u.gems | 0 }));
+  return { ok: true, price: gemPrice(), scrolls, gems, burned, accounts: n, over1m, top, tutReward: tutReward(), tipCap: tipCap(), startCoins: (casino.cfg && casino.cfg.startCoins) || START_COINS };
+}
+
 // ---- staff panel helpers (no HTTP here; server.js checks the caller's role first) ----
 export function adminStoreList() { return STORE.map((it) => ({ id: it.id, type: it.type, label: it.label, price: it.price, rarity: it.rarity || 'common' })); }
 export function adminProfile(cid) {
@@ -299,6 +323,7 @@ function currentWeekKey() {
   return d.toISOString().slice(0, 10); // the week's Monday (UTC)
 }
 function weekEndsAt(weekKey) { return Date.parse(weekKey + 'T00:00:00Z') + 7 * 86400000; }
+const TOUR_GEMS = [10, 5, 2]; // Gems for the week's top three, on top of the Scroll prizes
 function ensureTour() { if (!casino.tour) casino.tour = { weekKey: currentWeekKey(), prizes: [50000, 25000, 10000], lastWinners: [] }; return casino.tour; }
 function ensureWeek(p) { const cur = currentWeekKey(); if (p.weekKey !== cur) { p.weekKey = cur; p.weekNet = 0; } }
 // At week rollover, pay the top 3 of the week that just ended.
@@ -314,7 +339,7 @@ function checkTournamentRollover() {
   const winners = [];
   ranked.forEach((u, i) => {
     const prize = t.prizes[i] || 0;
-    if (prize > 0) { u.coins += prize; if (u.coins > (u.stats.peak || 0)) u.stats.peak = u.coins; }
+    if (prize > 0) { u.coins += prize; if (u.coins > (u.stats.peak || 0)) u.stats.peak = u.coins; } u.gems = (u.gems | 0) + (TOUR_GEMS[i] || 0);
     winners.push({ nick: u.nick || 'player', net: u.weekNet || 0, prize });
   });
   t.lastWinners = winners;
@@ -372,7 +397,7 @@ export function endTournamentNow() {
   const ending = t.weekKey;
   const ranked = Object.values(casino.users).filter((u) => u.weekKey === ending && (u.weekNet || 0) > 0).sort((a, b) => (b.weekNet || 0) - (a.weekNet || 0)).slice(0, 3);
   const winners = [];
-  ranked.forEach((u, i) => { const prize = t.prizes[i] || 0; if (prize > 0) { u.coins += prize; if (u.coins > (u.stats.peak || 0)) u.stats.peak = u.coins; } winners.push({ nick: u.nick || 'player', net: u.weekNet || 0, prize }); });
+  ranked.forEach((u, i) => { const prize = t.prizes[i] || 0; if (prize > 0) { u.coins += prize; if (u.coins > (u.stats.peak || 0)) u.stats.peak = u.coins; } u.gems = (u.gems | 0) + (TOUR_GEMS[i] || 0); winners.push({ nick: u.nick || 'player', net: u.weekNet || 0, prize }); });
   t.lastWinners = winners;
   // Force a fresh week by clearing everyone's accumulator for the current key.
   for (const id in casino.users) { casino.users[id].weekNet = 0; casino.users[id].weekKey = currentWeekKey(); }
@@ -478,6 +503,13 @@ export const STORE = [
   { id: 'fx_pulse', type: 'color', label: '💫 Pulse Glow (animated)', value: 'fx:pulse', price: 40000, rarity: 'legendary' },
   { id: 'fx_shimmer', type: 'color', label: '✨ Gold Shimmer (animated)', value: 'fx:shimmer', price: 55000, rarity: 'legendary' },
   { id: 'fx_rainbow', type: 'color', label: '🌈 Rainbow (animated)', value: 'fx:rainbow', price: 90000, rarity: 'mythic' },
+  // Gem-only name tags: bought with Gems, never with Scrolls
+  { id: 'gem_crystal', type: 'tag', label: '💠 Crystal', price: 0, gems: 5, rarity: 'legendary', fx: 'pulse' },
+  { id: 'gem_cosmic', type: 'tag', label: '🌌 Cosmic', price: 0, gems: 10, rarity: 'legendary', fx: 'shimmer' },
+  { id: 'gem_whale', type: 'tag', label: '🐋 Whale', price: 0, gems: 15, rarity: 'mythic', fx: 'gold' },
+  { id: 'gem_phoenix', type: 'tag', label: '🐦‍🔥 Phoenix', price: 0, gems: 25, rarity: 'mythic', fx: 'rainbow' },
+  { id: 'gem_legend', type: 'tag', label: '🏆 Legend', price: 0, gems: 50, rarity: 'mythic', fx: 'gold' },
+  { id: 'gem_untouchable', type: 'tag', label: '♾️ Untouchable', price: 0, gems: 100, rarity: 'mythic', fx: 'rainbow' },
   // Profile banners (shown behind your name on your profile card).
   { id: 'ban_sunset', type: 'banner', label: '🌅 Sunset Banner', value: 'linear-gradient(135deg,#ff6ec7,#ffa94d)', price: 8000, rarity: 'uncommon' },
   { id: 'ban_ocean', type: 'banner', label: '🌊 Ocean Banner', value: 'linear-gradient(135deg,#4cc9f0,#4361ee)', price: 8000, rarity: 'uncommon' },
@@ -833,7 +865,7 @@ const DQ_POOLS = [
   ['m', [{ k: 'play', goal: 5, text: 'Play 5 casino rounds', r: 800 }, { k: 'bw', goal: 1, text: 'Finish a Bedwars match', r: 900 }, { k: 'play', goal: 10, text: 'Play 10 casino rounds', r: 1100 }, { k: 'arcade', goal: 2, text: 'Score in the Arcade twice', r: 700 }]],
   ['h', [{ k: 'win', goal: 3, text: 'Win 3 casino rounds', r: 1500 }, { k: 'like', goal: 2, text: 'Like 2 creations in the Hall', r: 1200 }, { k: 'win', goal: 5, text: 'Win 5 casino rounds', r: 2000 }]],
 ];
-const DQ_ALL_BONUS = 1000, DQ_MILESTONES = { 3: 2500, 7: 10000, 14: 25000, 30: 100000 };
+const DQ_ALL_BONUS = 1000, DQ_MILESTONES = { 3: 2500, 7: 10000, 14: 25000, 30: 100000 }, DQ_GEMS = { 7: 1, 14: 3, 30: 10 };
 const dayKey = (t) => new Date(t == null ? Date.now() : t).toISOString().slice(0, 10);
 function dqDef(id) { const pool = DQ_POOLS.find((x) => x[0] === String(id).charAt(0)); return pool ? pool[1][+String(id).slice(1)] || null : null; }
 function dqRoll(p) {
@@ -868,14 +900,14 @@ export function questClaim(cid, id) {
   const d = dqRoll(p), q = d.q.find((x) => x.id === String(id)); if (!q) return { err: 'That quest is gone.' };
   const def = dqDef(q.id); if (!def || q.prog < def.goal) return { err: 'Not finished yet.' };
   if (q.claimed) return { err: 'Already claimed.' };
-  q.claimed = true; let gained = def.r, milestone = 0, bonus = 0;
+  q.claimed = true; let gained = def.r, milestone = 0, bonus = 0, gemBonus = 0;
   const today = dayKey(), yday = dayKey(Date.now() - 86400000);
-  if (d.last !== today) { d.streak = d.last === yday ? (d.streak | 0) + 1 : 1; d.last = today; if (d.streak > (d.best | 0)) d.best = d.streak; milestone = DQ_MILESTONES[d.streak] || 0; }
+  if (d.last !== today) { d.streak = d.last === yday ? (d.streak | 0) + 1 : 1; d.last = today; if (d.streak > (d.best | 0)) d.best = d.streak; milestone = DQ_MILESTONES[d.streak] || 0; gemBonus = DQ_GEMS[d.streak] || 0; }
   if (!d.bonus && d.q.every((x) => x.claimed)) { d.bonus = true; bonus = DQ_ALL_BONUS; }
-  gained += milestone + bonus; p.coins += gained;
+  gained += milestone + bonus; p.coins += gained; if (gemBonus) p.gems = (p.gems | 0) + gemBonus;
   if (p.coins > (p.stats.peak || 0)) p.stats.peak = p.coins;
   save(); flush();
-  return { ok: true, gained, milestone, bonus, view: questsView(cid) };
+  return { ok: true, gained, milestone, bonus, gems: gemBonus, view: questsView(cid) };
 }
 
 // ---- Feedback survey: a short questionnaire, answered once per round for a reward ----
@@ -1000,7 +1032,7 @@ function ensureLook(p) {
   for (const k of LOOK_SLOTS) if (typeof p.look[k] !== 'string') p.look[k] = LOOK_DEFAULT[k];
   return p.look;
 }
-function ownsItem(p, it) { return !!it && ((it.price === 0 && !it.staff && !it.quest) || p.inventory.includes(it.id)); }
+function ownsItem(p, it) { return !!it && ((it.price === 0 && !it.staff && !it.quest && !it.gems) || p.inventory.includes(it.id)); }
 // Resolved look values the renderer needs (ids -> draw keys).
 function lookValues(p) {
   const l = ensureLook(p); const out = {};
@@ -1107,7 +1139,7 @@ function readBody(req) {
 function clampBet(bet, coins) { bet = Math.floor(Number(bet) || 0); return bet; }
 function publicProfile(cid) {
   const p = profileOf(cid);
-  return { coins: p.coins, lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
+  return { coins: p.coins, gems: p.gems | 0, gemPrice: gemPrice(), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
 }
 function recordPlay(p, bet, payout) {
   if (p.tut && p.tut.on && !p.tut.done && bet >= 1) p.tut.n = Math.min(99, (p.tut.n | 0) + 1); // tutorial progress
@@ -1294,7 +1326,8 @@ async function rigGate(url, req, res, cid, p, rk) {
   save();
   const last = best.plays[best.plays.length - 1];
   if (best.ev.resolved && !best.ev.err) rigDone(rule, cid, rk.gid, p, last ? last.bet : Number((await readBody(req)).bet) || 0, last ? last.payout : 0, i + 1, ok);
-  res.writeHead(best.cap.statusCode, { 'Content-Type': 'application/json', 'cache-control': 'no-store' }); res.end(best.cap.body);
+  let outBody = best.cap.body; if (rk.kind === 'crash') { try { const o = JSON.parse(outBody); delete o.crashPoint; outBody = JSON.stringify(o); } catch (e) {} }
+  res.writeHead(best.cap.statusCode, { 'Content-Type': 'application/json', 'cache-control': 'no-store' }); res.end(outBody);
   return true;
 }
 // Mines decides each tile as it is picked, so its rig moves the bombs instead of re-rolling.
@@ -1488,11 +1521,30 @@ export async function handleCasino(url, req, res) {
     sendJson(res, 200, { item, caseName: def.name, net: item.v - def.price, profile: publicProfile(cid) }); return true;
   }
 
+  // Gem exchange: Scrolls in, Gems out. The Scrolls are destroyed, which is what pulls extra Scrolls out of the economy.
+  if (path === '/api/casino/gems' && req.method !== 'POST') { sendJson(res, 200, { ok: true, gems: p.gems | 0, price: gemPrice(), coins: p.coins }); return true; }
+  if (path === '/api/casino/gems/buy' && req.method === 'POST') {
+    const body = await readBody(req); const n = Math.floor(Number(body.count) || 0);
+    if (!(n >= 1 && n <= 1000)) return (sendJson(res, 200, { error: 'bad-amount', message: 'Buy from 1 to 1,000 Gems at a time.' }), true);
+    if (casino.cfg.closed) return (sendJson(res, 200, { error: 'closed', message: 'The casino is closed for now.' }), true);
+    const cost = gemPrice() * n;
+    if (cost > p.coins) return (sendJson(res, 200, { error: 'broke', message: 'That costs ' + cost.toLocaleString('en-US') + ' Scrolls.', profile: publicProfile(cid) }), true);
+    p.coins -= cost; p.gems = (p.gems | 0) + n; p.stats.gemSpent = (p.stats.gemSpent || 0) + cost; p.stats.gemsBought = (p.stats.gemsBought || 0) + n;
+    save(); flush();
+    sendJson(res, 200, { ok: true, bought: n, cost, profile: publicProfile(cid) }); return true;
+  }
+
   if (path === '/api/casino/buy' && req.method === 'POST') {
     const body = await readBody(req); const it = storeItem(String(body.itemId || ''));
     if (!it) return (sendJson(res, 200, { error: 'bad-item' }), true);
     if (it.staff || it.quest) return (sendJson(res, 200, { error: 'not-for-sale', message: 'You can only earn that one.' }), true);
     if ((itemCfg(it) || {}).off) return (sendJson(res, 200, { error: 'unavailable', message: 'That item is not for sale right now.' }), true);
+    if (it.gems) {
+      if (p.inventory.includes(it.id)) return (sendJson(res, 200, { error: 'owned', profile: publicProfile(cid) }), true);
+      if ((p.gems | 0) < it.gems) return (sendJson(res, 200, { error: 'no-gems', message: 'You need ' + it.gems + ' Gems for that.', profile: publicProfile(cid) }), true);
+      p.gems = (p.gems | 0) - it.gems; p.inventory.push(it.id); save(); flush();
+      sendJson(res, 200, { ok: true, profile: publicProfile(cid) }); return true;
+    }
     if (p.inventory.includes(it.id) || it.price === 0) return (sendJson(res, 200, { error: 'owned', profile: publicProfile(cid) }), true);
     const cost = priceOf(it);
     if (cost > p.coins) return (sendJson(res, 200, { error: 'broke', profile: publicProfile(cid) }), true);
@@ -1511,7 +1563,7 @@ export async function handleCasino(url, req, res) {
     if (!it || !ownsItem(p, it)) return (sendJson(res, 200, { error: 'not-owned' }), true);
     if (it.type === 'emote') return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); // emotes are used, not equipped
     if (LOOK_SLOTS.includes(it.type)) ensureLook(p)[it.type] = it.id;
-    else if (it.type === 'tag') { p.tag = it.label; if (it.custom || it.staff || it.quest) p.titleFx = it.fx || ''; }
+    else if (it.type === 'tag') { p.tag = it.label; if (it.custom || it.staff || it.quest || it.gems) p.titleFx = it.fx || ''; }
     else if (it.type === 'banner') p.banner = it.ref || it.value;
     else if (it.type === 'avatar') p.avatarFx = it.value;
     else if (it.type === 'titlefx') p.titleFx = it.value;
@@ -1642,7 +1694,7 @@ export async function handleCasino(url, req, res) {
     crash[cid] = { bet, crashPoint: rollCrashPoint(), startTime: Date.now(), done: false };
     // Client animates the rocket to crashPoint; the server still validates every
     // cashout against its own clock (min of claimed and server multiplier).
-    sendJson(res, 200, { ok: true, startTime: crash[cid].startTime, k: CRASH_K, crashPoint: crash[cid].crashPoint, profile: publicProfile(cid) }); return true;
+    sendJson(res, 200, { ok: true, startTime: crash[cid].startTime, k: CRASH_K, ...(rigDry ? { crashPoint: crash[cid].crashPoint } : {}), profile: publicProfile(cid) }); return true;   // never tell the player where it crashes
   }
   if (path === '/api/casino/crash/cashout' && req.method === 'POST') {
     const g = crash[cid];
@@ -1683,6 +1735,12 @@ export async function handleCasino(url, req, res) {
     if (!rid && toNick) rid = Object.keys(casino.users).find((id) => (casino.users[id].nick || '').toLowerCase() === toNick) || null;
     if (!rid) return (sendJson(res, 200, { error: 'no-recipient' }), true);
     if (rid === cid) return (sendJson(res, 200, { error: 'self' }), true);
+    // Stops brand-new accounts from farming free Scrolls and passing them to a main account.
+    if ((p.stats.plays || 0) < TIP_MIN_PLAYS) return (sendJson(res, 200, { error: 'tip-new', message: 'Play ' + TIP_MIN_PLAYS + ' casino rounds before you can send Scrolls.' }), true);
+    const tday = new Date().toISOString().slice(0, 10); if (p.tipDay !== tday) { p.tipDay = tday; p.tipSent = 0; }
+    const tipLeft = Math.max(0, tipCap() - (p.tipSent || 0));
+    if (amount > tipLeft) return (sendJson(res, 200, { error: 'tip-cap', message: tipLeft ? 'You can send ' + tipLeft.toLocaleString('en-US') + ' more Scrolls today.' : 'You hit today’s limit for sending Scrolls. It resets at midnight UTC.' }), true);
+    p.tipSent = (p.tipSent || 0) + amount;
     p.coins -= amount; casino.users[rid].coins += amount;
     p.stats.tipped = (p.stats.tipped || 0) + amount;
     save(); flush();

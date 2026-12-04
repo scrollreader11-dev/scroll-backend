@@ -600,6 +600,7 @@
     cv.focus();
   }
   $('pClose').onclick = closePanel;
+  if ($('gemPill')) $('gemPill').onclick = function () { shopTab = 'gems'; openPanel('shop'); };
   $('panel').addEventListener('mousedown', function (e) { if (e.target === $('panel')) closePanel(); });
   $('exStay').onclick = closePanel;
   $('exGo').onclick = function () { location.href = '/'; };
@@ -644,10 +645,10 @@
   function addPreview(cv2, it) { var pp = [], c = cv2.getContext('2d'); var o = { cv: cv2, draw: function (t) { drawItemPreview(c, it, cv2.width, cv2.height, t, pp); } }; previews.push(o); o.draw(tnow); }
 
   // ================================================================ SHOP
-  var SHOP_TABS = [['skin', 'Characters'], ['body', 'Colors'], ['hat', 'Hats'], ['acc', 'Accessories'], ['trail', 'Trails'], ['emote', 'Emotes'], ['tag', 'Name Tags'], ['color', 'Name Colors'], ['profile', 'Profile FX']];
+  var SHOP_TABS = [['gems', '💎 Gems'], ['skin', 'Characters'], ['body', 'Colors'], ['hat', 'Hats'], ['acc', 'Accessories'], ['trail', 'Trails'], ['emote', 'Emotes'], ['tag', 'Name Tags'], ['color', 'Name Colors'], ['profile', 'Profile FX']];
   var SHOP_HINT = { skin: 'Your character. Free ones are ready to wear — rarer ones are fancier.', body: 'Paint your character. Gold, Chrome, Lava, Galaxy and Rainbow are animated.', hat: 'Hats show up on your character for everyone to see.', acc: 'Glasses, chains, capes, wings and more.', trail: 'Leave something behind wherever you walk.', emote: 'Pop an emote over your head with T or the number keys.', tag: 'A title shown above your name — in the casino and in chat.', color: 'Color your name — in the casino and in chat.', profile: 'Profile banners, avatar rings and title effects for your ScrollHub profile.' };
   var shopTab = 'skin';
-  function owns(it) { var p = state.profile; return !!p && ((it.price === 0 && !it.staff) || p.inventory.indexOf(it.id) >= 0); }
+  function owns(it) { var p = state.profile; return !!p && ((it.price === 0 && !it.staff && !it.gems) || p.inventory.indexOf(it.id) >= 0); }
   function isEquipped(it) {
     var p = state.profile; if (!p) return false; var L = p.look || {};
     if (['skin', 'body', 'hat', 'acc', 'trail'].indexOf(it.type) >= 0) return L[it.type] === it.id;
@@ -655,27 +656,47 @@
     if (it.type === 'banner') return p.banner === it.value; if (it.type === 'avatar') return p.avatarFx === it.value; if (it.type === 'titlefx') return p.titleFx === it.value;
     return false;
   }
-  function tabItems(tab) { return state.store.filter(function (it) { return tab === 'profile' ? (it.type === 'banner' || it.type === 'avatar' || it.type === 'titlefx') : it.type === tab; }).slice().sort(function (a, b) { return a.price - b.price; }); }
+  function tabItems(tab) { if (tab === 'gems') return state.store.filter(function (it) { return it.gems; }).sort(function (a, b) { return a.gems - b.gems; }); return state.store.filter(function (it) { return tab === 'profile' ? (it.type === 'banner' || it.type === 'avatar' || it.type === 'titlefx') : it.type === tab; }).slice().sort(function (a, b) { return a.price - b.price; }); }
   function renderShop() {
     $('shopTabs').innerHTML = SHOP_TABS.map(function (t) { return '<button class="tab' + (t[0] === shopTab ? ' on' : '') + '" data-st="' + t[0] + '">' + t[1] + '</button>'; }).join('');
     $('shopTabs').querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { shopTab = b.dataset.st; renderShop(); sfx('click'); }; });
     $('shopHint').textContent = SHOP_HINT[shopTab] || '';
     previews = previews.filter(function (p) { return p.cv.isConnected && !p.cv.closest('#shopGrid'); });
     var g = $('shopGrid'); g.innerHTML = '';
-    tabItems(shopTab).filter(function (it) { return !it.staff; }).forEach(function (it) {
+    if (shopTab === 'gems') g.appendChild(gemExchange());
+    tabItems(shopTab).filter(function (it) { return !it.staff && (shopTab === 'gems' || !it.gems); }).forEach(function (it) {
       var d = document.createElement('div'); d.className = 'icard';
       var own = owns(it), eq = isEquipped(it), coins = state.profile ? state.profile.coins : 0, btn;
-      if (it.type === 'emote') btn = own ? '<button class="own" disabled>✓ Owned</button>' : '<button data-buy="' + it.id + '"' + (coins < it.price ? ' disabled' : '') + '>Buy</button>';
+      var cant = it.gems ? ((state.profile && state.profile.gems) || 0) < it.gems : coins < it.price;
+      if (it.type === 'emote') btn = own ? '<button class="own" disabled>✓ Owned</button>' : '<button data-buy="' + it.id + '"' + (cant ? ' disabled' : '') + '>Buy</button>';
       else if (eq) btn = '<button class="eq" data-eq="' + it.id + '">✓ Wearing</button>';
       else if (own) btn = '<button class="own" data-eq="' + it.id + '">Equip</button>';
-      else btn = '<button data-buy="' + it.id + '"' + (coins < it.price ? ' disabled' : '') + '>Buy</button>';
+      else btn = '<button data-buy="' + it.id + '"' + (cant ? ' disabled' : '') + '>Buy</button>';
       d.innerHTML = '<canvas width="' + Math.round(96 * DPR) + '" height="' + Math.round(96 * DPR) + '"></canvas>' +
         '<div class="nm">' + esc(it.label) + '</div><div class="rar" style="color:' + (SC.RAR[it.rarity] || '#fff') + '">' + it.rarity + '</div>' +
-        '<div class="price">' + (it.price === 0 ? 'FREE' : '📜 ' + fmt(it.price)) + '</div>' + btn;
+        (it.gems ? '<div class="price gem">💎 ' + fmt(it.gems) + ' Gems</div>' : '<div class="price">' + (it.price === 0 ? 'FREE' : '📜 ' + fmt(it.price)) + '</div>') + btn;
       g.appendChild(d); addPreview(d.querySelector('canvas'), it);
     });
     g.querySelectorAll('[data-buy]').forEach(function (b) { b.onclick = function () { buy(b.dataset.buy); }; });
     g.querySelectorAll('[data-eq]').forEach(function (b) { b.onclick = function () { var it = storeById[b.dataset.eq]; if (isEquipped(it)) unequip(it); else equip(it.id); }; });
+  }
+  // The Gem exchange: trade Scrolls for Gems. The Scrolls are destroyed.
+  function gemExchange() {
+    var p = state.profile || {}, price = p.gemPrice || 100000, have = p.gems || 0, coins = p.coins || 0, canBuy = Math.floor(coins / price);
+    var d = document.createElement('div'); d.className = 'gemx';
+    d.innerHTML = '<div class="gx-t"><b>💎 ' + fmt(have) + ' Gems</b><span>1 Gem costs 📜 ' + fmt(price) + ' Scrolls, and the Scrolls you trade are gone for good. Gems can\'t be bet or sent to other players, so they only buy the Gem-only items below. You can also win them from the weekly tournament and long quest streaks.</span></div>' +
+      '<div class="gx-b"><input id="gxN" type="number" min="1" max="1000" value="1" inputmode="numeric" aria-label="How many Gems"><button id="gxBuy">Buy Gems</button><span class="hint" id="gxCost"></span></div>';
+    var n = d.querySelector('#gxN'), cost = d.querySelector('#gxCost'), b = d.querySelector('#gxBuy');
+    function upd() { var k = Math.max(1, Math.floor(+n.value || 1)); cost.textContent = '📜 ' + fmt(k * price) + (canBuy < k ? ' (you can afford ' + fmt(canBuy) + ')' : ''); b.disabled = canBuy < k; }
+    n.oninput = upd; upd();
+    b.onclick = function () {
+      var k = Math.max(1, Math.floor(+n.value || 1)); b.disabled = true;
+      api('gems/buy', { count: k }).then(function (r) {
+        if (r.error) { toast(r.message || SC.errMsg(r.error)); b.disabled = false; return; }
+        SC.setProfile(r.profile); fxBurst('confetti'); sfx('coins'); toast('+' + fmt(r.bought) + ' Gems for 📜 ' + fmt(r.cost)); renderShop();
+      });
+    };
+    return d;
   }
   function buy(id) {
     var it = storeById[id]; if (!it) return;
@@ -1510,7 +1531,7 @@
   // ================================================================ PROFILE / BOARDS
   var lastCoins = null;
   SC.profileListeners.push(function (p) {
-    animCoins(p.coins); $('pBal').textContent = fmt(p.coins);
+    animCoins(p.coins); $('pBal').textContent = fmt(p.coins); if ($('gems')) $('gems').textContent = fmt(p.gems || 0);
     if (lastCoins != null && p.coins !== lastCoins) {
       var d = p.coins - lastCoins, el = $('coinDelta');
       el.textContent = (d > 0 ? '+' : '−') + fmt(Math.abs(d)); el.style.color = d > 0 ? '#2bd576' : '#ff5c6c';
