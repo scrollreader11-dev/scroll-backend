@@ -107,6 +107,10 @@
         pass = h('input', { class: 'input', type: 'password', placeholder: 'Password', maxlength: '100', autocomplete: 'current-password', 'aria-label': 'Password', required: true }),
         hint = h('div', { class: 'hint', 'aria-live': 'polite', style: 'min-height:20px;margin:-4px 0 6px;font-size:13px;color:var(--text2)' }), err2 = h('div', { class: 'err', role: 'alert' }),
         go = h('button', { class: 'btn primary block', type: 'submit', style: 'height:48px', text: 'Sign in' }), isNew = false, asked = '', seq = 0;
+      card.appendChild(h('div', { role: 'note', style: 'text-align:left;margin:0 0 16px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,190,70,.45);background:rgba(255,170,40,.10);font-size:13.5px;line-height:1.5;color:var(--text)' }, [
+        h('b', { text: 'Heads up: accounts were reset on December 3.', style: 'display:block;margin-bottom:4px;color:#ffc65c' }),
+        h('span', { text: 'ScrollHub’s database ran out of its monthly allowance and locked, so everyone is starting with a new account for now. Your old account, Scrolls and items are still saved in the locked database, not deleted. When it unlocks, everything comes back automatically. Sorry about this!' })
+      ]));
       card.appendChild(h('h1', { text: 'Sign in' }));
       card.appendChild(h('p', { class: 'sub', text: 'New here? Pick a username and password and we’ll make your account.' }));
       function setNew(v, name) {
