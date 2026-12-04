@@ -5,7 +5,7 @@
 // server.js routes /world-ws here.
 // ============================================================
 import { WebSocketServer } from 'ws';
-import { worldIdentity, worldProfile, worldLook, worldOwnsEmote, getCosmetics, setPlayHook, setJackpotHook, vipPassUntil, setVipRoomCheck } from './casino.js';
+import { worldIdentity, worldProfile, worldLook, worldOwnsEmote, getCosmetics, setPlayHook, setJackpotHook, setTipHook, vipPassUntil, setVipRoomCheck } from './casino.js';
 import { chatSay, ipOf } from './chatguard.js';
 import { initTables, tablesSnapshot, tablesJoin, tablesLeave, handleTableMsg } from './casinotables.js';
 
@@ -82,6 +82,8 @@ setPlayHook((prof, bet, payout) => {
   broadcast({ t: 'pop', id: pl.id, v: net, m: Math.round(mult * 10) / 10 });
   if (net >= 10000 || (mult >= 20 && net >= 1000)) broadcast({ t: 'feed', nick: pl.nick, game: pl.busy || '', amount: net, mult: Math.round(mult * 100) / 100 });
 });
+// A tip lands: the receiver's balance updates right away and they see who sent it.
+setTipHook((rid, from, amount, coins) => { for (const p of players.values()) if (p.cid === rid) { send(p.ws, { t: 'coins', c: coins }); send(p.ws, { t: 'tipped', from, amount }); } });
 setJackpotHook((prof, amount) => { broadcast({ t: 'feed', nick: prof.nick || 'Someone', game: 'jackpot', amount, mult: 0 }); });
 
 // 10 Hz movement snapshots — only players that moved.

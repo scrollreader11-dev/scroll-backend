@@ -1566,6 +1566,7 @@
       case 'leave': if (players[m.id]) { players[m.id].leaving = performance.now(); } break;
       case 'snap': m.ps.forEach(function (a) { var p = players[a[0]]; if (!p) return; p.tx = a[1]; p.ty = a[2]; p.dir = a[3]; p.mv = !!a[4]; }); break;
       case 'pos': if (Math.hypot(m.x - me.x, m.y - me.y) > 500) { cam._init = false; fade(); } me.x = m.x; me.y = m.y; path = null; break;
+      case 'tipped': toast('🎁 ' + m.from + ' tipped you 📜 ' + fmt(m.amount) + '!'); sfx('coins'); fxBurst('money'); if (m.amount >= 5000) celebrate(m.amount, 0); break;
       case 'coins': if (state.profile) { state.profile.coins = m.c; if (m.chips != null) state.profile.chips = m.chips; SC.setProfile(state.profile); } break;
       case 'jp': if (SC.gs) SC.gs.jp = { pool: m.pool, last: m.last }; if (SC.panelKind === 'slots') renderJackpot(); break;
       case 'g': syncClock(m.now); if (SC.mp) SC.mp.onGame(m); break;

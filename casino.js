@@ -1224,7 +1224,8 @@ export function bwReward(cid, amount, st) {
   return { give, coins: p.coins, capped: give < Math.floor(amount), stats: { ...b } };
 }
 // Lets the 2D world react to every finished play (win pops + big-win feed).
-let playHook = null;
+let playHook = null, tipHook = null;
+export function setTipHook(fn) { tipHook = fn; }
 export function setPlayHook(fn) { playHook = fn; }
 
 // ---- cases (CS2-style loot, coin values with rarity) ----
@@ -1684,7 +1685,8 @@ export async function handleCasino(url, req, res) {
     const body = await readBody(req); const bet = clampBet(body.bet, p.coins);
     const over = body.dir !== 'under';
     let target = Math.floor(Number(body.target)); if (!Number.isFinite(target)) target = 50;
-    target = Math.max(2, Math.min(98, target));
+    // Keep the win chance at 95% or less: above that the payout would be under 1× and a "win" would lose Scrolls.
+    target = over ? Math.max(5, Math.min(98, target)) : Math.max(2, Math.min(95, target));
     if (bet < 1) return (sendJson(res, 200, { error: 'bad-bet' }), true);
     if (bet > p.coins) return (sendJson(res, 200, { error: 'broke', profile: publicProfile(cid) }), true);
     p.coins -= bet;
@@ -1810,7 +1812,7 @@ export async function handleCasino(url, req, res) {
     const serverMult = crashMultAt(Date.now() - g.startTime);
     // Honor what the player saw, but never beyond the server clock.
     let claimed = Number((await readBody(req)).mult) || serverMult;
-    const effective = Math.min(claimed, serverMult);
+    const effective = Math.max(1, Math.min(claimed, serverMult));
     if (effective >= g.crashPoint) { // busted before cashing out
       recordPlay(p, g.bet, 0); save();
       return (sendJson(res, 200, { busted: true, crashPoint: g.crashPoint, profile: publicProfile(cid) }), true);
@@ -1851,6 +1853,8 @@ export async function handleCasino(url, req, res) {
     p.coins -= amount; casino.users[rid].coins += amount;
     p.stats.tipped = (p.stats.tipped || 0) + amount;
     save(); flush();
+    // Tell the person who got it, live (their balance and a pop-up).
+    try { if (tipHook) tipHook(rid, p.nick || 'Someone', amount, casino.users[rid].coins); } catch (e) {}
     sendJson(res, 200, { ok: true, amount, toNick: casino.users[rid].nick || 'player', profile: publicProfile(cid) }); return true;
   }
   // ---- gift a cosmetic you own to another player (transfers ownership) ----

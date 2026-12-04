@@ -128,7 +128,7 @@
         var m = $('caseMsg'); m.className = 'msg';
         if (d.item.v === 0) { m.textContent = 'Ouch — nothing. 💀'; m.classList.add('lose'); }
         else if (d.net > 0) { m.innerHTML = '<span style="color:' + RAR[d.item.r] + '">' + d.item.r.toUpperCase() + '</span> — won 📜 ' + fmt(d.item.v) + ' (net +' + fmt(d.net) + ')'; m.classList.add('win'); if (d.net > c.price) SC.fx && SC.fx('confetti'); }
-        else { m.innerHTML = '<span style="color:' + RAR[d.item.r] + '">' + d.item.r.toUpperCase() + '</span> — 📜 ' + fmt(d.item.v) + ' (net ' + fmt(d.net) + ')'; m.classList.add('lose'); }
+        else { m.innerHTML = '<span style="color:' + RAR[d.item.r] + '">' + d.item.r.toUpperCase() + '</span> — you got 📜 ' + fmt(d.item.v) + ' back (lost ' + fmt(-d.net) + ')'; m.classList.add('lose'); }
       }, 4200);
     });
   }
@@ -168,7 +168,7 @@
   SC.tipPlayer = function (cid, nick, after) {
     askInput('Tip Scrolls to ' + nick, 'amount', function (v) {
       var amt = parseInt(v, 10); if (!amt || amt < 1) return;
-      api('tip', { toCid: cid, amount: amt }).then(function (r) { if (r.error) { toast(errMsg(r.error)); return; } toast('Sent ' + fmt(r.amount) + ' to ' + r.toNick + '! 🎁'); setProfile(r.profile); if (after) after(); });
+      api('tip', { toCid: cid, amount: amt }).then(function (r) { if (r.error) { toast(r.message || errMsg(r.error)); return; } toast('Sent ' + fmt(r.amount) + ' to ' + r.toNick + '! 🎁'); setProfile(r.profile); if (after) after(); });
     });
   };
 
@@ -249,7 +249,7 @@
 
   // ---- dice ----
   var dcOver = true;
-  function updDcInfo() { var t = Math.max(2, Math.min(98, +$('dcTarget').value || 50)); var ch = dcOver ? 100 - t : t; var mu = ch > 0 ? (99 / ch) : 0; $('dcInfo').textContent = 'Win chance ' + ch + '% · pays ' + mu.toFixed(2) + '×'; }
+  function updDcInfo() { var t = +$('dcTarget').value || 50; t = dcOver ? Math.max(5, Math.min(98, t)) : Math.max(2, Math.min(95, t)); var ch = dcOver ? 100 - t : t; var mu = ch > 0 ? (96 / ch) : 0; $('dcInfo').textContent = 'Win chance ' + ch + '% · pays ' + mu.toFixed(2) + '×'; }
   $('dcDir').onclick = function () { dcOver = !dcOver; $('dcDir').textContent = dcOver ? 'Roll OVER' : 'Roll UNDER'; updDcInfo(); };
   $('dcTarget').oninput = updDcInfo; updDcInfo();
   betChips('data-dc', 'dcBet');
@@ -262,7 +262,7 @@
         if (d.error) { el.textContent = '—'; toast(errMsg(d.error)); return; }
         el.textContent = d.roll.toFixed(2); el.style.color = d.won ? '#2bd576' : '#ff5c6c'; setProfile(d.profile);
         var m = $('dcMsg'); m.className = 'msg';
-        if (d.won) { m.textContent = 'Rolled ' + d.roll.toFixed(2) + ' — win +' + fmt(d.win) + '! (' + d.mult.toFixed(2) + '×)'; m.classList.add('win'); }
+        if (d.won) { m.textContent = 'Rolled ' + d.roll.toFixed(2) + (d.win > 0 ? ' — win +' + fmt(d.win) + '!' : ' — you got ' + fmt(d.payout) + ' back') + ' (' + d.mult.toFixed(2) + '×)'; m.classList.add('win'); }
         else { m.textContent = 'Rolled ' + d.roll.toFixed(2) + ' — you lose.'; m.classList.add('lose'); }
       }, 700);
     });
