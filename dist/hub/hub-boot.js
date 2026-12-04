@@ -109,7 +109,7 @@
         go = h('button', { class: 'btn primary block', type: 'submit', style: 'height:48px', text: 'Sign in' }), isNew = false, asked = '', seq = 0;
       card.appendChild(h('div', { role: 'note', style: 'text-align:left;margin:0 0 16px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,190,70,.45);background:rgba(255,170,40,.10);font-size:13.5px;line-height:1.5;color:var(--text)' }, [
         h('b', { text: 'Heads up: accounts were reset on December 3.', style: 'display:block;margin-bottom:4px;color:#ffc65c' }),
-        h('span', { text: 'ScrollHub’s database ran out of its monthly allowance and locked, so everyone is starting with a new account for now. Your old account, Scrolls and items are still saved in the locked database, not deleted. When it unlocks, everything comes back automatically. Sorry about this!' })
+        h('span', { text: 'ScrollHub’s database ran out of its monthly allowance and locked, so everyone is starting with a new account for now. Your old account, Scrolls and items are still saved in the locked database, not deleted. When it unlocks, we’ll bring everything back. Sorry about this!' })
       ]));
       card.appendChild(h('h1', { text: 'Sign in' }));
       card.appendChild(h('p', { class: 'sub', text: 'New here? Pick a username and password and we’ll make your account.' }));
