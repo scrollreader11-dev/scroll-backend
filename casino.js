@@ -512,7 +512,7 @@ export function getGotdOverride() { return casino.gotd; }
 function normCode(s) { return String(s || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24); }
 export function createEventCode(opts) {
   const code = normCode(opts.code);
-  const amount = Math.max(1, Math.min(10000000, Math.floor(Number(opts.amount) || 0)));
+  const amount = Math.max(1, Math.min(100000000, Math.floor(Number(opts.amount) || 0)));
   const max = Math.max(0, Math.min(1000000, Math.floor(Number(opts.max) || 0))); // 0 = unlimited claims
   if (!code) return null;
   casino.codes[code] = { amount, max, claimedBy: {}, count: 0, createdAt: Date.now() };

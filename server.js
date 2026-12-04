@@ -729,7 +729,7 @@ async function handleAdmin(req, res, body, who) {
   }
   // Event: grant Scrolls to EVERY account (not just those online now).
   if (action === 'giveallaccounts') {
-    const amount = Math.max(0, Math.min(1000000, Math.floor(Number(body.amount) || 0)));
+    const amount = Math.max(0, Math.min(100000000, Math.floor(Number(body.amount) || 0)));
     const n = grantEveryone(amount);
     logEvent('coins', 'All accounts', '+' + amount + ' Scrolls to ' + n);
     return sendJson(res, 200, { ok: true, count: n });
