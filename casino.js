@@ -18,13 +18,22 @@ const CASINO_FILE = pathJoin(tmpdir(), 'scrollhub-casino.json');
 const START_COINS = 20000000;   // every new account starts with 20 million (sorry gift after the December 3 reset)
 const DAILY_COINS = 750;
 const DAILY_MS = 20 * 3600 * 1000; // claimable every 20h
-// Casino limits used when the Owner panel leaves them at 0. The owner can still set other numbers there.
-const DEFAULT_MAX_BET = 0;        // no limit on one bet unless the owner sets one in casino settings
-const DEFAULT_MAX_WIN = 25000;    // biggest payout from one play (the slots progressive jackpot is separate)
-export function maxBetFor(game) { const cf = casino.cfg || {}, gc = (cf.games && game && cf.games[game]) || {}; return gc.max || cf.maxBet || DEFAULT_MAX_BET; }
-export function maxWin() { return (casino.cfg && casino.cfg.maxPayout) || DEFAULT_MAX_WIN; }
-export function capWin(payout) { payout = Math.max(0, Math.floor(Number(payout) || 0)); return Math.min(payout, maxWin()); }
-const GOTD_BONUS = 1500; // coin bonus for playing the Game of the Day (once/day)
+
+const DEFAULT_MAX_BET = 0;        // 0 = no limit unless set in casino settings
+const DEFAULT_MAX_WIN = 0;        // 0 = no payout cap unless set in casino settings
+
+export function maxBetFor(game) {
+  const cf = casino.cfg || {}, gc = (cf.games && game && cf.games[game]) || {};
+  return gc.max || cf.maxBet || DEFAULT_MAX_BET;
+}
+export function maxWin() {
+  return (casino.cfg && casino.cfg.maxPayout) || DEFAULT_MAX_WIN;
+}
+export function capWin(payout) {
+  payout = Math.max(0, Math.floor(Number(payout) || 0));
+  const cap = maxWin();
+  return cap > 0 ? Math.min(payout, cap) : payout;
+}
 
 // ---- durable storage (mirrors server.js pattern) ----
 const KV_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
