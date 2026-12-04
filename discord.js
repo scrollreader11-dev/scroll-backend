@@ -199,6 +199,7 @@ function sendBlock(me, cid) {
   if (mu && mu > Date.now() && !staff) return { error: 'muted', message: 'You are muted in the Discord until ' + new Date(mu).toLocaleTimeString() + '.' };
   const ix = dc.channelIndex[cid], g = ix && dc.guilds[ix.guildId], ch = g && g.channels.find((c) => c.id === cid);
   if (ch && ch.locked && !staff && g.ownerId !== me.id) return { error: 'locked', message: 'This channel is locked.' };
+  if (ch && !canTalk(g, ch, me)) return { error: 'no-talk', message: talkLabel(ch) };
   if (ch && ch.slow > 0 && !staff) { const k = me.id + cid, wait = ch.slow * 1000 - (Date.now() - (lastSend.get(k) || 0)); if (wait > 0) return { error: 'slow', message: 'Slow mode is on. Wait ' + Math.ceil(wait / 1000) + 's.' }; lastSend.set(k, Date.now()); }
   return null;
 }
@@ -233,6 +234,17 @@ export function dcAdminOp(op, a) {
   }
 }
 function isStaffAuth(auth) { return !!(auth && auth.role); }
+const isOwnerAuth = (auth) => !!(auth && (auth.role === 'owner' || auth.role === 'coowner'));
+// Who may talk in a channel: 'all' (default), 'staff' (mods and up), 'owners' (owners, co-owners and the server's owner),
+// or 'list' (only the usernames in ch.allow, plus whoever runs the server).
+function canTalk(g, ch, me) {
+  const t = ch.talk || 'all'; if (t === 'all') return true;
+  if (isOwnerAuth(me) || (g && g.ownerId === me.id)) return true;
+  if (t === 'staff') return isStaffAuth(me);
+  if (t === 'list') return Array.isArray(ch.allow) && ch.allow.includes(String(me.username || '').toLowerCase()) || (g && g.id === GLOBAL_ID && isStaffAuth(me));
+  return false;
+}
+function talkLabel(ch) { const t = ch.talk || 'all'; return t === 'staff' ? 'Only staff can talk in this channel.' : t === 'owners' ? 'Only owners can talk in this channel.' : t === 'list' ? 'Only invited people can talk in this channel.' : ''; }
 function canManage(g, auth) { return !!g && (g.ownerId === auth.id || (g.id === GLOBAL_ID && isStaffAuth(auth))); }
 
 // ---- helpers ----
@@ -503,12 +515,14 @@ export async function handleDiscord(url, req, res) {
     const content = clean(b.content, (dc.settings && dc.settings.maxLen) || 2000).trim();
     const atts = Array.isArray(b.attachments) ? b.attachments : [];
     if (!content && !atts.length) return sendJson(res, 400, { error: 'empty' });
+    const pingAll = /(^|\s)@(all|everyone)\b/i.test(content);
+    if (pingAll && !isOwnerAuth(me) && !cid.startsWith('dm:')) { const ix0 = dc.channelIndex[cid], g0 = ix0 && dc.guilds[ix0.guildId]; if (!(g0 && g0.id !== GLOBAL_ID && g0.ownerId === me.id)) return sendJson(res, 403, { error: 'no-all', message: 'Only owners and co-owners can use @all.' }); }
     const cc = cosFull(me.id);
     const msg = {
       id: rid(14), uid: me.id, name: me.username, role: me.role || null, color: cc.color, title: cc.title, titleFx: cc.titleFx, avatarFx: cc.avatarFx, avatar: cc.avatar, content,
       attachments: atts.slice(0, 4).map((a) => ({ url: clean(a.url, 300), name: clean(a.name, 80), type: clean(a.type, 20), w: +a.w || 0, h: +a.h || 0 }))
         .filter((a) => a.url.startsWith('/dcf/') || /^https?:\/\//.test(a.url)),
-      ts: Date.now(), edited: false,
+      ts: Date.now(), edited: false, all: pingAll && !cid.startsWith('dm:') ? true : undefined,
     };
     (dc.messages[cid] = dc.messages[cid] || []).push(msg);
     if (dc.messages[cid].length > 500) dc.messages[cid] = dc.messages[cid].slice(-500);
@@ -520,13 +534,15 @@ export async function handleDiscord(url, req, res) {
       if (cid.startsWith('dm:')) { ids = (dc.dms[cid] || {}).userIds || []; where = 'DM'; }
       else { const ix = dc.channelIndex[cid]; const g = ix && dc.guilds[ix.guildId]; if (g) { ids = g.memberIds; const ch = (g.channels || []).find((x) => x.id === cid); where = g.name + (ch ? ' · #' + ch.name : ''); } }
       const set = new Set(ids.filter((u) => u !== me.id));
-      const out = JSON.stringify({ t: 'notify', channel: cid, from: me.username, avatar: cosFull(me.id).avatar, where, text: content.slice(0, 140) || '📎 sent a file', dm: cid.startsWith('dm:'), ts: msg.ts });
+      const out = JSON.stringify({ t: 'notify', all: !!msg.all, channel: cid, from: me.username, avatar: cosFull(me.id).avatar, where, text: content.slice(0, 140) || '📎 sent a file', dm: cid.startsWith('dm:'), ts: msg.ts });
       if (set.size) for (const c of conns) if (set.has(c.uid) && c.readyState === 1) { try { c.send(out); } catch {} }
       // Pop-ups for people who are not on the site: every DM, and @mentions in servers.
       const txt = content.slice(0, 120) || 'Sent a file';
       if (cid.startsWith('dm:')) { for (const u of set) if (!isMutedFor(u, cid)) pushTo(u, 'dm', { title: me.username, body: txt, url: '/hub/#/discord/open/' + encodeURIComponent(cid), tag: 'dc-' + cid }); }
       else {
         const ix = dc.channelIndex[cid], g = ix && dc.guilds[ix.guildId], low = content.toLowerCase();
+        if (msg.all) { for (const u of set) if (!isMutedFor(u, cid)) pushTo(u, 'mention', { title: '📣 ' + me.username + ' pinged everyone', body: txt, url: '/hub/#/discord/open/' + encodeURIComponent(cid), tag: 'dc-all-' + cid }); }
+        else
         if (g && g.id !== GLOBAL_ID && low.includes('@')) for (const u of set) { const nm = String((g.names || {})[u] || '').toLowerCase(); if (nm && low.includes('@' + nm) && !isMutedFor(u, cid)) pushTo(u, 'mention', { title: me.username + ' mentioned you', body: where + ': ' + txt, url: '/hub/#/discord/open/' + encodeURIComponent(cid), tag: 'dcm-' + cid }); }
       }
     } catch {}
@@ -556,6 +572,17 @@ export async function handleDiscord(url, req, res) {
     m2.content = content; m2.edited = true; bumpRev(cid); markDirty();
     wsBroadcastChannel(cid, { t: 'edit', channel: cid, message: m2 });
     return sendJson(res, 200, { ok: true, message: m2 });
+  }
+  if ((m = path.match(/^\/api\/dc\/guild\/([^/]+)\/channel\/perm$/)) && req.method === 'POST') {
+    const g = dc.guilds[m[1]];
+    if (!g) return sendJson(res, 404, { error: 'no-guild' });
+    if (!canManage(g, me)) return sendJson(res, 403, { error: 'not-owner' });
+    const b = await readBody(req); const ch = g.channels.find((c) => c.id === clean(b.channel, 80));
+    if (!ch) return sendJson(res, 404, { error: 'no-channel' });
+    const t = ['all', 'staff', 'owners', 'list'].includes(b.talk) ? b.talk : 'all';
+    if (t === 'all') { delete ch.talk; delete ch.allow; } else { ch.talk = t; ch.allow = t === 'list' ? [...new Set((Array.isArray(b.allow) ? b.allow : String(b.allow || '').split(/[\s,]+/)).map((x) => clean(x, 20).trim().replace(/^@/, '').toLowerCase()).filter((x) => /^[a-z0-9_]{3,20}$/.test(x)))].slice(0, 200) : undefined; if (!ch.allow) delete ch.allow; }
+    markDirty();
+    return sendJson(res, 200, { ok: true, guild: guildPublic(g) });
   }
   if ((m = path.match(/^\/api\/dc\/guild\/([^/]+)\/channel\/delete$/)) && req.method === 'POST') {
     const g = dc.guilds[m[1]];

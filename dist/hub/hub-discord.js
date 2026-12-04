@@ -8,6 +8,14 @@
   function api(path, body) { return Hub.api(path, body === undefined ? undefined : { body: body }); }
   function guild() { for (var i = 0; i < S.guilds.length; i++) if (S.guilds[i].id === S.gid) return S.guilds[i]; return null; }
   function isMgr(g) { return !!g && S.me && (g.ownerId === S.me.id || (g.builtin && !!S.me.role)); }
+  function canTalkHere(g, c) {
+    var t = c && c.talk || 'all'; if (t === 'all' || !S.me) return true;
+    if (S.me.role === 'owner' || S.me.role === 'coowner' || (g && g.ownerId === S.me.id)) return true;
+    if (t === 'staff') return !!S.me.role;
+    if (t === 'list') return (c.allow || []).indexOf(String(S.me.username || '').toLowerCase()) >= 0 || (g && g.builtin && !!S.me.role);
+    return false;
+  }
+  var TALK = { staff: 'Only staff can talk in this channel.', owners: 'Only owners can talk in this channel.', list: 'Only invited people can talk in this channel.' };
   function chan(g, id) { if (!g) return null; for (var i = 0; i < g.channels.length; i++) if (g.channels[i].id === id) return g.channels[i]; return null; }
   function curDm() { for (var i = 0; i < S.dms.length; i++) if (S.dms[i].id === S.cid) return S.dms[i]; return null; }
   function hue(s) { return Hub.hash(s) % 360; }
@@ -304,10 +312,11 @@
       var content = h('div', { class: 'mt' }, [body(m.content), m.edited ? h('span', { class: 'ed', text: ' (edited)' }) : null]);
       var atts = null; if (m.attachments && m.attachments.length) { atts = h('div', { class: 'matt' }); m.attachments.forEach(function (a) { var im = h('img', { src: a.url, alt: a.name || 'Image', loading: 'lazy', referrerpolicy: 'no-referrer' }); im.addEventListener('click', function () { window.open(a.url, '_blank', 'noopener'); }); im.addEventListener('error', function () { im.replaceWith(h('a', { href: a.url, target: '_blank', rel: 'noopener', text: a.name || 'Attachment' })); }); atts.appendChild(im); }); }
       var el;
-      if (cont) el = h('div', { class: 'dm-msg cont' }, [h('span', { class: 'mtime', text: timeStr(m.ts) }), h('div', { class: 'mb' }, [content, atts]), acts]);
+      if (m.all) content.insertBefore(h('span', { style: 'display:inline-block;margin-right:6px;padding:1px 8px;border-radius:999px;background:rgba(255,190,70,.18);color:#ffc65c;font-size:12px;font-weight:700', text: '📣 @all' }), content.firstChild);
+      if (cont) el = h('div', { class: 'dm-msg cont' + (m.all ? ' pingall' : '') }, [h('span', { class: 'mtime', text: timeStr(m.ts) }), h('div', { class: 'mb' }, [content, atts]), acts]);
       else {
         var nm = h('span', { class: 'mn', style: m.color ? 'color:' + m.color : '', text: m.name }); nm.addEventListener('click', function () { location.hash = '#/profile/' + encodeURIComponent(m.name); });
-        el = h('div', { class: 'dm-msg' }, [avatar(m, 40), h('div', { class: 'mb' }, [h('div', { class: 'mh' }, [nm, m.role ? h('span', { class: 'adm-badge ' + m.role, text: m.role === 'owner' ? 'Owner' : m.role === 'coowner' ? 'Co-owner' : 'Mod' }) : null, m.title ? h('span', { class: 'mtag', text: Hub.clean(m.title) }) : null, h('span', { class: 'mts', text: timeStr(m.ts) })]), content, atts]), acts]);
+        el = h('div', { class: 'dm-msg' + (m.all ? ' pingall' : '') }, [avatar(m, 40), h('div', { class: 'mb' }, [h('div', { class: 'mh' }, [nm, m.role ? h('span', { class: 'adm-badge ' + m.role, text: m.role === 'owner' ? 'Owner' : m.role === 'coowner' ? 'Co-owner' : 'Mod' }) : null, m.title ? h('span', { class: 'mtag', text: Hub.clean(m.title) }) : null, h('span', { class: 'mts', text: timeStr(m.ts) })]), content, atts]), acts]);
       }
       sc.appendChild(el); prev = m;
     });
@@ -351,7 +360,9 @@
     send.addEventListener('click', go);
     var wrap = h('div', { class: 'dc-comp' }, [chips, h('div', { class: 'cin' }, [attach, ta, send]), file]);
     wrap.addEventListener('dragover', function (e) { e.preventDefault(); wrap.classList.add('drag'); }); wrap.addEventListener('dragleave', function () { wrap.classList.remove('drag'); }); wrap.addEventListener('drop', function (e) { e.preventDefault(); wrap.classList.remove('drag'); addFiles(e.dataTransfer.files); });
-    paintPend(); return wrap;
+    paintPend();
+    if (S.view !== 'dm') { var g0 = guild(), c0 = chan(g0, S.cid); if (c0 && !canTalkHere(g0, c0)) return h('div', { class: 'dc-comp' }, h('div', { class: 'cin', style: 'justify-content:center;padding:12px;color:var(--text2);font-size:14px' }, [icon('lock'), h('span', { text: ' ' + TALK[c0.talk] })])); }
+    return wrap;
   }
   function prep(file) {
     return new Promise(function (resolve) {
@@ -403,6 +414,17 @@
     m = Hub.modal(h('div', { class: 'mbody' }, [h('h3', { text: 'Server picture' }), h('p', { class: 'hint', text: 'Pick a square-ish image. It is cropped to the middle.' }), prev,
       h('div', { class: 'adm-row', style: 'margin-top:14px' }, [h('button', { class: 'btn primary', type: 'button', text: 'Choose image', onclick: function () { f.click(); } }), h('button', { class: 'btn', type: 'button', text: 'Remove picture', onclick: function () { api('/api/dc/guild/' + g.id + '/icon', { url: '' }).then(function (r2) { if (r2 && r2.guild) { replaceGuild(r2.guild); g = r2.guild; paintPrev(); paintAll(); } }); } })]), f]), { small: true, label: 'Server picture' });
   }
+  function talkPerms(g, c) {
+    var pick = c.talk || 'all', m;
+    var opts = [['all', 'Everyone', 'Anyone in the server can talk.'], ['staff', 'Staff only', 'Mods, co-owners and owners.'], ['owners', 'Owners only', 'Owners, co-owners and whoever made this server.'], ['list', 'Only certain people', 'Just the usernames you list below (plus owners).']];
+    var who = h('textarea', { class: 'input', rows: '3', placeholder: 'Usernames, separated by spaces or commas' }); who.value = (c.allow || []).join(', ');
+    var whoWrap = h('label', { class: 'field', style: 'margin-top:10px' }, [h('span', { text: 'Who can talk' }), who]);
+    var list = h('div', { style: 'display:flex;flex-direction:column;gap:6px;margin-top:12px' });
+    function paint() { Hub.clear(list); opts.forEach(function (o) { var b = h('button', { type: 'button', class: 'btn' + (pick === o[0] ? ' primary' : ''), style: 'justify-content:flex-start;text-align:left;height:auto;padding:10px 14px;display:block', onclick: function () { pick = o[0]; paint(); } }, [h('b', { text: o[1] }), h('div', { style: 'font-size:12.5px;opacity:.8;font-weight:400', text: o[2] })]); list.appendChild(b); }); whoWrap.hidden = pick !== 'list'; }
+    paint();
+    m = Hub.modal(h('div', { class: 'mbody' }, [h('h3', { text: 'Who can talk in #' + c.name }), h('p', { class: 'hint', text: 'Everyone can still read the channel. This only changes who can send messages.' }), list, whoWrap,
+      h('button', { class: 'btn primary block', type: 'button', style: 'margin-top:14px', text: 'Save', onclick: function (e) { var b = e.currentTarget; b.disabled = true; api('/api/dc/guild/' + g.id + '/channel/perm', { channel: c.id, talk: pick, allow: who.value }).then(function (r) { b.disabled = false; if (r && r.ok) { replaceGuild(r.guild); paintAll(); Hub.toast('Saved'); m.close && m.close(); } else Hub.toast((r && r.message) || 'Could not save', { bad: true }); }); } })]));
+  }
   function replaceGuild(ng) { S.guilds = S.guilds.map(function (g) { return g.id === ng.id ? ng : g; }); }
   function serverMenu(anchor, g) {
     var gmut = isGuildMuted(g.id);
@@ -410,6 +432,7 @@
       { label: 'Invite people', icon: 'user-plus', fn: function () { api('/api/dc/guild/' + g.id + '/invite', {}).then(function (r) { if (!r || !r.code) { Hub.toast('Could not make an invite', { bad: true }); return; } var link = location.origin + '/#/discord/join/' + r.code; var body = h('div', { class: 'mbody' }, [h('h3', { text: 'Invite to ' + g.name }), h('p', { class: 'hint', text: 'Send this link to a friend. They need a ScrollHub account.' }), h('div', { class: 'dc-inv' }, [h('code', { text: link })]), h('div', { class: 'adm-row', style: 'margin-top:14px' }, [h('button', { class: 'btn primary', type: 'button', text: 'Copy link', onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { Hub.toast('Link copied', { icon: 'link' }); }, function () { Hub.toast(link); }); else Hub.toast(link); } }), h('span', { class: 'hint', style: 'margin:0', text: 'Code: ' + r.code })])]); Hub.modal(body, { small: true, label: 'Invite' }); }); } }];
     if (isMgr(g)) { items.push({ label: 'Change server picture', icon: 'image-plus', fn: function () { serverPicture(g); } });
       items.push({ label: 'Rename server', icon: 'pencil', fn: function () { var inp = h('input', { class: 'input', value: g.name, maxlength: '40' }), m; m = Hub.modal(h('div', { class: 'mbody' }, [h('h3', { text: 'Rename server' }), h('label', { class: 'field', style: 'margin-top:14px' }, [h('span', { text: 'Name' }), inp]), h('button', { class: 'btn primary block', type: 'button', text: 'Save', onclick: function () { api('/api/dc/guild/' + g.id + '/rename', { name: inp.value }).then(function (r) { if (r && r.guild) { replaceGuild(r.guild); m.close(); paintAll(); } }); } })]), { small: true, label: 'Rename server' }); } });
+      var curT = chan(g, S.cid); if (curT && curT.type === 'text') items.push({ label: 'Who can talk in #' + curT.name, icon: 'lock', fn: function () { talkPerms(g, curT); } });
       var cur = chan(g, S.cid); if (cur && g.channels.length > 1) items.push({ label: 'Delete channel #' + cur.name, icon: 'trash-2', danger: true, fn: function () { api('/api/dc/guild/' + g.id + '/channel/delete', { channel: cur.id }).then(function (r) { if (r && r.guild) { replaceGuild(r.guild); var t = firstText(r.guild); S.cid = t && t.id; paintAll(); if (S.cid) loadMsgs(S.cid, true); } else Hub.toast('Could not delete that channel', { bad: true }); }); } }); }
     if (g.ownerId === S.me.id && !g.builtin) items.push({ label: 'Delete server', icon: 'trash-2', danger: true, fn: function () { api('/api/dc/guild/' + g.id + '/delete', {}).then(function (r) { if (r && r.ok) leaveLocal(g); }); } });
     else if (!g.builtin) items.push({ label: 'Leave server', icon: 'log-out', danger: true, fn: function () { api('/api/dc/guild/' + g.id + '/leave', {}).then(function () { leaveLocal(g); }); } });
