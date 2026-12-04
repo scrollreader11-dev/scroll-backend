@@ -5,7 +5,7 @@
 // server.js routes /world-ws here.
 // ============================================================
 import { WebSocketServer } from 'ws';
-import { worldIdentity, worldProfile, worldLook, worldOwnsEmote, getCosmetics, setPlayHook, setJackpotHook, vipPassUntil } from './casino.js';
+import { worldIdentity, worldProfile, worldLook, worldOwnsEmote, getCosmetics, setPlayHook, setJackpotHook, vipPassUntil, setVipRoomCheck } from './casino.js';
 import { chatSay, ipOf } from './chatguard.js';
 import { initTables, tablesSnapshot, tablesJoin, tablesLeave, handleTableMsg } from './casinotables.js';
 
@@ -34,6 +34,10 @@ const kickBlock = new Map();   // cid -> until: a removed player cannot walk str
 export function worldKick(cid, ms) { if (cid) kickBlock.set(cid, Date.now() + (ms || 60000)); for (const p of [...players.values()]) if (p.cid === cid) { send(p.ws, { t: 'error', code: 'kicked', msg: 'You were removed from the casino by staff.' }); try { p.ws.close(4003); } catch (e) {} removePlayer(p); } }
 
 const players = new Map(); // pid -> player
+// The VIP Lounge, east of the Shop: entering needs a day pass, and its games only work while you stand inside.
+const VIPR = { x0: 59 * TILE + 24, x1: 90 * TILE, y0: 32 * TILE, y1: 44 * TILE };
+const inVip = (x, y) => x >= VIPR.x0 && x <= VIPR.x1 && y >= VIPR.y0 && y < VIPR.y1;
+setVipRoomCheck((cid) => { for (const p of players.values()) if (p.cid === cid && inVip(p.x, p.y)) return true; return false; });
 // Called when an account does something real over HTTP (spins, bets, shop) so a player busy at a machine is not counted as away.
 export function worldTouch(cid) { if (!cid) return; const t = Date.now(); for (const p of players.values()) if (p.cid === cid) p.lastAct = t; }
 const lastPos = new Map(); // cid -> {x, y, ts}  (resume where you stood after a reconnect)
@@ -150,8 +154,6 @@ for (let i = 0; i < NPC_COUNT; i++) npcSpawn(false);
 
 // ---- Owner Vault operations. Everything here is checked against the account role the socket was opened with.
 const VFX = new Set(['party', 'fireworks', 'storm', 'disco', 'snow']);
-const VIPR = { x0: 59 * TILE + 24, x1: 90 * TILE, y0: 32 * TILE, y1: 44 * TILE };
-const inVip = (x, y) => x >= VIPR.x0 && x <= VIPR.x1 && y >= VIPR.y0 && y < VIPR.y1;
 const SPOTS = { vip: [3300, 1760], lobby: [1440, 1824], slots: [350, 500], stakes: [1440, 330], lounge: [360, 1500], vault: [2515, 400], arena: [2515, 1000], shop: [2520, 1700], arcade: [3240, 900], owner: [VAULT.inn.x, VAULT.inn.y] };
 // An owner going down the hatch (or coming back up) vanishes from, or reappears for, everyone who is not an owner.
 function setVault(me, inside, quiet) {   // quiet: the vent hop already told everyone what happened
@@ -312,7 +314,8 @@ export function handleWorldUpgrade(req, socket, head) {
         if (now < me.tpUntil || now < (me.lockUntil || 0)) return;
         if ((me.frozen > now) || (!me.own && y > VAULT.y0)) { send(ws, { t: 'pos', x: Math.round(me.x), y: Math.round(me.y) }); return; }
         // The VIP Lounge (east of the Shop) needs a day pass; without one the velvet rope holds you back.
-        if (!me.own && inVip(x, y) && !inVip(me.x, me.y) && vipPassUntil(me.cid) <= now) { send(ws, { t: 'pos', x: Math.round(me.x), y: Math.round(me.y) }); send(ws, { t: 'vipdeny' }); return; }
+        // Everyone needs the pass, owners too.
+        if (inVip(x, y) && !inVip(me.x, me.y) && vipPassUntil(me.cid) <= now) { send(ws, { t: 'pos', x: Math.round(me.x), y: Math.round(me.y) }); send(ws, { t: 'vipdeny' }); return; }
         // No teleporting: limit distance to what walking could cover (+ slack for jitter).
         const maxD = SPEED * (me.fast ? 2.1 : 1) * dt * 1.6 + 30;
         const dx = x - me.x, dy = y - me.y, d = Math.hypot(dx, dy);

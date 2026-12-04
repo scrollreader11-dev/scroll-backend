@@ -1,15 +1,15 @@
 // ============================================================
 //  The Card Room: live multiplayer tables on the casino floor socket.
-//   • Texas Hold'em (No Limit), 6 seats, three stakes. Players buy in with Scrolls
+//   • Texas Hold'em (No Limit), 6 seats, three stakes. Players buy in with Poker Chips (500 Scrolls each)
 //     and play each other. The house takes a small rake from pots that see a flop,
-//     and the rake is deleted, so poker pulls Scrolls out of the economy.
+//     and the rake is deleted, so poker pulls money out of the economy.
 //   • Be the Dealer: blackjack where a player puts up a bank and IS the house. Other
 //     players bet against that bank. 5% of every win (player or dealer) is deleted.
 //  Money on a table is mirrored with escrowSet() so a server restart returns it.
 //  Wired in from casinotables.js (tick, snapshot, join/leave, messages).
 // ============================================================
 import { randomInt } from 'node:crypto';
-import { walletTake, walletRefund, walletCoins, escrowSet, burnLog } from './casino.js';
+import { chipTake as walletTake, chipGive as walletRefund, walletChips as walletCoins, escrowSet, burnLog } from './casino.js';   // the card tables run on Poker Chips
 
 let io = null, emit = null, sendCoins = null, plByCid = null, fail = null, hasPass = () => true;
 export function initCards(api) { ({ io, emit, sendCoins, plByCid, fail, hasPass } = api); }
@@ -53,9 +53,9 @@ export function best7(cards) {
 // ================================================================ TEXAS HOLD'EM
 const P_SEATS = 6, P_TURN = 20000, P_GAP = 3500, P_SHOW = 6500, P_FOLDWIN = 3200, RAKE = 0.05;
 const STAKES = [
-  { id: 'p1', name: 'Casual Table', sb: 25, bb: 50, min: 1000, max: 10000 },
-  { id: 'p2', name: 'Main Event', sb: 250, bb: 500, min: 10000, max: 100000 },
-  { id: 'p3', name: 'High Stakes', sb: 2500, bb: 5000, min: 100000, max: 1000000 },
+  { id: 'p1', name: 'Casual Table', sb: 1, bb: 2, min: 40, max: 400 },          // in Poker Chips (500 Scrolls each)
+  { id: 'p2', name: 'Main Event', sb: 5, bb: 10, min: 200, max: 2000 },
+  { id: 'p3', name: 'High Stakes', sb: 50, bb: 100, min: 2000, max: 20000 },
 ];
 const ptables = {};
 for (const st of STAKES) ptables[st.id] = { ...st, seats: Array(P_SEATS).fill(null), button: -1, phase: 'wait', board: [], deck: [], curBet: 0, minRaise: st.bb, turn: -1, until: 0, nextAt: 0, hand: 0, log: [], result: null, runout: false };
@@ -64,7 +64,7 @@ const inHand = (s) => s && s.cards.length > 0 && !s.folded;
 const canAct = (s) => inHand(s) && !s.allin && !s.gone;
 function pSeatOf(cid) { for (const id in ptables) { const T = ptables[id]; const i = T.seats.findIndex((s) => s && s.cid === cid && !s.gone); if (i >= 0) return { T, i, s: T.seats[i] }; } return null; }
 function plog(T, text) { T.log.unshift({ t: now(), text }); T.log.length = Math.min(T.log.length, 8); }
-function escrowSeat(T, s) { escrowSet(s.cid, 'poker', s.gone ? 0 : s.stack + s.put); }
+function escrowSeat(T, s) { escrowSet(s.cid, 'cpoker', s.gone ? 0 : s.stack + s.put); }
 function potTotal(T) { return T.seats.reduce((a, s) => a + (s ? s.put : 0), 0); }
 
 function pPub(T) {
@@ -124,7 +124,7 @@ function pFoldWin(T, wi) {
   const others = Math.max(0, ...T.seats.filter((s, i) => s && i !== wi).map((s) => s.put));
   const contested = Math.min(w.put, others) + T.seats.reduce((a, s, i) => a + (s && i !== wi ? s.put : 0), 0);
   const rake = rakeOf(T, contested);
-  w.stack += total - rake; burnLog('poker', rake);
+  w.stack += total - rake; burnLog('poker', rake * 500);
   T.result = { foldWin: true, winners: [{ seat: wi, nick: w.nick, amount: total - rake, hand: '' }], rake, shown: {} };
   plog(T, w.nick + ' wins ' + (total - rake).toLocaleString('en-US') + (rake ? ' (rake ' + rake + ')' : ''));
   pEndHand(T, P_FOLDWIN);
@@ -145,7 +145,7 @@ function pShowdown(T) {
   const contested = pots.filter((p) => p.elig.length > 1).reduce((a, p) => a + p.amt, 0);
   let rake = rakeOf(T, contested); const rakeAll = rake;
   for (const p of pots) { if (p.elig.length < 2 || !rake) continue; const cut = Math.min(rake, p.amt); p.amt -= cut; rake -= cut; }
-  burnLog('poker', rakeAll);
+  burnLog('poker', rakeAll * 500);
   const won = {};
   for (const p of pots) {
     let bestV = null, ws = [];
@@ -168,7 +168,7 @@ function pEndHand(T, wait) {
 function pCleanup(T) {
   T.seats = T.seats.map((s) => {
     if (!s) return null;
-    if (s.gone) { escrowSet(s.cid, 'poker', 0); return null; }
+    if (s.gone) { escrowSet(s.cid, 'cpoker', 0); return null; }
     s.cards = []; s.put = 0; s.folded = false; s.allin = false; s.last = '';
     if (s.leaveAfter) { cashOut(s); return null; }
     if (s.stack < T.bb) s.sitOut = true;
@@ -176,7 +176,7 @@ function pCleanup(T) {
   });
   T.board = []; T.result = null;
 }
-function cashOut(s) { if (s.stack > 0) { walletRefund(s.cid, s.stack); sendCoins(s.cid); } s.stack = 0; escrowSet(s.cid, 'poker', 0); }
+function cashOut(s) { if (s.stack > 0) { walletRefund(s.cid, s.stack); sendCoins(s.cid); } s.stack = 0; escrowSet(s.cid, 'cpoker', 0); }
 function pAct(T, i, a, amount) {
   const s = T.seats[i]; if (!canAct(s) || T.turn !== i) return false;
   const toCall = T.curBet - s.bet;
@@ -216,11 +216,11 @@ function pMsg(pl, m) {
     if (!hasPass(pl)) return fail(pl, 'poker', NEED_PASS);
     if (mine) return fail(pl, 'poker', 'You already have a seat at ' + mine.T.name + '. Leave it first.');
     if (T.seats[i]) return fail(pl, 'poker', 'That seat is taken');
-    if (buy < T.min || buy > T.max) return fail(pl, 'poker', 'Buy in for ' + T.min.toLocaleString('en-US') + ' to ' + T.max.toLocaleString('en-US') + ' Scrolls');
-    const r = walletTake(pl.cid, buy); if (r.error) return fail(pl, 'poker', r.error === 'broke' ? 'Not enough Scrolls' : r.error);
+    if (buy < T.min || buy > T.max) return fail(pl, 'poker', 'Buy in for ' + T.min.toLocaleString('en-US') + ' to ' + T.max.toLocaleString('en-US') + ' chips');
+    const r = walletTake(pl.cid, buy); if (r.error) return fail(pl, 'poker', 'Not enough chips. Buy them at the chip cashier.');
     sendCoins(pl.cid);
     T.seats[i] = { cid: pl.cid, pid: pl.id, nick: pl.nick, stack: buy, cards: [], bet: 0, put: 0, folded: false, allin: false, acted: false, sitOut: false, last: '' };
-    escrowSet(pl.cid, 'poker', buy); plog(T, pl.nick + ' sits down with ' + buy.toLocaleString('en-US'));
+    escrowSet(pl.cid, 'cpoker', buy); plog(T, pl.nick + ' sits down with ' + buy.toLocaleString('en-US'));
     return pEmit(T);
   }
   if (!mine) return;
@@ -240,14 +240,14 @@ function pMsg(pl, m) {
   if (m.a === 'topup') {
     if (inHand(s) && T.phase !== 'wait' && T.phase !== 'show') return fail(pl, 'poker', 'Top up between hands');
     const amt = int(m.amt), room = T.max - s.stack; if (amt < 1 || amt > room) return fail(pl, 'poker', 'You can add up to ' + Math.max(0, room).toLocaleString('en-US'));
-    const r = walletTake(pl.cid, amt); if (r.error) return fail(pl, 'poker', 'Not enough Scrolls');
+    const r = walletTake(pl.cid, amt); if (r.error) return fail(pl, 'poker', 'Not enough chips. Buy them at the chip cashier.');
     s.stack += amt; s.sitOut = false; s.timeouts = 0; sendCoins(pl.cid); escrowSeat(T, s); return pEmit(T);
   }
   if (['fold', 'check', 'call', 'raise', 'allin'].includes(m.a)) { s.timeouts = 0; if (!pAct(T, i, m.a, m.amt)) fail(pl, 'poker', 'You can’t do that right now'); }
 }
 
 // ================================================================ BE THE DEALER (player-banked blackjack)
-const D_SEATS = 4, D_BET = 15000, D_TURN = 15000, D_DONE = 5000, D_FEE = 0.05, D_MIN_BANK = 20000;
+const D_SEATS = 4, D_BET = 15000, D_TURN = 15000, D_DONE = 5000, D_FEE = 0.05, D_MIN_BANK = 40;   // bank in Poker Chips
 const dtables = {};
 ['d1', 'd2'].forEach((id, k) => { dtables[id] = { id, name: 'Dealer Table ' + (k + 1), banker: null, seats: Array(D_SEATS).fill(null), phase: 'closed', dealer: [], deck: [], turn: -1, until: 0, log: [], hand: 0 }; });
 function hv(cards) { let t = 0, a = 0; for (const c of cards) { let v = c.r >= 11 && c.r <= 13 ? 10 : c.r === 14 ? 11 : c.r; if (c.r === 14) a++; t += v; } while (t > 21 && a) { t -= 10; a--; } return t; }
@@ -297,11 +297,11 @@ function dSettle(T) {
     if (profit > 0) { const fee = Math.ceil(profit * D_FEE); back -= fee; burned += fee; }
     bankNet -= profit; s.net = back - s.bet; s.done = true;
     if (back > 0) { walletRefund(s.cid, back); sendCoins(s.cid); }
-    escrowSet(s.cid, 'pdeal', 0);
+    escrowSet(s.cid, 'cpdeal', 0);
   }
   if (bankNet > 0) { const fee = Math.ceil(bankNet * D_FEE); bankNet -= fee; burned += fee; }
-  B.bank += bankNet; B.net = (B.net || 0) + bankNet; escrowSet(B.cid, 'dbank', B.bank);
-  burnLog('dealer', burned);
+  B.bank += bankNet; B.net = (B.net || 0) + bankNet; escrowSet(B.cid, 'cdbank', B.bank);
+  burnLog('dealer', burned * 500);   // counted in Scrolls (500 per chip)
   dlog(T, 'Dealer ' + (dv > 21 ? 'busts' : 'has ' + dv) + ' · bank ' + (bankNet >= 0 ? '+' : '') + bankNet.toLocaleString('en-US'));
   T.phase = 'done'; T.until = now() + D_DONE; dEmit(T);
 }
@@ -315,9 +315,9 @@ function dReset(T) {
 function dClose(T) {
   const B = T.banker; if (!B) return;
   if (B.bank > 0) { walletRefund(B.cid, B.bank); sendCoins(B.cid); }
-  escrowSet(B.cid, 'dbank', 0); dlog(T, B.nick + ' closed the bank (' + ((B.net || 0) >= 0 ? '+' : '') + (B.net || 0).toLocaleString('en-US') + ')');
+  escrowSet(B.cid, 'cdbank', 0); dlog(T, B.nick + ' closed the bank (' + ((B.net || 0) >= 0 ? '+' : '') + (B.net || 0).toLocaleString('en-US') + ')');
   T.banker = null; T.phase = 'closed';
-  for (const s of T.seats) if (s && s.bet > 0) { walletRefund(s.cid, s.bet); sendCoins(s.cid); escrowSet(s.cid, 'pdeal', 0); s.bet = 0; }
+  for (const s of T.seats) if (s && s.bet > 0) { walletRefund(s.cid, s.bet); sendCoins(s.cid); escrowSet(s.cid, 'cpdeal', 0); s.bet = 0; }
   dEmit(T);
 }
 function dTick(t) {
@@ -335,9 +335,9 @@ function dMsg(pl, m) {
     if (T.banker) return fail(pl, 'pdeal', T.banker.nick + ' is already dealing here');
     if (dBankOf(pl.cid)) return fail(pl, 'pdeal', 'You are already dealing at another table');
     if (dSeatOf(pl.cid)) return fail(pl, 'pdeal', 'Leave your seat before you deal');
-    if (amt < D_MIN_BANK) return fail(pl, 'pdeal', 'Put up at least ' + D_MIN_BANK.toLocaleString('en-US') + ' Scrolls');
-    const r = walletTake(pl.cid, amt); if (r.error) return fail(pl, 'pdeal', 'Not enough Scrolls');
-    sendCoins(pl.cid); escrowSet(pl.cid, 'dbank', amt);
+    if (amt < D_MIN_BANK) return fail(pl, 'pdeal', 'Put up at least ' + D_MIN_BANK.toLocaleString('en-US') + ' chips');
+    const r = walletTake(pl.cid, amt); if (r.error) return fail(pl, 'pdeal', 'Not enough chips. Buy them at the chip cashier.');
+    sendCoins(pl.cid); escrowSet(pl.cid, 'cdbank', amt);
     T.banker = { cid: pl.cid, pid: pl.id, nick: pl.nick, bank: amt, net: 0 }; T.phase = 'open'; T.hand = 0;
     dlog(T, pl.nick + ' is the dealer with a ' + amt.toLocaleString('en-US') + ' bank'); return dEmit(T);
   }
@@ -346,7 +346,7 @@ function dMsg(pl, m) {
     const T = myBank;
     if (m.a === 'deal') { if (T.phase === 'bet' || T.phase === 'open') { if (!T.seats.some((s) => s && s.bet > 0)) return fail(pl, 'pdeal', 'Nobody has bet yet'); return dDeal(T); } return; }
     if (m.a === 'close') { if (T.phase === 'open' || T.phase === 'closed') return dClose(T); T.banker.closing = true; return dEmit(T); }
-    if (m.a === 'addbank') { const amt = int(m.amt); const r = walletTake(pl.cid, amt); if (amt < 1 || r.error) return fail(pl, 'pdeal', 'Not enough Scrolls'); T.banker.bank += amt; sendCoins(pl.cid); escrowSet(pl.cid, 'dbank', T.banker.bank); return dEmit(T); }
+    if (m.a === 'addbank') { const amt = int(m.amt); const r = walletTake(pl.cid, amt); if (amt < 1 || r.error) return fail(pl, 'pdeal', 'Not enough chips. Buy them at the chip cashier.'); T.banker.bank += amt; sendCoins(pl.cid); escrowSet(pl.cid, 'cdbank', T.banker.bank); return dEmit(T); }
   }
   const mine = dSeatOf(pl.cid);
   if (m.a === 'sit') {
@@ -361,8 +361,8 @@ function dMsg(pl, m) {
   if (!mine) return;
   const { T, i, s } = mine;
   if (m.a === 'leave') {
-    if (!s.bet || T.phase === 'open' || T.phase === 'closed' || T.phase === 'done') { if (s.bet && (T.phase === 'open' || T.phase === 'closed')) { walletRefund(s.cid, s.bet); sendCoins(s.cid); escrowSet(s.cid, 'pdeal', 0); } T.seats[i] = null; return dEmit(T); }
-    if (T.phase === 'bet') { walletRefund(s.cid, s.bet); sendCoins(s.cid); escrowSet(s.cid, 'pdeal', 0); T.seats[i] = null; return dEmit(T); }
+    if (!s.bet || T.phase === 'open' || T.phase === 'closed' || T.phase === 'done') { if (s.bet && (T.phase === 'open' || T.phase === 'closed')) { walletRefund(s.cid, s.bet); sendCoins(s.cid); escrowSet(s.cid, 'cpdeal', 0); } T.seats[i] = null; return dEmit(T); }
+    if (T.phase === 'bet') { walletRefund(s.cid, s.bet); sendCoins(s.cid); escrowSet(s.cid, 'cpdeal', 0); T.seats[i] = null; return dEmit(T); }
     s.away = true; if (T.turn === i) { s.done = true; dNext(T, i); } else dEmit(T); return;
   }
   if (m.a === 'bet') {
@@ -371,8 +371,8 @@ function dMsg(pl, m) {
     const amt = int(m.amt), room = dRoom(T);
     if (amt < 1) return fail(pl, 'pdeal', 'Enter a bet');
     if (amt > room) return fail(pl, 'pdeal', room ? 'The dealer’s bank can only cover ' + room.toLocaleString('en-US') + ' more' : 'The dealer’s bank is full for this hand');
-    const r = walletTake(pl.cid, amt); if (r.error) return fail(pl, 'pdeal', 'Not enough Scrolls');
-    s.bet = amt; sendCoins(pl.cid); escrowSet(pl.cid, 'pdeal', amt);
+    const r = walletTake(pl.cid, amt); if (r.error) return fail(pl, 'pdeal', 'Not enough chips. Buy them at the chip cashier.');
+    s.bet = amt; sendCoins(pl.cid); escrowSet(pl.cid, 'cpdeal', amt);
     if (T.phase === 'open') { T.phase = 'bet'; T.until = now() + D_BET; }
     return dEmit(T);
   }
@@ -382,8 +382,8 @@ function dMsg(pl, m) {
   else if (m.a === 'double') {
     if (s.hand.length !== 2) return;
     if (T.banker.bank - dExposure(T) < s.bet * 2) return fail(pl, 'pdeal', 'The dealer’s bank can’t cover a double');
-    const r = walletTake(pl.cid, s.bet); if (r.error) return fail(pl, 'pdeal', 'Not enough Scrolls');
-    s.bet *= 2; s.dbl = true; sendCoins(pl.cid); escrowSet(pl.cid, 'pdeal', s.bet);
+    const r = walletTake(pl.cid, s.bet); if (r.error) return fail(pl, 'pdeal', 'Not enough chips. Buy them at the chip cashier.');
+    s.bet *= 2; s.dbl = true; sendCoins(pl.cid); escrowSet(pl.cid, 'cpdeal', s.bet);
     s.hand.push(T.deck.pop()); s.done = true; if (hv(s.hand) > 21) s.result = 'bust'; dNext(T, i);
   }
 }

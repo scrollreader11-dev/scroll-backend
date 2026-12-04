@@ -83,7 +83,7 @@ export async function initCasino() {
   // Scrolls that were sitting on a poker table or a dealer's bank when the server restarted go back to their owners.
   try {
     let n = 0;
-    for (const u of Object.values(casino.users)) { if (!u.escrow) continue; for (const k in u.escrow) { const a = Math.max(0, Math.floor(u.escrow[k] || 0)); if (a) { u.coins += a; n++; } } delete u.escrow; }
+    for (const u of Object.values(casino.users)) { if (!u.escrow) continue; for (const k in u.escrow) { const a = Math.max(0, Math.floor(u.escrow[k] || 0)); if (a) { if (k.charAt(0) === 'c') u.chips = (u.chips || 0) + a; else u.coins += a; n++; } } delete u.escrow; }   // keys starting with c are Poker Chips
     if (n) { save(); flush(); console.log('casino: returned ' + n + ' table balances after restart'); }
   } catch (e) {}
 }
@@ -106,8 +106,17 @@ export function burnLog(kind, amount) {
 export function walletTake(cid, amount) { const p = profileOf(cid); const a = Math.floor(Number(amount) || 0); if (a < 1) return { error: 'bad-amount' }; if (a > p.coins) return { error: 'broke' }; p.coins -= a; save(); return { ok: true, coins: p.coins }; }
 // ---- VIP Lounge day pass (the room east of the Shop). 100,000 Scrolls for 24 hours unless the owner changes the fee.
 const VIP_FEE = 100000, VIP_PASS_MS = 24 * 3600 * 1000;
+// The casino floor tells us who is standing inside the VIP Lounge (set by casinoworld.js).
+let vipRoomCheck = null;
+export function setVipRoomCheck(fn) { vipRoomCheck = fn; }
+export function inVipRoom(cid) { return !vipRoomCheck || vipRoomCheck(cid); }
 export const vipFee = () => { const v = casino.cfg && casino.cfg.vipFee; return Number.isFinite(v) && v >= 0 ? Math.floor(v) : VIP_FEE; };
 export function vipPassUntil(cid) { const p = casino.users[cid]; return p ? (p.vipUntil || 0) : 0; }
+// ---- Poker Chips: the card-room currency. 500 Scrolls buy 1 chip at the VIP cashier; chips cash back at the same rate.
+export const CHIP_PRICE = 500;
+export function chipTake(cid, n) { const p = profileOf(cid); n = Math.floor(Number(n) || 0); if (n < 1) return { error: 'bad-amount' }; if ((p.chips || 0) < n) return { error: 'no-chips' }; p.chips -= n; save(); return { ok: true, chips: p.chips }; }
+export function chipGive(cid, n) { const p = profileOf(cid); p.chips = Math.max(0, Math.floor((p.chips || 0) + Math.max(0, Math.floor(n)))); save(); return p.chips; }
+export function walletChips(cid) { const p = casino.users[cid]; return p ? (p.chips || 0) : 0; }
 export function walletName(cid) { const p = casino.users[cid]; return p ? (p.nick || 'player') : 'player'; }
 let dirty = false;
 let rigDry = false, rigPlays = null, rigPending = []; // owner rigging tool: see the Rigging section
@@ -1228,7 +1237,7 @@ function readBody(req) {
 function clampBet(bet, coins) { bet = Math.floor(Number(bet) || 0); return bet; }
 function publicProfile(cid) {
   const p = profileOf(cid);
-  return { coins: p.coins, gold: Math.floor(p.gold || 0), vipUntil: p.vipUntil || 0, vipFee: vipFee(), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
+  return { coins: p.coins, gold: Math.floor(p.gold || 0), chips: Math.floor(p.chips || 0), chipPrice: CHIP_PRICE, vipUntil: p.vipUntil || 0, vipFee: vipFee(), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
 }
 function recordPlay(p, bet, payout) {
   if (p.tut && p.tut.on && !p.tut.done && bet >= 1) p.tut.n = Math.min(99, (p.tut.n | 0) + 1); // tutorial progress
@@ -1457,7 +1466,7 @@ export async function handleCasino(url, req, res) {
   }
   if (path.startsWith('/api/casino/vip')) {
     const vb = req.method === 'POST' ? await readBody(req) : {};
-    const r = handleVip(path, vb, { cid, p, cfg: () => casino.cfg, save, flush, staff: !!(req._auth && (req._auth.role === 'owner' || req._auth.role === 'coowner')), vipFee, passMs: VIP_PASS_MS, burn: burnLog, users: () => casino.users, publicProfile: () => publicProfile(cid), quest: (k) => dqTick(p, k),
+    const r = handleVip(path, vb, { cid, p, cfg: () => casino.cfg, save, flush, inRoom: () => !vipRoomCheck || vipRoomCheck(cid), chipPrice: CHIP_PRICE, vipFee, passMs: VIP_PASS_MS, burn: burnLog, users: () => casino.users, publicProfile: () => publicProfile(cid), quest: (k) => dqTick(p, k),
       jp: () => { if (!casino.vipJp || typeof casino.vipJp.pool !== 'number') casino.vipJp = { pool: 1000, last: null }; return casino.vipJp; },
       goldItem: (id) => { const it = storeItem(id); return it && it.gold ? it : null; }, crashRoll: () => Math.min(250, rollCrashPoint()), crashRate: () => CRASH_K });
     if (r) { sendJson(res, 200, r); return true; }

@@ -6,16 +6,17 @@
 // casino.js's wallet (same balance, stats, tournament and win pops
 // as the solo games). Messages arrive over /world-ws as {t:'g', g, a}.
 // ============================================================
-import { walletBet, walletRefund, walletSettle, walletCoins, crashRoll, crashRate, jackpotInfo, vipPassUntil } from './casino.js';
+import { walletBet, walletRefund, walletSettle, walletCoins, crashRoll, crashRate, jackpotInfo, vipPassUntil, walletChips } from './casino.js';
+import { inVipRoom } from './casino.js';
 import { initCards, cardsTick, cardsSnapshot, cardsJoin, cardsLeave, cardsMsg } from './casinocards.js';
 
 let io = null; // { broadcast(o), sendTo(pl, o), players: Map }
-export function initTables(api) { io = api; initCards({ io, emit: (g, o) => emit(g, o), sendCoins: (c) => sendCoins(c), plByCid: (c) => plByCid(c), fail: (pl, g, m) => fail(pl, g, m), hasPass: (pl) => !!(pl.own || vipPassUntil(pl.cid) > Date.now()) }); crashRound(); roulRound(); wheelRound(); setInterval(tick, 50); }
+export function initTables(api) { io = api; initCards({ io, emit: (g, o) => emit(g, o), sendCoins: (c) => sendCoins(c), plByCid: (c) => plByCid(c), fail: (pl, g, m) => fail(pl, g, m), hasPass: (pl) => vipPassUntil(pl.cid) > Date.now() && inVipRoom(pl.cid) }); crashRound(); roulRound(); wheelRound(); setInterval(tick, 50); }
 
 const now = () => Date.now();
 const ERR = { broke: 'Not enough Scrolls', 'bad-bet': 'Enter a valid bet', 'max-bet': 'That’s over the table limit' };
 function plByCid(cid) { for (const p of io.players.values()) if (p.cid === cid) return p; return null; }
-function sendCoins(cid) { const p = plByCid(cid); if (p) io.sendTo(p, { t: 'coins', c: walletCoins(cid) }); }
+function sendCoins(cid) { const p = plByCid(cid); if (p) io.sendTo(p, { t: 'coins', c: walletCoins(cid), chips: walletChips(cid) }); }
 function emit(g, o) { io.broadcast(Object.assign({ t: 'g', g, now: now() }, o)); }
 function fail(pl, g, msg) { io.sendTo(pl, { t: 'g', g, ev: 'err', msg: ERR[msg] || msg, now: now() }); }
 function amtOf(v) { const a = Math.floor(Number(v) || 0); return a >= 1 && a <= 1e9 ? a : 0; }

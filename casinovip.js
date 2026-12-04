@@ -11,7 +11,12 @@ import { randomInt } from 'node:crypto';
 const rnd = (n) => randomInt(n);
 const rf = () => randomInt(1_000_000_000) / 1_000_000_000;
 
-export const GOLD_PRICE = 10000;       // Scrolls per Gold Chip unless the owner changes it
+export const GOLD_PRICE = 10000;
+// Gold Wheel spaces (multipliers). 30 blanks, 12 ×1.2, 6 ×2, 3 ×3, one ×5 and one ×7: about 89% back.
+export const VWHEEL = (() => { const w = []; const add = (m, n) => { for (let i = 0; i < n; i++) w.push(m); }; add(0, 30); add(1.2, 12); add(2, 6); add(3, 3); add(5, 1); add(7, 1);
+  const order = []; let a = w.filter((x) => x === 0), b = w.filter((x) => x !== 0); while (a.length || b.length) { if (b.length) order.push(b.shift()); if (a.length) order.push(a.shift()); if (a.length && order.length % 3 === 2) order.push(a.shift()); } return order; })();
+// Gold Plinko payouts by landing slot (0..12).
+export const VPLINKO = [70, 16, 5, 2, 0.8, 0.35, 0.2, 0.35, 0.8, 2, 5, 16, 70];       // Scrolls per Gold Chip unless the owner changes it
 const JP_SEED = 1000, JP_CUT = 0.02;   // the Gold jackpot starts at 1,000 Gold and takes 2% of every slots bet
 const MAX_BET = 1_000_000;
 
@@ -19,7 +24,7 @@ const MAX_BET = 1_000_000;
 // Weights out of 100. Three 👑 wins the whole Gold jackpot. Pays below are "times your bet", paid back with the bet.
 export const VSLOT = [['🍒', 30, 5], ['🍋', 25, 10], ['🔔', 18, 20], ['🍀', 12, 40], ['7️⃣', 8, 100], ['💎', 4, 300], ['👑', 3, 0]];
 const VSLOT_TOTAL = VSLOT.reduce((a, s) => a + s[1], 0);
-const TWO_CHERRY = 2;                  // exactly two 🍒 anywhere
+const TWO_CHERRY = 1.5;   // VIP odds are tougher than the floor: about 83% back, plus the jackpot                  // exactly two 🍒 anywhere
 function spinReel() { let r = rnd(VSLOT_TOTAL); for (const s of VSLOT) { if (r < s[1]) return s[0]; r -= s[1]; } return VSLOT[0][0]; }
 // Fixed-pay return, without the jackpot (used by the audit script and the owner panel).
 export function vslotRtp() {
@@ -32,13 +37,16 @@ export function vslotRtp() {
 // ---------------------------------------------------------------- cards
 const SUITS = ['♠', '♥', '♦', '♣'];
 function deck() { const d = []; for (const s of SUITS) for (let n = 1; n <= 13; n++) d.push({ n, s }); for (let i = d.length - 1; i > 0; i--) { const j = rnd(i + 1); [d[i], d[j]] = [d[j], d[i]]; } return d; }
+function isSoft(h) { let v = 0, aces = 0; for (const c of h) { if (c.n === 1) { aces++; v += 11; } else v += Math.min(10, c.n); } while (v > 21 && aces) { v -= 10; aces--; } return aces > 0 && v <= 21; }
 function handValue(h) { let v = 0, aces = 0; for (const c of h) { if (c.n === 1) { aces++; v += 11; } else v += Math.min(10, c.n); } while (v > 21 && aces) { v -= 10; aces--; } return v; }
 
 // ---------------------------------------------------------------- roulette (European, one zero)
 const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+// VIP roulette has 0 AND 00 (38 pockets): numbers pay 36x, outside bets 2x/3x, about 94.7% back.
 function roulPay(choice, n) {
+  if (choice === 'n00') return n === 37 ? 36 : 0;
   if (/^n\d+$/.test(choice)) return Number(choice.slice(1)) === n ? 36 : 0;
-  if (n === 0) return 0;
+  if (n === 0 || n === 37) return 0;
   switch (choice) {
     case 'red': return REDS.has(n) ? 2 : 0;
     case 'black': return REDS.has(n) ? 0 : 2;
@@ -52,7 +60,7 @@ function roulPay(choice, n) {
   }
   return -1;
 }
-const ROUL_OK = (c) => ['red', 'black', 'even', 'odd', 'low', 'high', 'd1', 'd2', 'd3'].includes(c) || (/^n\d+$/.test(c) && Number(c.slice(1)) <= 36);
+const ROUL_OK = (c) => c === 'n00' || ['red', 'black', 'even', 'odd', 'low', 'high', 'd1', 'd2', 'd3'].includes(c) || (/^n\d+$/.test(c) && Number(c.slice(1)) <= 36);
 
 // ---------------------------------------------------------------- per-player rounds in progress
 const bj = {}, crash = {};
@@ -91,7 +99,7 @@ export function handleVip(path, body, env) {
   const out = (o) => ({ ok: true, ...o, gold: p.gold, jackpot: jp.pool, profile: env.publicProfile() });
 
   if (act === '' || act === 'state') {
-    return out({ price, vipUntil: p.vipUntil || 0, vipFee: env.vipFee(), jpLast: jp.last || null, stats: { ...p.vip }, slots: VSLOT.map((s) => ({ sym: s[0], pay: s[2] })), twoCherry: TWO_CHERRY, bj: bj[cid] ? bjView(bj[cid], bj[cid].done) : null, crash: crash[cid] && !crash[cid].done ? { startTime: crash[cid].startTime, k: crash[cid].k, bet: crash[cid].bet } : null, closed: !!cfg.closed });
+    return out({ price, inRoom: env.inRoom(), chips: p.chips || 0, chipPrice: env.chipPrice, wheel: VWHEEL, plinko: VPLINKO, vipUntil: p.vipUntil || 0, vipFee: env.vipFee(), jpLast: jp.last || null, stats: { ...p.vip }, slots: VSLOT.map((s) => ({ sym: s[0], pay: s[2] })), twoCherry: TWO_CHERRY, bj: bj[cid] ? bjView(bj[cid], bj[cid].done) : null, crash: crash[cid] && !crash[cid].done ? { startTime: crash[cid].startTime, k: crash[cid].k, bet: crash[cid].bet } : null, closed: !!cfg.closed });
   }
   if (act === 'top') {
     const rows = Object.values(env.users()).filter((u) => (u.gold || 0) > 0).sort((a, b) => b.gold - a.gold).slice(0, 25)
@@ -110,7 +118,41 @@ export function handleVip(path, body, env) {
     env.save(); env.flush();
     return out({ vipUntil: p.vipUntil, paid: fee });
   }
-  if (!env.staff && (p.vipUntil || 0) <= Date.now()) return { error: 'no-pass', message: 'You need a VIP pass. Buy one at the velvet rope east of the Shop.' };
+  if ((p.vipUntil || 0) <= Date.now()) return { error: 'no-pass', message: 'You need a VIP pass. Buy one at the velvet rope east of the Shop.' };
+  if (!env.inRoom()) return { error: 'not-in-room', message: 'Walk into the VIP Lounge to play. It\'s east of the Shop.' };
+
+  // ---- Poker Chips: 500 Scrolls each, cash back at the same rate (card tables use only chips)
+  if (act === 'chips/buy' || act === 'chips/sell') {
+    const n = Math.floor(Number(body.count) || 0), price = env.chipPrice;
+    if (!(n >= 1 && n <= 1000000)) return { error: 'bad-amount', message: 'Pick how many chips.' };
+    if (act === 'chips/buy') { if (n * price > p.coins) return { error: 'broke', message: n.toLocaleString('en-US') + ' chips cost ' + (n * price).toLocaleString('en-US') + ' Scrolls.' }; p.coins -= n * price; p.chips = (p.chips || 0) + n; }
+    else { if ((p.chips || 0) < n) return { error: 'no-chips', message: 'You only have ' + (p.chips || 0).toLocaleString('en-US') + ' chips.' }; p.chips -= n; p.coins += n * price; }
+    env.save(); env.flush();
+    return out({ chips: p.chips, n });
+  }
+
+  // ---- Gold Dice: pick your chance to win; payout is 90% of fair odds
+  if (act === 'dice') {
+    const chance = Math.max(2, Math.min(90, Math.floor(Number(body.chance) || 50)));
+    const t = takeBet(p, body.bet); if (t.error) return t;
+    const roll = rnd(10000) / 100, mult = Math.floor((90 / chance) * 100) / 100, win = roll < chance;
+    const payout = settle(env, p, t.bet, win ? t.bet * mult : 0);
+    return out({ roll, chance, mult, won: win, win: payout, bet: t.bet });
+  }
+  // ---- Gold Wheel: 53 spaces, about 89% back
+  if (act === 'wheel') {
+    const t = takeBet(p, body.bet); if (t.error) return t;
+    const i = rnd(VWHEEL.length), mult = VWHEEL[i];
+    const payout = settle(env, p, t.bet, t.bet * mult);
+    return out({ i, mult, win: payout, bet: t.bet });
+  }
+  // ---- Gold Plinko: 12 rows, big edges, about 88% back
+  if (act === 'plinko') {
+    const t = takeBet(p, body.bet); if (t.error) return t;
+    const path = []; let slot = 0; for (let r = 0; r < 12; r++) { const right = rnd(2); path.push(right); slot += right; }
+    const mult = VPLINKO[slot], payout = settle(env, p, t.bet, t.bet * mult);
+    return out({ path, slot, mult, win: payout, bet: t.bet });
+  }
 
   // ---- exchange: Scrolls in, Gold out (the Scrolls are deleted)
   if (act === 'buy') {
@@ -154,9 +196,9 @@ export function handleVip(path, body, env) {
     const choice = String(body.choice || '');
     if (!ROUL_OK(choice)) return { error: 'bad-pick', message: 'Pick a color, a dozen or a number.' };
     const t = takeBet(p, body.bet); if (t.error) return t;
-    const n = rnd(37), mult = roulPay(choice, n);
+    const n = rnd(38), mult = roulPay(choice, n);
     const payout = settle(env, p, t.bet, t.bet * mult);
-    return out({ n, color: n === 0 ? 'green' : REDS.has(n) ? 'red' : 'black', choice, mult, win: payout, bet: t.bet });
+    return out({ n: n === 37 ? '00' : n, color: n === 0 || n === 37 ? 'green' : REDS.has(n) ? 'red' : 'black', choice, mult, win: payout, bet: t.bet });
   }
 
   // ---- Gold blackjack (dealer stands on 17, blackjack pays 3 to 2, double on any first two cards)
@@ -194,7 +236,7 @@ export function handleVip(path, body, env) {
       if (g && !g.done) return { error: 'in-progress', message: 'You already have a rocket in the air.' };
       const t = takeBet(p, body.bet); if (t.error) return t;
       const auto = Math.max(0, Math.min(1000, Math.floor((Number(body.auto) || 0) * 100) / 100));
-      crash[cid] = { bet: t.bet, point: env.crashRoll(), startTime: Date.now(), k, auto: auto >= 1.01 ? auto : 0, done: false };
+      crash[cid] = { bet: t.bet, point: rnd(12) === 0 ? 1 : env.crashRoll(), startTime: Date.now(), k, auto: auto >= 1.01 ? auto : 0, done: false };
       env.save(); return out({ startTime: crash[cid].startTime, k, bet: t.bet, auto: crash[cid].auto });
     }
     if (!g) return { error: 'no-game' };
@@ -224,10 +266,11 @@ export function handleVip(path, body, env) {
 function bjSettle(env, p, g) {
   if (g.done) return;
   const pv = handValue(g.player), natural = g.player.length === 2 && pv === 21, dNatural = g.dealer.length === 2 && handValue(g.dealer) === 21;
-  if (!natural && !dNatural) while (handValue(g.dealer) < 17) g.dealer.push(g.deck.pop());
+  // VIP table: the dealer hits soft 17, and blackjack pays 6 to 5.
+  if (!natural && !dNatural) while (handValue(g.dealer) < 17 || (handValue(g.dealer) === 17 && isSoft(g.dealer))) g.dealer.push(g.deck.pop());
   const dv = handValue(g.dealer); let pay = 0;
   if (pv > 21) g.result = 'bust';
-  else if (natural && !dNatural) { g.result = 'blackjack'; pay = g.bet * 2.5; }
+  else if (natural && !dNatural) { g.result = 'blackjack'; pay = Math.floor(g.bet * 2.2); }
   else if (dNatural && !natural) g.result = 'lose';
   else if (dv > 21 || pv > dv) { g.result = 'win'; pay = g.bet * 2; }
   else if (pv === dv) { g.result = 'push'; pay = g.bet; }
