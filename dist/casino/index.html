@@ -145,14 +145,6 @@
   .icard .nm{font-weight:600;font-size:14px;text-align:center;line-height:1.15;min-height:32px;display:flex;align-items:center}
   .icard .rar{font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
   .icard .price{color:var(--gold);font-weight:700;font-size:14px}
-  .icard .price.gem,.gempill .coin{color:#7ee8ff}
-  .gempill{cursor:pointer}
-  .gemx{grid-column:1/-1;background:linear-gradient(135deg,#0f2a4a,#1d1750);border:3px solid #2e6fa8;border-radius:16px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-  .gemx .gx-t{flex:1 1 240px;min-width:0}
-  .gemx .gx-t b{font-size:17px;display:block;margin-bottom:3px}
-  .gemx .gx-t span{font-size:13px;color:#b9c6e8;line-height:1.4}
-  .gemx .gx-b{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  .gemx input{width:70px;padding:8px;border-radius:10px;border:2px solid var(--line);background:#120e2e;color:#fff;font:inherit;text-align:center}
   .icard button{width:100%;height:34px;border-radius:11px;border:3px solid var(--line);cursor:pointer;font-weight:700;font-size:14px;background:var(--acc);color:#fff;box-shadow:0 3px 0 #0a0820}
   .icard button:active{transform:translateY(2px);box-shadow:0 1px 0 #0a0820}
   .icard button.eq{background:var(--green);color:#04210f}
@@ -366,7 +358,6 @@
 <div class="hud tl">
   <div class="pill brand"><div class="logo">🎰</div><span class="t">Scrolls Casino</span></div>
   <div class="pill" style="position:relative">📜 <span class="coin" id="coins">—</span><span id="coinDelta"></span></div>
-  <div class="pill gempill" id="gemPill" title="Gems: the rare currency. Get them in the Shop.">💎 <span class="coin" id="gems">0</span></div>
   <div class="pill" id="netState">Reconnecting…</div>
 </div>
 <div class="hud tr">
@@ -640,7 +631,7 @@
 <script src="/casino/mp.js?v=3"></script>
 <script src="/arcade/bedwars/voice.js?v=2"></script>
 <script src="/music.js?v=4"></script>
-<script src="/casino/world.js?v=44"></script>
+<script src="/casino/world.js?v=45"></script>
 <script src="/dc-notify.js?v=1" defer></script>
 <script src="/hub/hub-back.js?v=1"></script>
 </body>
