@@ -28,9 +28,10 @@ import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom } from './bedwa
 import { worldIdentity, bwStats, hasProfile, grantPyramid } from './casino.js';
 import { tableState, tableControl } from './casinotables.js';
 import { setChatCheck, setIpFn, recent as chatRecent } from './chatguard.js';
-import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trustList, isTrusted, questEvent, questsView, questClaim, surveyState, surveySubmit, surveyAdmin, surveySet, subBlockSet, subBlockList, hallSprites, hallMapSubs, subPending, subLatest, subList, subGet, subDecide, tourAdmin, rigList, rigAdd, rigDelete, rigClear, rigToggle, casinoCfgGet, casinoCfgSet, adminPlayerOp, PLAYER_OPS, handleCasino, initCasino, getCosmetics, handleBattleUpgrade, grantCoins, buildAchievements, setGotdOverride, getGotdOverride, createEventCode, listEventCodes, deleteEventCode, grantEveryone, setTourPrizes, endTournamentNow, tournamentState, publicUserCard, coinRank, setProfileImage, setProfileMeta, getProfileMeta, adminStoreList, adminProfile, adminSetCoins, adminGiveItem, adminGiveAllItems, adminTakeItem, adminClearInventory, adminSetField, adminResetProfile, walletCoins, ecoAdmin, grantGold } from './casino.js';
+import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trustList, isTrusted, questEvent, questsView, questClaim, surveyState, surveySubmit, surveyAdmin, surveySet, subBlockSet, subBlockList, hallSprites, hallMapSubs, subPending, subLatest, subList, subGet, subDecide, tourAdmin, rigList, rigAdd, rigDelete, rigClear, rigToggle, casinoCfgGet, casinoCfgSet, adminPlayerOp, PLAYER_OPS, handleCasino, initCasino, getCosmetics, handleBattleUpgrade, grantCoins, buildAchievements, setGotdOverride, getGotdOverride, createEventCode, listEventCodes, deleteEventCode, grantEveryone, setTourPrizes, endTournamentNow, tournamentState, publicUserCard, coinRank, setProfileImage, setProfileMeta, getProfileMeta, adminStoreList, adminProfile, adminSetCoins, adminGiveItem, adminGiveAllItems, adminTakeItem, adminClearInventory, adminSetField, adminResetProfile, walletCoins, ecoAdmin, grantGold, casinoBackups, casinoRestore, profilesByNick } from './casino.js';
 import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
+import { relinkAccount, accountId } from './auth.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
 import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost } from './discord.js';
@@ -755,6 +756,16 @@ async function handleAdmin(req, res, body, who) {
     return sendJson(res, 200, { ok: true, codes: listEventCodes(), gotd: getGotdOverride() });
   }
   // Weekly tournament controls.
+  // Recovery tools (owner only): casino backups, and pointing an account back at its old profile.
+  if (action === 'recover') {
+    if (who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
+    const op = String(body.op || '');
+    if (op === 'backups') return sendJson(res, 200, { ok: true, list: await casinoBackups() });
+    if (op === 'restore') { const r = await casinoRestore(String(body.key || '')); logEvent('coins', 'Recovery', 'Restored casino from ' + body.key); return sendJson(res, 200, r); }
+    if (op === 'lookup') { const u = String(body.username || ''); return sendJson(res, 200, { ok: true, current: await accountId(u).catch(() => null), profiles: profilesByNick(u) }); }
+    if (op === 'relink') { const r = await relinkAccount(String(body.username || ''), String(body.id || '')); if (r.ok) logEvent('coins', 'Recovery', r.username + ' relinked ' + r.from + ' -> ' + r.to); return sendJson(res, 200, r); }
+    return sendJson(res, 200, { error: 'bad-op' });
+  }
   // Economy health and limits (changing them is owner only).
   if (action === 'eco') {
     const op = String(body.op || '');

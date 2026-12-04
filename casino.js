@@ -34,12 +34,15 @@ export async function kvGet(key) {
   const r = await fetch(KV_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + KV_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(['GET', key]) });
   if (!r.ok) throw new Error('kv get ' + r.status);
   const j = await r.json();
+  if (j && j.error) throw new Error('kv get ' + j.error);   // an error answer is never "empty"
   return j && typeof j.result === 'string' ? j.result : null;
 }
 export async function kvSet(key, value) {
   if (!kvEnabled) return;
   const r = await fetch(KV_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + KV_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(['SET', key, value]) });
   if (!r.ok) throw new Error('kv set ' + r.status);
+  const j = await r.json().catch(() => null);
+  if (j && j.error) throw new Error('kv set ' + j.error);
 }
 
 const casino = { users: {}, gotd: null, codes: {}, tour: null, custom: [], subs: [], subBlock: {}, trusted: {}, survey: null, likes: {}, rigs: [], rigLog: [], cfg: { closed: false, maxBet: 0, minBet: 0, maxPayout: 0, games: {} } }; // cid -> profile; gotd override; event codes; weekly tournament
@@ -63,19 +66,11 @@ function fixImgs(p) { if (p) { if (p.avatar) p.avatar = relImg(p.avatar); if (p.
 function load(raw) { try { const d0 = JSON.parse(raw); if (d0 && Array.isArray(d0.custom)) { casino.custom = d0.custom; syncCustomStore(); } if (d0 && Array.isArray(d0.subs)) casino.subs = d0.subs; if (d0 && d0.subBlock && typeof d0.subBlock === 'object') casino.subBlock = d0.subBlock; if (d0 && d0.likes && typeof d0.likes === 'object') casino.likes = d0.likes; if (d0 && d0.trusted && typeof d0.trusted === 'object') casino.trusted = d0.trusted; if (d0 && d0.survey && typeof d0.survey === 'object') casino.survey = d0.survey; } catch (e) {} try { const d = JSON.parse(raw); if (d && d.users) { casino.users = d.users; for (const k in casino.users) fixImgs(casino.users[k]); } if (d && 'gotd' in d) casino.gotd = d.gotd; if (d && d.codes) casino.codes = d.codes; if (d && d.tour) casino.tour = d.tour; if (d && d.jackpot) casino.jackpot = d.jackpot; if (d && d.vipJp && typeof d.vipJp.pool === 'number') casino.vipJp = d.vipJp; if (d && Array.isArray(d.rigs)) casino.rigs = d.rigs; if (d && Array.isArray(d.rigLog)) casino.rigLog = d.rigLog; if (d && d.cfg) casino.cfg = { closed: false, maxBet: 0, minBet: 0, maxPayout: 0, games: {}, ...d.cfg, games: { ...(d.cfg.games || {}) } }; } catch (e) {} }
 export async function initCasino() {
   try { if (fs.existsSync(CASINO_FILE)) load(fs.readFileSync(CASINO_FILE, 'utf8')); } catch (e) {}
-  try { const s = await kvGet('sh:casino'); if (s) load(s); } catch (e) { console.log('kv casino load failed:', e.message); }
-  // One-time wipe for the new login system: clears every old anonymous profile
-  // (coins/cosmetics) exactly once across all deploys, then never again.
-  try {
-    const marker = await kvGet('sh:reset_accounts_v1');
-    if (!marker) {
-      casino.users = {};
-      save();
-      try { await kvSet('sh:casino', JSON.stringify({ users: {} })); } catch (e) {}
-      await kvSet('sh:reset_accounts_v1', String(Date.now()));
-      console.log('casino: one-time account/economy reset applied');
-    }
-  } catch (e) { console.log('reset check failed:', e.message); }
+  // Load the saved casino. If the database can't be read, NOTHING is saved back until it can: an empty
+  // casino must never overwrite the real one. (The old "one-time reset" here is gone for good: a database
+  // error could make it think it had never run, and it wiped everyone.)
+  await loadFromKv();
+  if (!kvLoaded) { const retry = setInterval(async () => { await loadFromKv(); if (kvLoaded) { clearInterval(retry); console.log('casino: database back, saves resume'); } }, 15000); }
   // Scrolls that were sitting on a poker table or a dealer's bank when the server restarted go back to their owners.
   try {
     let n = 0;
@@ -109,7 +104,49 @@ let dirty = false;
 let rigDry = false, rigPlays = null, rigPending = []; // owner rigging tool: see the Rigging section
 function blob() { return JSON.stringify({ users: casino.users, gotd: casino.gotd, codes: casino.codes, tour: casino.tour, jackpot: casino.jackpot, vipJp: casino.vipJp, custom: casino.custom, cfg: casino.cfg, rigs: casino.rigs, rigLog: casino.rigLog.slice(-120), subBlock: casino.subBlock, trusted: casino.trusted, survey: casino.survey, likes: casino.likes, subs: casino.subs }); }
 function save() { dirty = true; if (rigDry) return; try { fs.writeFileSync(CASINO_FILE, blob()); } catch (e) {} }
-async function flush() { if (!dirty) return; dirty = false; try { await kvSet('sh:casino', blob()); } catch (e) { dirty = true; } }
+let kvLoaded = !kvEnabled, lastBak = 0;
+async function loadFromKv() {
+  if (!kvEnabled) { kvLoaded = true; return; }
+  try {
+    const s = await kvGet('sh:casino');
+    if (s) load(s);
+    kvLoaded = true;
+    // Keep a copy of what we started from, plus rolling backups (see flush).
+    if (s && Object.keys(casino.users).length) { try { await kvSet('sh:casino:boot', s); } catch (e) {} }
+  } catch (e) { console.log('casino: database read failed, holding saves:', e.message); }
+}
+async function flush() {
+  if (!dirty) return;
+  if (!kvLoaded) return;                         // never write before the real data was read
+  dirty = false;
+  try {
+    const b = blob(); await kvSet('sh:casino', b);
+    // Rolling backups: one every 3 hours, eight kept (a full day).
+    if (Date.now() - lastBak > 3 * 3600 * 1000 && Object.keys(casino.users).length) { lastBak = Date.now(); try { await kvSet('sh:casino:bak:' + Math.floor(Date.now() / (3 * 3600 * 1000)) % 8, b); } catch (e) {} }
+  } catch (e) { dirty = true; }
+}
+// Owner tool: list the backups and bring one back.
+export async function casinoBackups() {
+  const out = [];
+  for (const k of ['sh:casino', 'sh:casino:boot', ...Array.from({ length: 8 }, (_, i) => 'sh:casino:bak:' + i)]) {
+    try { const v = await kvGet(k); if (!v) continue; const d = JSON.parse(v); const us = Object.values(d.users || {}); out.push({ key: k, users: us.length, scrolls: us.reduce((a, u) => a + Math.max(0, u.coins || 0), 0), top: us.sort((a, b) => (b.coins || 0) - (a.coins || 0)).slice(0, 3).map((u) => (u.nick || 'player') + ' ' + (u.coins || 0)) }); } catch (e) {}
+  }
+  return out;
+}
+export async function casinoRestore(key) {
+  if (!/^sh:casino(:boot|:bak:[0-7])$/.test(key)) return { error: 'bad-key' };
+  const v = await kvGet(key); if (!v) return { error: 'empty', message: 'That backup is empty.' };
+  try { await kvSet('sh:casino:before-restore', blob()); } catch (e) {}
+  casino.users = {}; load(v); kvLoaded = true; dirty = true; save(); await flush();
+  return { ok: true, users: Object.keys(casino.users).length };
+}
+// Owner tool: casino profiles that carry a name, so an account that lost its link can be pointed back at its old one.
+export function profilesByNick(name) {
+  const n = String(name || '').toLowerCase();
+  return Object.entries(casino.users).filter(([, u]) => (u.nick || '').toLowerCase() === n)
+    .map(([id, u]) => ({ id, coins: u.coins || 0, gold: Math.floor(u.gold || 0), items: (u.inventory || []).length, plays: (u.stats && u.stats.plays) || 0, peak: (u.stats && u.stats.peak) || 0 }))
+    .sort((a, b) => b.coins - a.coins);
+}
 setInterval(flush, 8000);
 export { flush as flushCasino };
 // Flush on shutdown so a redeploy doesn't drop the last few seconds.

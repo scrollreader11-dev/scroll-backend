@@ -15,6 +15,7 @@ async function kv(cmd) {
   const r = await fetch(KV_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + KV_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) });
   if (!r.ok) throw new Error('kv ' + r.status);
   const j = await r.json();
+  if (j && j.error) throw new Error('kv ' + j.error);   // e.g. a request limit: never read that as "no such account"
   return j ? j.result : null;
 }
 async function kvGet(k) { const v = await kv(['GET', k]); return typeof v === 'string' ? v : null; }
@@ -89,6 +90,32 @@ async function getAccount(username) {
   try { const raw = await kvGet(userKey(username)); if (raw) { const a = JSON.parse(raw); acctCache.set(key, a); return a; } } catch (e) {}
   return null;
 }
+// Like getAccount, but throws when the database can't be reached, so a hiccup is never mistaken for a free username.
+async function getAccountStrict(username) {
+  const key = normUser(username).toLowerCase();
+  if (acctCache.has(key)) return acctCache.get(key);
+  if (!kvEnabled) return null;
+  const raw = await kvGet(userKey(username));
+  if (!raw) return null;
+  const a = JSON.parse(raw); acctCache.set(key, a); return a;
+}
+// Only creates the account if nobody has that name yet (atomic in the database).
+async function createAccountOnce(acct) {
+  if (!kvEnabled) { if (acctCache.has(acct.username.toLowerCase())) return false; await putAccount(acct); return true; }
+  const r = await kv(['SET', userKey(acct.username), JSON.stringify(acct), 'NX']);
+  if (r !== 'OK') return false;
+  acctCache.set(acct.username.toLowerCase(), acct); patchList(acct); return true;
+}
+// Owner tool: point an account back at an older profile id (its Scrolls, items and stats are keyed by id).
+export async function relinkAccount(username, id) {
+  const a = await getAccountStrict(username);
+  if (!a) return { error: 'no-account', message: 'No account with that username.' };
+  const old = a.id; a.id = String(id); a.revokedBefore = Date.now();
+  await kvSet(userKey(a.username), JSON.stringify(a)); acctCache.set(a.username.toLowerCase(), a);
+  for (const [tok, sess] of sessions) if (sess.username.toLowerCase() === a.username.toLowerCase()) sessions.delete(tok);
+  return { ok: true, username: a.username, from: old, to: a.id };
+}
+export async function accountId(username) { const a = await getAccountStrict(username); return a ? a.id : null; }
 function summarize(a) { return { username: a.username, id: a.id, createdAt: a.createdAt || 0, lastSeen: a.lastSeen || 0, role: isOwnerName(a.username) ? 'owner' : (a.role === 'coowner' ? 'coowner' : a.role === 'mod' ? 'mod' : null), ban: accountBan(a) }; }
 function patchList(a) { // keep the cached all-accounts list fresh without rescanning
   if (!scanList) return;
@@ -328,7 +355,8 @@ export async function handleAuth(url, req, res) {
   if (path === '/api/auth/exists' && req.method === 'GET') {
     const username = normUser(new URL(req.url || url, 'http://x').searchParams.get('u'));
     if (!USER_RE.test(username)) { sendJson(res, 200, { ok: true, valid: false, exists: false }); return true; }
-    sendJson(res, 200, { ok: true, valid: true, exists: !!(await getAccount(username)) });
+    let ex; try { ex = !!(await getAccountStrict(username)); } catch (e) { sendJson(res, 200, { ok: false, error: 'busy', message: 'Sign-in is busy. Try again in a moment.' }); return true; }
+    sendJson(res, 200, { ok: true, valid: true, exists: ex });
     return true;
   }
 
@@ -338,7 +366,8 @@ export async function handleAuth(url, req, res) {
     const username = normUser(body.username);
     const password = String(body.password || '');
     if (!USER_RE.test(username)) { sendJson(res, 200, { error: 'bad-username', message: 'Usernames are 3–20 letters, numbers or underscores.' }); return true; }
-    const acct = await getAccount(username);
+    let acct;
+    try { acct = await getAccountStrict(username); } catch (e) { console.log('auth: lookup failed, not creating', username, e.message); sendJson(res, 200, { error: 'busy', message: 'Sign-in is having trouble reaching the server. Your account is safe. Try again in a minute.' }); return true; }
     if (acct) {
       if (!verifyPassword(acct, password)) { sendJson(res, 200, { error: 'bad-login', message: 'That username is taken and the password is wrong. If it’s yours, try again or reset your password.' }); return true; }
       if (banActive(acct)) { sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
@@ -351,7 +380,9 @@ export async function handleAuth(url, req, res) {
     if (password.length < 6 || password.length > 100) { sendJson(res, 200, { error: 'bad-password', message: 'This is a new account. Pick a password with at least 6 characters.' }); return true; }
     const made = makeAccount(username, password);
     const recoveryCode = issueRecovery(made);
-    await putAccount(made); indexName(made.username);
+    let fresh = false; try { fresh = await createAccountOnce(made); } catch (e) { fresh = false; }
+    if (!fresh) { sendJson(res, 200, { error: 'busy', message: 'Sign-in is having trouble reaching the server. Your account is safe. Try again in a minute.' }); return true; }
+    indexName(made.username);
     const token = await createSession(made);
     sendJson(res, 200, { ok: true, created: true, username: made.username, id: made.id, token, recoveryCode }, authCookies(made, token));
     return true;
