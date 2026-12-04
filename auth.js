@@ -6,6 +6,7 @@
 // cookie (sh_sid), so sh_cid/sh_nick can no longer be forged.
 // ============================================================
 import crypto from 'node:crypto';
+import { kvMeter } from './kvguard.js';
 
 const KV_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
 const KV_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
@@ -361,7 +362,7 @@ export async function handleAuth(url, req, res) {
   if (path === '/api/auth/dbstatus') {
     let live = 'skipped';
     if (kvEnabled) { try { await kv(['PING']); live = 'answering'; } catch (e) { live = 'refusing'; } }
-    sendJson(res, 200, { ok: true, database: kvEnabled ? live : 'not set up', lastError: kvHealth.error, lastErrorAt: kvHealth.at ? new Date(kvHealth.at).toISOString() : null, lastOkAt: kvHealth.lastOk ? new Date(kvHealth.lastOk).toISOString() : null });
+    sendJson(res, 200, { ok: true, database: kvEnabled ? live : 'not set up', lastError: kvHealth.error, lastErrorAt: kvHealth.at ? new Date(kvHealth.at).toISOString() : null, lastOkAt: kvHealth.lastOk ? new Date(kvHealth.lastOk).toISOString() : null, traffic: (() => { const m = kvMeter(); return { todayMB: +(m.today / 1048576).toFixed(2), sinceStartMB: +((m.up + m.down) / 1048576).toFixed(2), calls: m.calls, skippedSameSaves: m.skipped, refusedOverwrites: m.refused, notLoaded: m.failedLoads }; })() });
     return true;
   }
   if (path === '/api/auth/exists' && req.method === 'GET') {
