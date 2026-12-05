@@ -2,7 +2,7 @@
 // Scramjet (github.com/MercuryWorkshop/scramjet, AGPL-3.0) runs in the visitor's own browser and
 // fetches pages through ScrollHub's wisp server. It only handles /browse/scramjet/ pages; everything
 // else on ScrollHub goes straight to the network as usual.
-importScripts('/browse/scram/scramjet.all.js?v=8');   // v2: sends the page address so embedded videos play
+importScripts('/browse/scram/scramjet.all.js?v=9');   // v2: sends the page address so embedded videos play
 var ScramjetServiceWorker = $scramjetLoadWorker().ScramjetServiceWorker;
 // Made the first time a proxied page needs it. Scramjet reads its saved settings as soon as it's made,
 // and reading them before the Browse page has set them up leaves them empty and broken.
@@ -24,6 +24,12 @@ self.addEventListener('fetch', function (e) {
     var real = ''; try { real = decodeURIComponent(u.pathname.slice('/browse/scramjet/'.length) + u.search); } catch (x) {}
     var m = /^https:\/\/(www\.)?youtube-nocookie\.com\/embed\/(.*)$/.exec(real);
     if (m) { e.respondWith(Response.redirect(location.origin + '/browse/scramjet/' + encodeURIComponent('https://www.youtube.com/embed/' + m[2]), 302)); return; }
+    // DuckDuckGo's video preview: Google blocks the small embedded player for the shared proxy server, so it stays
+    // black. Show the thumbnail with a play button that opens the full YouTube page (which plays) instead.
+    var dv = /^https:\/\/duckduckgo\.com\/video_frame\?url=([^&]*)/.exec(real), inner = '';
+    if (dv) { try { inner = decodeURIComponent(dv[1]); } catch (x) {} }
+    var yid = /^https:\/\/(www\.)?youtube(-nocookie)?\.com\/embed\/([\w-]{11})/.exec(inner);
+    if (yid) { e.respondWith(new Response(ytCard(yid[3]), { headers: { 'Content-Type': 'text/html; charset=utf-8' } })); return; }
   }
   e.respondWith((async function () {
     try {
@@ -49,4 +55,18 @@ async function keepReferrer(res) {
     }
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
   } catch (err) { return res; }
+}
+
+function ytCard(id) {
+  var P = '/browse/scramjet/';
+  var thumb = P + encodeURIComponent('https://i.ytimg.com/vi/' + id + '/hqdefault.jpg');
+  var watch = P + encodeURIComponent('https://www.youtube.com/watch?v=' + id);
+  return '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}' +
+    'a{position:absolute;inset:0;display:grid;place-items:center;background:#000 url(' + thumb + ') center/cover no-repeat;text-decoration:none}' +
+    'a::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,rgba(0,0,0,.7))}' +
+    'b{position:relative;z-index:1;width:68px;height:48px;border-radius:14px;background:#f00;display:grid;place-items:center;transition:transform .15s}' +
+    'b::before{content:"";border-style:solid;border-width:11px 0 11px 19px;border-color:transparent transparent transparent #fff;margin-left:4px}' +
+    'a:hover b{transform:scale(1.1)}span{position:absolute;z-index:1;bottom:12px;left:0;right:0;text-align:center;color:#fff;font-size:14px;font-weight:600}</style>' +
+    '<a href="' + watch + '" target="_parent" id="go"><b></b><span>Play on YouTube</span></a>' +
+    '<script>document.getElementById("go").onclick=function(e){e.preventDefault();var w=window.parent;try{while(w.parent!==w&&w.parent.location.pathname.indexOf("/browse/scramjet/")===0)w=w.parent}catch(x){}w.location.href=this.getAttribute("href")};</script>';
 }
