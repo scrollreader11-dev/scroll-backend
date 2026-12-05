@@ -19,7 +19,21 @@ async function call(url, token, body, path = '') {
   if (!r.ok || (j && j.error)) throw new Error('HTTP ' + r.status + ' ' + String((j && j.error) || '').slice(0, 200));
   return j;
 }
-const oldCmd = (c) => call(OLD_URL, OLD_TOKEN, c).then((j) => j.result);
+// The old data comes either from the old database (once it opens) or from an RDB file the owner uploaded
+// (Upstash: Backups > Backup & Export > Download RDB). The file is read into memory and answers the same commands.
+let fileSrc = null;
+function fileCmd(c) {
+  const [op, k] = c, e = fileSrc.get(k);
+  switch (String(op).toUpperCase()) {
+    case 'DBSIZE': return fileSrc.size;
+    case 'SCAN': return ['0', [...fileSrc.keys()]];
+    case 'TYPE': return e ? e.t : 'none';
+    case 'GET': return e && e.t === 'string' ? e.v : null;
+    case 'HGETALL': case 'LRANGE': case 'SMEMBERS': case 'ZRANGE': return e ? e.v : [];
+    default: throw new Error('unsupported ' + op);
+  }
+}
+const oldCmd = (c) => (fileSrc ? Promise.resolve(fileCmd(c)) : call(OLD_URL, OLD_TOKEN, c).then((j) => j.result));
 const newPipe = (cmds) => call(NEW_URL, NEW_TOKEN, cmds, '/pipeline');
 
 export function recoveryReady() { return !!(OLD_URL && OLD_TOKEN && NEW_URL && NEW_TOKEN && OLD_URL !== NEW_URL); }
@@ -129,9 +143,20 @@ async function readNew(k, type) {
   const v = x ? x.result : null; return Array.isArray(v) && !v.length ? null : v;
 }
 
-export async function recoveryRun() {
+// Merge from an uploaded RDB file instead of the old database.
+export async function recoveryFromFile(buf) {
   if (job.running) return { ok: false, message: 'Already copying.' };
-  const chk = await recoveryCheck(); if (!chk.ok) return chk;
+  if (!NEW_URL || !NEW_TOKEN) return { ok: false, message: 'The site has no database set up.' };
+  const { parseRdb } = await import('./rdb.js');
+  let parsed; try { parsed = parseRdb(buf); } catch (e) { return { ok: false, message: e.message }; }
+  if (!parsed.keys.size) return { ok: false, message: 'That file has no saved data in it.' };
+  fileSrc = parsed.keys;
+  return recoveryRun({ fromFile: true });
+}
+
+export async function recoveryRun(opts = {}) {
+  if (job.running) return { ok: false, message: 'Already copying.' };
+  const chk = opts.fromFile ? { ok: true, keys: fileSrc.size } : await recoveryCheck(); if (!chk.ok) return chk;
   Object.assign(job, { running: true, done: false, copied: 0, failed: 0, total: chk.keys || 0, errors: [], startedAt: Date.now(), finishedAt: 0, message: 'Reading the old data…' });
   // Freeze every other write to the new database until the restart.
   globalThis.fetch = async (url, opts) => {

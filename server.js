@@ -33,7 +33,7 @@ import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trus
 import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
 import { relinkAccount, accountId } from './auth.js';
-import { recoveryStatus, recoveryCheck, recoveryRun } from './recovery.js';
+import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
@@ -2979,6 +2979,19 @@ const httpServer = createServer(async (req, res) => {
     if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
     try { const gz = await dumpGz(); res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename="scrollhub-backup-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json.gz"', 'Cache-Control': 'no-store', 'Content-Length': gz.length }); return res.end(gz); }
     catch (e) { return sendJson(res, 500, { error: 'backup-failed', message: e.message }); }
+  }
+  // Bring back old data from the RDB file Upstash lets you download (free) while the old database is locked.
+  if (url === '/api/admin/oldrdb' && req.method === 'POST') {
+    const who = await resolveSession(req).catch(() => null);
+    if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
+    const bits = []; let n = 0, tooBig = false;
+    req.on('data', (d) => { n += d.length; if (n > 300 * 1048576) { tooBig = true; req.destroy(); } else bits.push(d); });
+    req.on('end', async () => {
+      if (tooBig) return sendJson(res, 200, { ok: false, message: 'That file is too big (over 300 MB).' });
+      try { const r = await recoveryFromFile(Buffer.concat(bits)); if (r.ok) { audit(who, 'backup.restore', '', 'Old data from RDB file (' + Math.round(n / 1024) + ' KB)'); logEvent('coins', 'Recovery', 'Bringing back old data from an RDB file'); } sendJson(res, 200, r); }
+      catch (e) { sendJson(res, 200, { ok: false, message: e.message }); }
+    });
+    return;
   }
   if (url === '/api/admin/fullrestore' && req.method === 'POST') {
     const who = await resolveSession(req).catch(() => null);

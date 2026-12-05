@@ -426,6 +426,18 @@
       post({ action: 'recover', op: 'oldstatus' }).then(function (st) {
         Hub.clear(oldBox); if (!st || !st.ok) { oldBox.appendChild(empty((st && (st.message || st.error)) || 'Could not check.')); return; }
         if (st.running || st.done) { oldBox.appendChild(h('div', { class: 'ss', text: (st.message || '') + ' ' + Hub.num(st.copied) + ' of about ' + Hub.num(st.total) + ' copied' + (st.failed ? ', ' + st.failed + ' failed' : '') + '.' })); if (st.running) setTimeout(paintOld, 2000); else setTimeout(function () { location.reload(); }, 20000); return; }
+        // From the file Upstash lets you download while the old database is locked (Backups > Backup & Export > Download RDB).
+        var rdbIn = h('input', { type: 'file', accept: '.rdb,.gz,application/octet-stream', style: 'display:none' }), rdbMsg = h('div', { class: 'ss', style: 'margin-top:6px' });
+        rdbIn.addEventListener('change', function () {
+          var f = rdbIn.files && rdbIn.files[0]; rdbIn.value = ''; if (!f) return;
+          confirmBox('Bring back old data from "' + f.name + '"?', 'Old creations (games, maps, videos, servers, messages, images) are added next to the new ones. Old accounts come back with their Scrolls and items, except where someone already made a new account with that name: then the new account is kept. Nothing on the new site is deleted. The site restarts when it finishes (about a minute).', 'Bring it back').then(function (ok) {
+            if (!ok) return; rdbMsg.textContent = 'Uploading ' + Math.round(f.size / 1024) + ' KB…';
+            Hub.api('/api/admin/oldrdb', { raw: f }).then(function (r) { rdbMsg.textContent = (r && r.message) || 'Could not read that file.'; if (r && r.ok) setTimeout(paintOld, 1500); });
+          });
+        });
+        oldBox.appendChild(h('div', { class: 'ss', text: 'From a file: in Upstash, open the old database, then Backups > Backup & Export > Export, and Download RDB. Upload that file here. It is free and works while the old database is locked.' }));
+        oldBox.appendChild(h('div', { class: 'adm-row wrap', style: 'margin-top:8px;margin-bottom:14px' }, [btn('Upload the .rdb file', function () { rdbIn.click(); }), rdbIn]));
+        oldBox.appendChild(rdbMsg);
         if (!st.ready) { oldBox.appendChild(empty(st.sameDb ? 'The site still uses the old database. Point UPSTASH_REDIS_REST_URL and _TOKEN at the new one in Render.' : 'Add OLD_UPSTASH_URL and OLD_UPSTASH_TOKEN in Render (the old database\'s values).')); return; }
         var msg = h('div', { class: 'ss', text: 'Press Check to see if the old database is open again.' });
         oldBox.appendChild(msg);
@@ -435,7 +447,7 @@
         ]));
       });
     }
-    host.appendChild(card('Bring back old data', 'Merges the old, locked database into the new one once it opens again. Nothing made since the switch is lost.', oldBox));
+    host.appendChild(card('Bring back old data', 'Merges the old data into the site: from the .rdb file you download from Upstash, or from the old database once it opens again. Nothing made since the switch is lost.', oldBox));
     paintOld();
     host.appendChild(card('Recovery', 'Saved copies of the casino. Restore one if players lost their Scrolls.', [rec, h('div', { class: 'adm-row', style: 'margin-top:8px' }, [btn('Check again', function () { paintBackups(); }, { ghost: true })])]));
     host.appendChild(card('Reconnect an account', 'If a player signed in and got a brand-new empty account, their old Scrolls are still under an older profile. Look them up and point the account back at it.', [h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:160px' }, rUser), btn('Look up', function (b) { busy(b, post({ action: 'recover', op: 'lookup', username: rUser.value.trim() })).then(function (x) { Hub.clear(rOut); if (!x || !x.ok) { toastErr(x); return; } if (!x.profiles.length) { rOut.appendChild(empty('No casino profiles carry that name.')); return; } x.profiles.forEach(function (pf) { var cur = pf.id === x.current; rOut.appendChild(h('div', { class: 'adm-pr' }, [h('div', { class: 'sp' }, [h('div', { class: 'nn mono', text: pf.id + (cur ? ' (in use now)' : '') }), h('div', { class: 'ss', text: Hub.num(pf.coins) + ' Scrolls, ' + Hub.num(pf.gold) + ' Gold, ' + pf.items + ' items, ' + Hub.num(pf.plays) + ' plays' })]), cur ? null : btn('Use this one', function (bt) { busy(bt, post({ action: 'recover', op: 'relink', username: rUser.value.trim(), id: pf.id })).then(function (r) { if (r && r.ok) Hub.toast(r.username + ' is reconnected. They need to sign in again.'); else toastErr(r); }); })])); }); }); })]), rOut]));
