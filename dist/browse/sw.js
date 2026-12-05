@@ -2,7 +2,7 @@
 // Scramjet (github.com/MercuryWorkshop/scramjet, AGPL-3.0) runs in the visitor's own browser and
 // fetches pages through ScrollHub's wisp server. It only handles /browse/scramjet/ pages; everything
 // else on ScrollHub goes straight to the network as usual.
-importScripts('/browse/scram/scramjet.all.js?v=10');   // v2: sends the page address so embedded videos play
+importScripts('/browse/scram/scramjet.all.js?v=11');   // v2: sends the page address so embedded videos play
 var ScramjetServiceWorker = $scramjetLoadWorker().ScramjetServiceWorker;
 // Made the first time a proxied page needs it. Scramjet reads its saved settings as soon as it's made,
 // and reading them before the Browse page has set them up leaves them empty and broken.
@@ -78,5 +78,6 @@ var PLAYER_ONLY = '<style id="sh-player-only">' +
   'ytd-masthead,#masthead-container,#secondary,#below,#related,ytd-comments,#chat,#guide,tp-yt-app-drawer,ytd-mini-guide-renderer,ytd-popup-container,#panels,ytd-watch-metadata,#ticket-shelf,#merch-shelf{display:none!important}' +
   'html,body,ytd-app{overflow:hidden!important;background:#000!important}' +
   '#movie_player,.html5-video-player{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important}' +
-  '#movie_player video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:contain!important}' +
+  '#movie_player .html5-video-container{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}' +
+  '#movie_player video{position:absolute!important;width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:contain!important}' +
   '</style><script>(function(){var n=0,t=setInterval(function(){try{window.dispatchEvent(new Event("resize"))}catch(e){}if(++n>20)clearInterval(t)},500)})();</script>';

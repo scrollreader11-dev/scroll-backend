@@ -97,7 +97,7 @@
   @keyframes drift{to{background-position:44px 44px}}
   @media(prefers-reduced-motion:reduce){.home:before{animation:none}}
 </style>
-<script src="/browse/scram/scramjet.all.js?v=10"></script>
+<script src="/browse/scram/scramjet.all.js?v=11"></script>
 <script src="/browse/baremux/index.js"></script>
 </head>
 <body>
@@ -213,7 +213,7 @@
       await navigator.serviceWorker.ready;
       await repairDB();
       var C = $scramjetLoadController().ScramjetController;
-      sj = new C({ prefix: BASE + 'scramjet/', files: { wasm: BASE + 'scram/scramjet.wasm.wasm', all: BASE + 'scram/scramjet.all.js?v=10', sync: BASE + 'scram/scramjet.sync.js' } });
+      sj = new C({ prefix: BASE + 'scramjet/', files: { wasm: BASE + 'scram/scramjet.wasm.wasm', all: BASE + 'scram/scramjet.all.js?v=11', sync: BASE + 'scram/scramjet.sync.js' } });
       await sj.init();
       var conn = new BareMux.BareMuxConnection(BASE + 'baremux/worker.js');
       await conn.setTransport(BASE + 'libcurl/index.mjs', [{ websocket: WISP }]);
