@@ -97,7 +97,7 @@
   @keyframes drift{to{background-position:44px 44px}}
   @media(prefers-reduced-motion:reduce){.home:before{animation:none}}
 </style>
-<script src="/browse/scram/scramjet.all.js?v=2"></script>
+<script src="/browse/scram/scramjet.all.js?v=3"></script>
 <script src="/browse/baremux/index.js"></script>
 </head>
 <body>
@@ -191,11 +191,22 @@
     if (sjReady) return sjReady;
     sjReady = (async function () {
       if (!('serviceWorker' in navigator) || !window.$scramjetLoadController || !window.BareMux) throw new Error('unsupported');
-      await navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE });
+      var reg = await navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE, updateViaCache: 'none' });
+      // A proxy update must take over now, not after every Browse tab is closed.
+      try { await reg.update(); } catch (e) {}
+      var w = reg.waiting || reg.installing;
+      if (w) {
+        await new Promise(function (ok) {
+          var done = function () { ok(); }; navigator.serviceWorker.addEventListener('controllerchange', done, { once: true });
+          if (reg.waiting) reg.waiting.postMessage('sh-skip-waiting');
+          w.addEventListener('statechange', function () { if (w.state === 'installed') w.postMessage('sh-skip-waiting'); if (w.state === 'activated') done(); });
+          setTimeout(done, 4000);
+        });
+      }
       await navigator.serviceWorker.ready;
       await repairDB();
       var C = $scramjetLoadController().ScramjetController;
-      sj = new C({ prefix: BASE + 'scramjet/', files: { wasm: BASE + 'scram/scramjet.wasm.wasm', all: BASE + 'scram/scramjet.all.js?v=2', sync: BASE + 'scram/scramjet.sync.js' } });
+      sj = new C({ prefix: BASE + 'scramjet/', files: { wasm: BASE + 'scram/scramjet.wasm.wasm', all: BASE + 'scram/scramjet.all.js?v=3', sync: BASE + 'scram/scramjet.sync.js' } });
       await sj.init();
       var conn = new BareMux.BareMuxConnection(BASE + 'baremux/worker.js');
       await conn.setTransport(BASE + 'libcurl/index.mjs', [{ websocket: WISP }]);
