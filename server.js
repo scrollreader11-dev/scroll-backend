@@ -3068,6 +3068,23 @@ const httpServer = createServer(async (req, res) => {
     return;
   }
 
+  // Browse proxy pages are handled by the visitor's own browser (sw.js). If one reaches the server, the proxy
+  // isn't running in that browser yet (it happens on iPads): start it and reload, and never ask PeteZah
+  // (its site answers these addresses with a captcha page).
+  if (url.startsWith('/browse/scramjet/')) {
+    const isDoc = /text\/html/.test(req.headers.accept || '') || req.headers['sec-fetch-dest'] === 'iframe' || req.headers['sec-fetch-dest'] === 'document';
+    if (!isDoc) { res.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('The proxy is starting. Try again in a moment.'); return; }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Starting…</title>' +
+      '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b1020;color:#cfd6ff;font:15px system-ui,sans-serif;text-align:center">' +
+      '<div id="m">Starting the proxy…</div><script>(function(){var k="sh_px_boot",n=0;try{n=+(sessionStorage.getItem(k)||0)}catch(e){}' +
+      'function fail(){document.getElementById("m").innerHTML="The proxy couldn\u2019t start in this browser.<br>Close this tab, open Browse again, and try once more.";}' +
+      'if(n>=3||!navigator.serviceWorker){fail();return}try{sessionStorage.setItem(k,n+1)}catch(e){}' +
+      'navigator.serviceWorker.register("/browse/sw.js",{scope:"/browse/"}).then(function(){return navigator.serviceWorker.ready}).then(function(){' +
+      'setTimeout(function(){location.reload()},n?1200:300)}).catch(fail);' +
+      'setTimeout(function(){try{sessionStorage.removeItem(k)}catch(e){}},20000)})();</script>');
+    return;
+  }
   serve(req, res, () => {
     if (looksLikeFile(url)) return proxyUpstream(req, res);
     req.url = '/hub/index.html';

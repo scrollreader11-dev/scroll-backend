@@ -209,7 +209,7 @@
           if (!tried) { try { await reg.unregister(); } catch (e) {} location.reload(); await new Promise(function () {}); }
         }
       }
-      try { sessionStorage.removeItem('sh_sw_fix'); } catch (e) {}
+      try { sessionStorage.removeItem('sh_sw_fix'); sessionStorage.removeItem('sh_px_boot'); } catch (e) {}
       await navigator.serviceWorker.ready;
       await repairDB();
       var C = $scramjetLoadController().ScramjetController;
