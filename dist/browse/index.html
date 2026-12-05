@@ -97,7 +97,7 @@
   @keyframes drift{to{background-position:44px 44px}}
   @media(prefers-reduced-motion:reduce){.home:before{animation:none}}
 </style>
-<script src="/browse/scram/scramjet.all.js?v=3"></script>
+<script src="/browse/scram/scramjet.all.js?v=4"></script>
 <script src="/browse/baremux/index.js"></script>
 </head>
 <body>
@@ -202,11 +202,18 @@
           w.addEventListener('statechange', function () { if (w.state === 'installed') w.postMessage('sh-skip-waiting'); if (w.state === 'activated') done(); });
           setTimeout(done, 4000);
         });
+        // Still stuck: an old copy is held by a page that never finished loading. Remove it and reload once,
+        // so the visitor gets the update without having to close every tab.
+        if (reg.waiting) {
+          var tried = false; try { tried = sessionStorage.getItem('sh_sw_fix') === '1'; sessionStorage.setItem('sh_sw_fix', '1'); } catch (e) {}
+          if (!tried) { try { await reg.unregister(); } catch (e) {} location.reload(); await new Promise(function () {}); }
+        }
       }
+      try { sessionStorage.removeItem('sh_sw_fix'); } catch (e) {}
       await navigator.serviceWorker.ready;
       await repairDB();
       var C = $scramjetLoadController().ScramjetController;
-      sj = new C({ prefix: BASE + 'scramjet/', files: { wasm: BASE + 'scram/scramjet.wasm.wasm', all: BASE + 'scram/scramjet.all.js?v=3', sync: BASE + 'scram/scramjet.sync.js' } });
+      sj = new C({ prefix: BASE + 'scramjet/', files: { wasm: BASE + 'scram/scramjet.wasm.wasm', all: BASE + 'scram/scramjet.all.js?v=4', sync: BASE + 'scram/scramjet.sync.js' } });
       await sj.init();
       var conn = new BareMux.BareMuxConnection(BASE + 'baremux/worker.js');
       await conn.setTransport(BASE + 'libcurl/index.mjs', [{ websocket: WISP }]);
