@@ -223,13 +223,13 @@
     text = String(text || '').trim(); if (!text) return '';
     if (/^https?:\/\//i.test(text)) return text;
     if (/^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(text) || /^localhost(:\d+)?/.test(text)) return 'https://' + text;
-    return 'https://search.brave.com/search?q=' + encodeURIComponent(text);   // DuckDuckGo blocks the proxy server, so searches there never load
+    return 'https://duckduckgo.com/?q=' + encodeURIComponent(text);
   }
   function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
   function decode(href) { try { return sj ? sj.decodeUrl(href) : ''; } catch (e) { return ''; } }
 
   // ---------- quick launch + recent ----------
-  var TILES = [['YouTube', 'youtube.com', '#ff0033', 'Y'], ['Brave Search', 'search.brave.com', '#fb542b', 'B'], ['Wikipedia', 'wikipedia.org', '#5b6574', 'W'], ['Reddit', 'reddit.com', '#ff4500', 'R'], ['GitHub', 'github.com', '#24292f', 'G'], ['Twitch', 'twitch.tv', '#9146ff', 'T'], ['Spotify', 'open.spotify.com', '#1db954', 'S'], ['Discord', 'discord.com/app', '#5865f2', 'D']];
+  var TILES = [['YouTube', 'youtube.com', '#ff0033', 'Y'], ['DuckDuckGo', 'duckduckgo.com', '#de5833', 'D'], ['Wikipedia', 'wikipedia.org', '#5b6574', 'W'], ['Reddit', 'reddit.com', '#ff4500', 'R'], ['GitHub', 'github.com', '#24292f', 'G'], ['Twitch', 'twitch.tv', '#9146ff', 'T'], ['Spotify', 'open.spotify.com', '#1db954', 'S'], ['Discord', 'discord.com/app', '#5865f2', 'D']];
   var RKEY = 'sh_browse_recent';
   function recent() { try { return JSON.parse(localStorage.getItem(RKEY) || '[]'); } catch (e) { return []; } }
   function remember(u) { try { var h = host(u), l = recent().filter(function (x) { return host(x) !== h; }); l.unshift(u); localStorage.setItem(RKEY, JSON.stringify(l.slice(0, 8))); } catch (e) {} }
@@ -355,6 +355,10 @@
       tunnel('OFFLINE');
       warpNote(t, /unsupported/.test(String(err && err.message)) ? 'This browser can’t run the proxy (it needs service workers). Try Chrome, Edge or Firefox, and not a private window.' : 'The proxy couldn’t start. ScrollHub may be waking up.', 'Try again', function () { sjReady = null; go(t, url); });
     });
+    // DuckDuckGo sometimes stops answering the proxy server for a while. If a search hasn't
+    // loaded after 8 seconds, run the same search on Brave instead of leaving the loader spinning.
+    var ddg = /^https:\/\/(www\.)?duckduckgo\.com\/\?(.*&)?q=/.test(url) ? new URL(url).searchParams.get('q') : null;
+    if (ddg) setTimeout(function () { if (me === t.run && !loaded) { go(t, 'https://search.brave.com/search?q=' + encodeURIComponent(ddg)); } }, 8000);
     var big = heavyName(url);
     setTimeout(function () { if (me === t.run && !loaded) warpNote(t, 'Still loading. Big sites can take a while, so this is normal.', 'Reload', function () { go(t, url); }); }, 30000);
     setTimeout(function () { if (me === t.run && !loaded && stage >= 1) { loaded = true; t.loading = false; endWarp(t, t0); paintTab(t); if (t === cur) syncBar(); } }, 90000);   // never leave anyone stuck on the loader   // never leave anyone stuck on the loader
