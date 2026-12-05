@@ -104,6 +104,8 @@ function goldToChips() {
   let n = 0;
   for (const u of Object.values(casino.users)) { if (u && Number.isFinite(u.gold) && u.gold > 0) { u.chips = Math.floor((u.chips || 0) + u.gold * GOLD_TO_CHIPS); u.gold = 0; n++; } }
   if (casino.vipJp && !casino.cfg.jpChips) { casino.vipJp.pool = Math.round(casino.vipJp.pool * GOLD_TO_CHIPS); if (casino.vipJp.last) casino.vipJp.last.amount = Math.round((casino.vipJp.last.amount || 0) * GOLD_TO_CHIPS); }
+  // Tip limit raised to 100M a day (once; the owner can still change it in Economy afterwards).
+  if (!casino.cfg.tip100) { if (!(casino.cfg.tipCap >= TIP_CAP)) casino.cfg.tipCap = TIP_CAP; casino.cfg.tip100 = 1; save(); flush(); }
   if (n || !casino.cfg.jpChips) { casino.cfg.jpChips = 1; save(); flush(); if (n) console.log('casino: turned Gold into Poker Chips for ' + n + ' players'); }
 }
 // Table money (poker stacks, a dealer's bank, bets in a hand) is mirrored here so a restart can return it.
@@ -354,7 +356,7 @@ export function grantCoins(cid, amount) {
 }
 
 // ---- Economy limits and health (owner panel > Economy)
-const TIP_MIN_PLAYS = 0, TIP_CAP = 5000000; // allow tipping immediately, up to 5M/day (or adjust in Owner panel > Economy)
+const TIP_MIN_PLAYS = 0, TIP_CAP = 100000000; // allow tipping immediately, up to 100M/day (or adjust in Owner panel > Economy)
 const tipCap = () => { const v = casino.cfg && casino.cfg.tipCap; return Number.isFinite(v) && v >= 0 ? Math.floor(v) : TIP_CAP; };
 export function grantGold(cid, amount) {
   if (!cid) return null; const p = profileOf(cid); if (!p) return null;
