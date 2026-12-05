@@ -97,7 +97,7 @@
   @keyframes drift{to{background-position:44px 44px}}
   @media(prefers-reduced-motion:reduce){.home:before{animation:none}}
 </style>
-<script src="/browse/scram/scramjet.all.js"></script>
+<script src="/browse/scram/scramjet.all.js?v=2"></script>
 <script src="/browse/baremux/index.js"></script>
 </head>
 <body>
@@ -195,7 +195,7 @@
       await navigator.serviceWorker.ready;
       await repairDB();
       var C = $scramjetLoadController().ScramjetController;
-      sj = new C({ prefix: BASE + 'scramjet/', files: { wasm: BASE + 'scram/scramjet.wasm.wasm', all: BASE + 'scram/scramjet.all.js', sync: BASE + 'scram/scramjet.sync.js' } });
+      sj = new C({ prefix: BASE + 'scramjet/', files: { wasm: BASE + 'scram/scramjet.wasm.wasm', all: BASE + 'scram/scramjet.all.js?v=2', sync: BASE + 'scram/scramjet.sync.js' } });
       await sj.init();
       var conn = new BareMux.BareMuxConnection(BASE + 'baremux/worker.js');
       await conn.setTransport(BASE + 'libcurl/index.mjs', [{ websocket: WISP }]);
@@ -212,13 +212,13 @@
     text = String(text || '').trim(); if (!text) return '';
     if (/^https?:\/\//i.test(text)) return text;
     if (/^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(text) || /^localhost(:\d+)?/.test(text)) return 'https://' + text;
-    return 'https://duckduckgo.com/?q=' + encodeURIComponent(text);
+    return 'https://search.brave.com/search?q=' + encodeURIComponent(text);   // DuckDuckGo blocks the proxy server, so searches there never load
   }
   function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
   function decode(href) { try { return sj ? sj.decodeUrl(href) : ''; } catch (e) { return ''; } }
 
   // ---------- quick launch + recent ----------
-  var TILES = [['YouTube', 'youtube.com', '#ff0033', 'Y'], ['DuckDuckGo', 'duckduckgo.com', '#de5833', 'D'], ['Wikipedia', 'wikipedia.org', '#5b6574', 'W'], ['Reddit', 'reddit.com', '#ff4500', 'R'], ['GitHub', 'github.com', '#24292f', 'G'], ['Twitch', 'twitch.tv', '#9146ff', 'T'], ['Spotify', 'open.spotify.com', '#1db954', 'S'], ['Discord', 'discord.com/app', '#5865f2', 'D']];
+  var TILES = [['YouTube', 'youtube.com', '#ff0033', 'Y'], ['Brave Search', 'search.brave.com', '#fb542b', 'B'], ['Wikipedia', 'wikipedia.org', '#5b6574', 'W'], ['Reddit', 'reddit.com', '#ff4500', 'R'], ['GitHub', 'github.com', '#24292f', 'G'], ['Twitch', 'twitch.tv', '#9146ff', 'T'], ['Spotify', 'open.spotify.com', '#1db954', 'S'], ['Discord', 'discord.com/app', '#5865f2', 'D']];
   var RKEY = 'sh_browse_recent';
   function recent() { try { return JSON.parse(localStorage.getItem(RKEY) || '[]'); } catch (e) { return []; } }
   function remember(u) { try { var h = host(u), l = recent().filter(function (x) { return host(x) !== h; }); l.unshift(u); localStorage.setItem(RKEY, JSON.stringify(l.slice(0, 8))); } catch (e) {} }

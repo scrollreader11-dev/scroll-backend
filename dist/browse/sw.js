@@ -2,7 +2,7 @@
 // Scramjet (github.com/MercuryWorkshop/scramjet, AGPL-3.0) runs in the visitor's own browser and
 // fetches pages through ScrollHub's wisp server. It only handles /browse/scramjet/ pages; everything
 // else on ScrollHub goes straight to the network as usual.
-importScripts('/browse/scram/scramjet.all.js');
+importScripts('/browse/scram/scramjet.all.js?v=2');   // v2: sends the page address so embedded videos play
 var ScramjetServiceWorker = $scramjetLoadWorker().ScramjetServiceWorker;
 // Made the first time a proxied page needs it. Scramjet reads its saved settings as soon as it's made,
 // and reading them before the Browse page has set them up leaves them empty and broken.
