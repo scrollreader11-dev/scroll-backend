@@ -1258,7 +1258,8 @@ function readBody(req) {
 function clampBet(bet, coins) { bet = Math.floor(Number(bet) || 0); return bet; }
 function publicProfile(cid) {
   const p = profileOf(cid);
-  return { coins: p.coins, gold: 0, chips: Math.floor(p.chips || 0), chipPrice: CHIP_PRICE, vipUntil: p.vipUntil || 0, vipFee: vipFee(), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
+  const tday = new Date().toISOString().slice(0, 10), tipLeft = Math.max(0, tipCap() - (p.tipDay === tday ? (p.tipSent || 0) : 0));
+  return { coins: p.coins, tipLeft, gold: 0, chips: Math.floor(p.chips || 0), chipPrice: CHIP_PRICE, vipUntil: p.vipUntil || 0, vipFee: vipFee(), lastDaily: p.lastDaily, streak: p.streak || 0, gotdClaimed: p.gotdClaimed || '', inventory: p.inventory, tag: p.tag, color: p.color, banner: banOut(p.banner), avatarFx: p.avatarFx || '', titleFx: p.titleFx || '', look: { ...ensureLook(p) }, lookValues: lookValues(p), stats: p.stats };
 }
 function recordPlay(p, bet, payout) {
   if (p.tut && p.tut.on && !p.tut.done && bet >= 1) p.tut.n = Math.min(99, (p.tut.n | 0) + 1); // tutorial progress
@@ -1834,7 +1835,7 @@ export async function handleCasino(url, req, res) {
   // ---- tip / gift coins to another player ----
   if (path === '/api/casino/tip' && req.method === 'POST') {
     const body = await readBody(req);
-    let amount = Math.floor(Number(body.amount) || 0);
+    let amount = Math.floor(Number(String(body.amount == null ? '' : body.amount).replace(/[,\s_]/g, '')) || 0);
     const toCid = String(body.toCid || '').slice(0, 64);
     const toNick = String(body.to || '').trim().toLowerCase();
     if (amount < 1) return (sendJson(res, 200, { error: 'bad-amount' }), true);

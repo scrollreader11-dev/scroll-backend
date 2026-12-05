@@ -20,7 +20,7 @@
   SC.profileListeners = [];
   SC.setProfile = function (p) { if (!p) return; state.profile = p; SC.profileListeners.forEach(function (f) { try { f(p); } catch (e) { console.error(e); } }); };
   var setProfile = SC.setProfile;
-  SC.errMsg = function (e) { return { broke: 'Not enough Scrolls', 'bad-bet': 'Enter a valid bet', 'bad-amount': 'Enter a valid amount', owned: 'You already own that', 'not-owned': "You don't own that", 'no-recipient': 'Could not find that player', 'already-owns': 'They already own that', self: "You can't tip yourself", 'bad-code': 'That code is not valid', 'already-redeemed': 'You already redeemed that code', 'code-exhausted': 'That code is all used up', 'no-id': 'Log in to ScrollHub first', network: 'Connection problem — try again' }[e] || 'Something went wrong'; };
+  SC.errMsg = function (e) { return { broke: 'Not enough Scrolls', 'bad-bet': 'Enter a valid bet', 'bad-amount': 'Enter a valid amount', owned: 'You already own that', 'not-owned': "You don't own that", 'no-recipient': 'Could not find that player', 'already-owns': 'They already own that', self: "You can't tip yourself", 'bad-code': 'That code is not valid', 'already-redeemed': 'You already redeemed that code', 'code-exhausted': 'That code is all used up', 'no-id': 'Log in to ScrollHub first', network: 'Connection problem — try again' }[e] || ('Something went wrong' + (e ? ' (' + e + ')' : '')); };
   var errMsg = SC.errMsg;
 
   // Inline input modal (prompt() is blocked inside the app's sandboxed iframe).
@@ -166,9 +166,17 @@
     });
   }
   SC.tipPlayer = function (cid, nick, after) {
-    askInput('Tip Scrolls to ' + nick, 'amount', function (v) {
-      var amt = parseInt(v, 10); if (!amt || amt < 1) return;
-      api('tip', { toCid: cid, amount: amt }).then(function (r) { if (r.error) { toast(r.message || errMsg(r.error)); return; } toast('Sent ' + fmt(r.amount) + ' to ' + r.toNick + '! 🎁'); setProfile(r.profile); if (after) after(); });
+    var pr = state.profile || {}, left = pr.tipLeft != null ? Math.min(pr.tipLeft, pr.coins || 0) : (pr.coins || 0);
+    askInput('Tip Scrolls to ' + nick + ' (you can send up to ' + fmt(left) + ' today)', 'amount, like 50000 or 1m', function (v) {
+      // Reads "1,000,000", "1 000 000", "250k" and "1.5m" the way people type them.
+      var t = String(v || '').trim().toLowerCase().replace(/[,\s_]/g, ''), mul = 1;
+      if (/k$/.test(t)) { mul = 1e3; t = t.slice(0, -1); } else if (/m$/.test(t)) { mul = 1e6; t = t.slice(0, -1); } else if (/b$/.test(t)) { mul = 1e9; t = t.slice(0, -1); }
+      var amt = Math.floor(parseFloat(t) * mul);
+      if (!amt || amt < 1) { toast('Type how many Scrolls to send, like 50000 or 1m'); return; }
+      api('tip', { toCid: cid, to: nick, amount: amt }).then(function (r) {
+        if (!r || r.error) { toast('Tip not sent: ' + ((r && r.message) || (r && r.error === 'network' ? 'no connection, try again' : errMsg(r && r.error)))); if (r && r.profile) setProfile(r.profile); return; }
+        toast('Sent ' + fmt(r.amount) + ' to ' + r.toNick + '! 🎁'); setProfile(r.profile); if (after) after();
+      });
     });
   };
 
