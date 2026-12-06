@@ -121,6 +121,9 @@ export async function relinkAccount(username, id) {
   for (const [tok, sess] of sessions) if (sess.username.toLowerCase() === a.username.toLowerCase()) sessions.delete(tok);
   return { ok: true, username: a.username, from: old, to: a.id };
 }
+let oldAccountHook = null;
+const claimTries = new Map();
+export function setOldAccountHook(h) { oldAccountHook = h; }
 export async function accountId(username) { const a = await getAccountStrict(username); return a ? a.id : null; }
 function summarize(a) { return { username: a.username, id: a.id, createdAt: a.createdAt || 0, lastSeen: a.lastSeen || 0, role: isOwnerName(a.username) ? 'owner' : (a.role === 'coowner' ? 'coowner' : a.role === 'mod' ? 'mod' : null), ban: accountBan(a) }; }
 function patchList(a) { // keep the cached all-accounts list fresh without rescanning
@@ -401,6 +404,38 @@ export async function handleAuth(url, req, res) {
     return true;
   }
 
+  // ---- claim the account from before the reset (set aside when the old data was merged, because the
+  // name had been taken again). Proven with the OLD password; the casino part is done by the hook.
+  if (path === '/api/auth/oldaccount' && req.method === 'GET') {
+    const s0 = await loadSession(tokenFromReq(req)); if (!s0) { sendJson(res, 200, { ok: true, found: false }); return true; }
+    let old = null; try { old = JSON.parse((await kvGet('sh:oldacct:' + s0.username.toLowerCase())) || 'null'); } catch (e) {}
+    if (!old || !old.acct || old.claimed || old.acct.id === s0.id) { sendJson(res, 200, { ok: true, found: false }); return true; }
+    const info = oldAccountHook ? oldAccountHook.info(old.acct.id) : null;
+    sendJson(res, 200, { ok: true, found: true, username: s0.username, since: old.acct.createdAt || 0, ...(info || {}) });
+    return true;
+  }
+  if (path === '/api/auth/oldaccount/claim' && req.method === 'POST') {
+    const s0 = await loadSession(tokenFromReq(req)); if (!s0) { sendJson(res, 200, { error: 'signed-out', message: 'Sign in first.' }); return true; }
+    const body = await readBody(req);
+    const key = 'sh:oldacct:' + s0.username.toLowerCase();
+    let old = null; try { old = JSON.parse((await kvGet(key)) || 'null'); } catch (e) { sendJson(res, 200, { error: 'busy', message: 'Try again in a moment.' }); return true; }
+    if (!old || !old.acct || old.claimed) { sendJson(res, 200, { error: 'none', message: 'There is no old account to bring back.' }); return true; }
+    const tries = claimTries.get(s0.username) || { n: 0, at: Date.now() };
+    if (Date.now() - tries.at > 15 * 60 * 1000) { tries.n = 0; tries.at = Date.now(); }
+    if (tries.n >= 8) { sendJson(res, 200, { error: 'slow-down', message: 'Too many tries. Wait 15 minutes and try again.' }); return true; }
+    if (!verifyPassword(old.acct, String(body.password || ''))) { tries.n++; claimTries.set(s0.username, tries); sendJson(res, 200, { error: 'bad-password', message: 'That is not the password your old account used.' }); return true; }
+    const a = await getAccountStrict(s0.username);
+    if (!a) { sendJson(res, 200, { error: 'no-account', message: 'Sign in again and retry.' }); return true; }
+    const fromId = a.id, toId = old.acct.id;
+    if (oldAccountHook) oldAccountHook.combine(toId, fromId);           // old profile gets the new one's Scrolls/items too
+    a.id = toId; a.revokedBefore = Date.now(); a.claimedOld = { from: fromId, at: Date.now() };
+    await kvSet(userKey(a.username), JSON.stringify(a)); acctCache.set(a.username.toLowerCase(), a);
+    for (const [tok, ss] of sessions) if (ss.username.toLowerCase() === a.username.toLowerCase()) sessions.delete(tok);
+    old.claimed = Date.now(); await kvSet(key, JSON.stringify(old));
+    const token = await createSession(a);
+    sendJson(res, 200, { ok: true, username: a.username, id: a.id, token }, authCookies(a, token));
+    return true;
+  }
   if (path === '/api/auth/login' && req.method === 'POST') {
     const body = await readBody(req);
     const username = normUser(body.username);

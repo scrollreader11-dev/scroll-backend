@@ -175,6 +175,49 @@
     body.appendChild(h('h4', { text: 'Redeem a code' })); body.appendChild(h('div', { style: 'display:flex;gap:10px' }, [inp, go]));
     Hub.on('wallet', function () { if (!body.isConnected) return; var old = $('.reward', body); if (old) old.replaceWith(Hub.rewardCard()); });
   };
+  // ---- the account from before the reset: if this name was taken again, the old account was kept aside.
+  // Show what it holds and let the player bring it back with the password it used.
+  var oldChecked = false;
+  Hub.checkOldAccount = function (force) {
+    if (Hub.me.kind !== 'user' || (oldChecked && !force)) return; oldChecked = true;
+    try { if (!force && sessionStorage.getItem('sh_old_later') === Hub.me.name) return; } catch (e) {}
+    Hub.api('/api/auth/oldaccount').then(function (x) {
+      if (!x || !x.found) return;
+      var have = [Hub.num(x.coins || 0) + ' Scrolls'];
+      if (x.items) have.push(Hub.num(x.items) + ' item' + (x.items === 1 ? '' : 's'));
+      if (x.chips) have.push(Hub.num(x.chips) + ' Poker Chips');
+      var pw = h('input', { class: 'input', type: 'password', placeholder: 'Your old password', autocomplete: 'current-password', 'aria-label': 'Old password' });
+      var msg = h('p', { class: 'hint', style: 'min-height:20px;color:#ff8a8a;margin:8px 0 0' });
+      var go = h('button', { class: 'btn primary block', type: 'button', style: 'margin-top:12px', text: 'Bring it back' });
+      var later = h('button', { class: 'btn ghost block', type: 'button', style: 'margin-top:8px', text: 'Not now' });
+      var body = h('div', { class: 'mbody' }, [
+        h('h3', { text: 'Your old account is back' }),
+        h('p', { class: 'hint', text: 'We found your ' + x.username + ' account from before the reset. It has ' + have.join(', ') + '.' }),
+        h('p', { class: 'hint', text: 'Type the password that old account used. You keep the higher Scroll balance, every item from both accounts, your old friends and your old creations.' }),
+        pw, msg, go, later
+      ]);
+      var m = Hub.modal(body, { small: true, label: 'Bring back your old account' });
+      setTimeout(function () { try { pw.focus(); } catch (e) {} }, 50);
+      function run() {
+        if (!pw.value) { msg.textContent = 'Type your old password.'; return; }
+        go.disabled = true; msg.textContent = '';
+        Hub.api('/api/auth/oldaccount/claim', { method: 'POST', body: { password: pw.value } }).then(function (r) {
+          go.disabled = false;
+          if (!r || !r.ok) { msg.textContent = (r && r.message) || 'That did not work. Try again.'; return; }
+          m.close(); Hub.toast('Welcome back! Your old account is restored.'); setTimeout(function () { location.reload(); }, 1200);
+        });
+      }
+      go.addEventListener('click', run); pw.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+      later.addEventListener('click', function () { try { sessionStorage.setItem('sh_old_later', Hub.me.name); } catch (e) {} m.close(); });
+    });
+  };
+  // Wait until the intro animation and the sign-in screen are gone, so the pop-up isn't hidden behind them.
+  function screenClear() {
+    var b = document.getElementById('boot'), l = document.getElementById('login');
+    var gone = function (el) { if (!el || el.hidden) return true; var cs = getComputedStyle(el); return cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0; };
+    return gone(b) && gone(l);
+  }
+  setInterval(function () { if (!oldChecked && !Hub.booting && Hub.me && Hub.me.kind === 'user' && screenClear()) Hub.checkOldAccount(); }, 1500);
   Hub.redeemModal = function () {
     var inp = h('input', { class: 'input', placeholder: 'Enter your code', maxlength: '24', 'aria-label': 'Code', autocapitalize: 'characters', autocomplete: 'off' }), go = h('button', { class: 'btn primary block', type: 'button', style: 'margin-top:12px', text: 'Redeem' });
     var body = h('div', { class: 'mbody' }, [h('h3', { text: 'Redeem a code' }), h('p', { class: 'hint', text: 'Event codes give you Scrolls. Codes are shared on special occasions.' }), inp, go]); var m = Hub.modal(body, { small: true, label: 'Redeem a code' });

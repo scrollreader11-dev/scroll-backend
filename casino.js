@@ -358,6 +358,28 @@ export function grantCoins(cid, amount) {
 // ---- Economy limits and health (owner panel > Economy)
 const TIP_MIN_PLAYS = 0, TIP_CAP = 100000000; // allow tipping immediately, up to 100M/day (or adjust in Owner panel > Economy)
 const tipCap = () => { const v = casino.cfg && casino.cfg.tipCap; return Number.isFinite(v) && v >= 0 ? Math.floor(v) : TIP_CAP; };
+// ---- claiming the account from before the reset
+// What the old casino profile holds (shown to the player before they claim it).
+export function oldProfileInfo(id) {
+  const p = casino.users[id]; if (!p) return { coins: 0, items: 0, chips: 0 };
+  return { coins: Math.floor(p.coins || 0), items: (p.inventory || []).length, chips: Math.floor((p.chips || 0) + (p.gold || 0) * GOLD_TO_CHIPS), nick: p.nick || '' };
+}
+// The old profile becomes the player's again, keeping everything the new one earned: the higher Scroll
+// balance, every item from both, both Poker Chip piles. The new profile is emptied so nothing counts twice.
+export function combineProfiles(intoId, fromId) {
+  if (!intoId || intoId === fromId) return;
+  const into = casino.users[intoId] || (casino.users[intoId] = blankProfile()), from = casino.users[fromId];
+  if (Number.isFinite(into.gold) && into.gold > 0) { into.chips = (into.chips || 0) + into.gold * GOLD_TO_CHIPS; into.gold = 0; }
+  if (from) {
+    into.coins = Math.max(Math.floor(into.coins || 0), Math.floor(from.coins || 0));
+    into.chips = Math.floor((into.chips || 0) + (from.chips || 0) + (from.gold || 0) * GOLD_TO_CHIPS);
+    into.inventory = [...new Set([...(into.inventory || []), ...(from.inventory || [])])];
+    for (const f of ['nick', 'tag', 'color', 'banner', 'avatar', 'banner_url', 'avatarFx', 'titleFx', 'profile_color']) if (!into[f] && from[f]) into[f] = from[f];
+    into.stats = into.stats || {}; for (const [k, v] of Object.entries(from.stats || {})) if (typeof v === 'number') into.stats[k] = Math.max(into.stats[k] || 0, v);
+    casino.users[fromId] = { ...from, coins: 0, chips: 0, gold: 0, inventory: [], mergedInto: intoId };
+  }
+  save(); flush();
+}
 export function grantGold(cid, amount) {
   if (!cid) return null; const p = profileOf(cid); if (!p) return null;
   // Gold is retired: this now gives Poker Chips.

@@ -68,7 +68,14 @@ function planKey(k, type, oldV, newV, ctx) {
   if (/^sh:sess:|^sh:selftest$|^sh:casino:(bak:|boot|before-restore)/.test(k)) return [];      // sessions and old snapshots stay behind
   if (/^sh:acct:/.test(k)) {                                                                     // accounts: only if the name is free
     const a = J(oldV); if (!a) return [];
-    if (newV != null) { if (a.id) ctx.clash.add(a.id); ctx.stats.accountsKept++; return []; }
+    if (newV != null) {
+      // The name was taken again on the new site: keep the new account, and set the old one aside so its
+      // owner can claim it with their old password (old Scrolls, items, friends and creations come back then).
+      const cur = J(newV);
+      if (cur && cur.id === a.id) return [];                                                     // it already is this account
+      ctx.stats.accountsKept++;
+      return [['SET', 'sh:oldacct:' + String(a.username || k.slice(8)).toLowerCase(), JSON.stringify({ acct: a, at: Date.now() }), 'NX']];
+    }
     ctx.restoredIds.add(a.id); ctx.stats.accountsBack++; return S(oldV);
   }
   if (k === 'sh:acctnames') { const n = J(newV) || [], o = J(oldV) || []; const lower = new Set(n.map((x) => String(x).toLowerCase())); for (const x of o) if (!lower.has(String(x).toLowerCase())) n.push(x); return S(n); }
@@ -117,7 +124,7 @@ function planKey(k, type, oldV, newV, ctx) {
   if (k === 'sh:reports') { const o = J(oldV); if (!o) return []; return S(unionList(J(newV), o, 200, true).list); }
   if (k === 'sh:friends' || k === 'sh:blocked' || k === 'sh:dmreads' || k === 'sh:push') {
     const n = J(newV) || {}, o = J(oldV); if (!o || typeof o !== 'object' || Array.isArray(o)) return [];
-    for (const id of Object.keys(o)) if (!ctx.clash.has(id)) { if (!(id in n)) n[id] = o[id]; }
+    for (const id of Object.keys(o)) { if (!(id in n)) n[id] = o[id]; }
     return S(n);
   }
   // Uploaded images, server files and anything else: the old copy comes back only where the new site has nothing.
@@ -190,10 +197,12 @@ export async function recoveryRun(opts = {}) {
       if (Array.isArray(oldCasino.cu)) for (let i = 0; i < oldCasino.cu.length; i += 2) { const u = J(oldCasino.cu[i + 1]); if (u) oldPlayers[oldCasino.cu[i]] = u; }
       const have = new Set(); const hk = await newPipe([['HKEYS', 'sh:cu']]); for (const id of (hk[0] && hk[0].result) || []) have.add(id);
       const put = [];
-      for (const [id, u] of Object.entries(oldPlayers)) { if (have.has(id) || ctx.clash.has(id)) continue; put.push(id, JSON.stringify(u)); ctx.stats.players++; }
+      // Every old profile comes back under its own (old) ID. Profiles whose account name was taken stay
+      // unused until their owner claims the old account.
+      for (const [id, u] of Object.entries(oldPlayers)) { if (have.has(id)) continue; put.push(id, JSON.stringify(u)); ctx.stats.players++; }
       for (let i = 0; i < put.length; i += 100) { const out = await newPipe([['HSET', 'sh:cu', ...put.slice(i, i + 100)]]); const bad = out.find((x) => x && x.error); if (bad) { job.errors.push('casino players: ' + bad.error); job.failed++; } }
       const st = ctx.stats;
-      job.message = 'Done. ' + st.accountsBack + ' old accounts came back (' + st.accountsKept + ' names were taken on the new site, so those new accounts were kept), ' +
+      job.message = 'Done. ' + st.accountsBack + ' old accounts came back. ' + st.accountsKept + ' names were taken on the new site: those players can claim their old account with their old password when they sign in. Also ' +
         st.players + ' casino profiles, ' + st.creations + ' creations, ' + st.messages + ' messages and ' + st.files + ' files. Restarting to load them…' + (job.failed ? ' (' + job.failed + ' items failed)' : '');
       job.stats = st;
     } catch (e) { job.message = 'Stopped: ' + e.message; job.errors.push(e.message); }
