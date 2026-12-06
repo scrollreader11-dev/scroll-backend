@@ -386,6 +386,7 @@ export async function handleAuth(url, req, res) {
     try { acct = await getAccountStrict(username); } catch (e) { console.log('auth: lookup failed, not creating', username, e.message); sendJson(res, 200, { error: 'busy', message: 'Sign-in is having trouble reaching the server. Your account is safe. Try again in a minute.' }); return true; }
     if (acct) {
       if (!verifyPassword(acct, password)) { sendJson(res, 200, { error: 'bad-login', message: 'That username is taken and the password is wrong. If it’s yours, try again or reset your password.' }); return true; }
+      if (acct.mergedInto) { sendJson(res, 200, { error: 'merged', message: 'This account was merged into ' + acct.mergedInto + '. Sign in as ' + acct.mergedInto + '.' }); return true; }
       if (banActive(acct)) { sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
       indexName(acct.username);
       acct.lastSeen = Date.now(); putAccount(acct).catch(() => {});
@@ -413,6 +414,59 @@ export async function handleAuth(url, req, res) {
     const info = oldAccountHook ? oldAccountHook.info(old.acct.id) : null;
     sendJson(res, 200, { ok: true, found: true, username: s0.username, since: old.acct.createdAt || 0, ...(info || {}) });
     return true;
+  }
+  // ---- Merge accounts: pull another account (a second account, or one from before the reset) into the
+  // one you're signed in to, proven with that account's password. Scrolls: the higher balance is kept (so
+  // new-account starting Scrolls can't be farmed); items, Poker Chips and stats are combined.
+  if (path === '/api/auth/merge' && req.method === 'POST') {
+    const s0 = await loadSession(tokenFromReq(req)); if (!s0) { sendJson(res, 200, { error: 'signed-out', message: 'Sign in first.' }); return true; }
+    const body = await readBody(req);
+    const name = normUser(body.username), pw = String(body.password || '');
+    const tries = claimTries.get(s0.username) || { n: 0, at: Date.now() };
+    if (Date.now() - tries.at > 15 * 60 * 1000) { tries.n = 0; tries.at = Date.now(); }
+    if (tries.n >= 8) { sendJson(res, 200, { error: 'slow-down', message: 'Too many tries. Wait 15 minutes and try again.' }); return true; }
+    const fail = (m) => { tries.n++; claimTries.set(s0.username, tries); sendJson(res, 200, { error: 'bad-login', message: m || 'Wrong username or password.' }); return true; };
+    if (!USER_RE.test(name)) return fail('Type the username of the account to merge.');
+    const me = await getAccountStrict(s0.username); if (!me) { sendJson(res, 200, { error: 'no-account', message: 'Sign in again and retry.' }); return true; }
+    const oldKey = 'sh:oldacct:' + name.toLowerCase();
+    let old = null; try { old = JSON.parse((await kvGet(oldKey)) || 'null'); } catch (e) {}
+    const oldOk = !!(old && old.acct && !old.claimed && old.acct.id !== me.id && verifyPassword(old.acct, pw));
+    // 1. Your own name: the account from before the reset. It becomes yours again (friends and creations reconnect).
+    if (name.toLowerCase() === me.username.toLowerCase()) {
+      if (!old || !old.acct || old.claimed || old.acct.id === me.id) { sendJson(res, 200, { error: 'none', message: 'There is no other account named ' + me.username + ' to merge.' }); return true; }
+      if (!oldOk) return fail('That is not the password your old account used.');
+      const fromId = me.id, toId = old.acct.id;
+      if (oldAccountHook) oldAccountHook.combine(toId, fromId);
+      me.id = toId; me.revokedBefore = Date.now(); me.claimedOld = { from: fromId, at: Date.now() };
+      await kvSet(userKey(me.username), JSON.stringify(me)); acctCache.set(me.username.toLowerCase(), me);
+      for (const [tok, ss] of sessions) if (ss.username.toLowerCase() === me.username.toLowerCase()) sessions.delete(tok);
+      old.claimed = Date.now(); await kvSet(oldKey, JSON.stringify(old));
+      const token = await createSession(me);
+      sendJson(res, 200, { ok: true, merged: name, username: me.username, token }, authCookies(me, token));
+      return true;
+    }
+    // 2. Another live account.
+    const other = await getAccountStrict(name).catch(() => null);
+    if (other && !other.mergedInto && verifyPassword(other, pw)) {
+      if (other.id === me.id) return fail('That is the account you are signed in to.');
+      if (await roleForName(other.username)) { sendJson(res, 200, { error: 'staff', message: 'Staff accounts can\'t be merged into another account.' }); return true; }
+      if (banActive(other)) { sendJson(res, 200, { error: 'banned', message: 'That account is banned, so it can\'t be merged.' }); return true; }
+      if (oldAccountHook) oldAccountHook.combine(me.id, other.id);
+      other.mergedInto = me.username; other.revokedBefore = Date.now();
+      await kvSet(userKey(other.username), JSON.stringify(other)); acctCache.set(other.username.toLowerCase(), other);
+      for (const [tok, ss] of sessions) if (ss.username.toLowerCase() === other.username.toLowerCase()) sessions.delete(tok);
+      sendJson(res, 200, { ok: true, merged: other.username, username: me.username });
+      return true;
+    }
+    // 3. An old account (from before the reset) under a different name.
+    if (oldOk) {
+      if (oldAccountHook) oldAccountHook.combine(me.id, old.acct.id);
+      old.claimed = Date.now(); old.claimedBy = me.username; await kvSet(oldKey, JSON.stringify(old));
+      sendJson(res, 200, { ok: true, merged: name, username: me.username });
+      return true;
+    }
+    if (other && other.mergedInto) { sendJson(res, 200, { error: 'merged', message: 'That account was already merged into ' + other.mergedInto + '.' }); return true; }
+    return fail();
   }
   if (path === '/api/auth/oldaccount/claim' && req.method === 'POST') {
     const s0 = await loadSession(tokenFromReq(req)); if (!s0) { sendJson(res, 200, { error: 'signed-out', message: 'Sign in first.' }); return true; }
@@ -442,6 +496,7 @@ export async function handleAuth(url, req, res) {
     const password = String(body.password || '');
     const acct = await getAccount(username);
     if (!acct || !verifyPassword(acct, password)) { sendJson(res, 200, { error: 'bad-login', message: 'Wrong username or password.' }); return true; }
+    if (acct.mergedInto) { sendJson(res, 200, { error: 'merged', message: 'This account was merged into ' + acct.mergedInto + '. Sign in as ' + acct.mergedInto + '.' }); return true; }
     if (banActive(acct)) { sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
     indexName(acct.username);
     acct.lastSeen = Date.now(); putAccount(acct).catch(() => {});
@@ -496,6 +551,7 @@ export async function handleAuth(url, req, res) {
     const viaStaff = !!(acct && acct.reset && acct.reset.exp > Date.now() && codeMatches(acct.reset, code));
     const viaCode = !!(acct && acct.rec && codeMatches(acct.rec, code));
     if (!viaStaff && !viaCode) { recoverFail(keys); sendJson(res, 200, { error: 'bad-recovery', message: 'That username and recovery code do not match.' }); return true; }
+    if (acct.mergedInto) { sendJson(res, 200, { error: 'merged', message: 'This account was merged into ' + acct.mergedInto + '. Sign in as ' + acct.mergedInto + '.' }); return true; }
     if (banActive(acct)) { sendJson(res, 200, { error: 'banned', message: 'This account is banned.' }); return true; }
     acct.salt = crypto.randomBytes(16).toString('hex'); acct.hash = hashPassword(pw, acct.salt);
     acct.revokedBefore = Date.now(); delete acct.reset;

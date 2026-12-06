@@ -94,7 +94,7 @@
           var rb = $('button[type=submit]', rf); rb.disabled = true;
           Hub.api('/api/auth/recover', { body: { username: ru.value.trim(), code: rc.value.trim(), password: rp.value } }).then(function (r) {
             rb.disabled = false;
-            if (r && r.ok) { if (r.token) Hub.ls.setRaw('sh_token', r.token); if (r.recoveryCode) { shownCode = r.recoveryCode; mode = 'code'; build(); } else finish(); }
+            if (r && r.ok) { if (r.token) Hub.ls.setRaw('sh_token', r.token); if (Hub.rememberAccount) Hub.rememberAccount(r.username || ru.value.trim()); if (r.recoveryCode) { shownCode = r.recoveryCode; mode = 'code'; build(); } else finish(); }
             else rerr.textContent = (r && r.message) || (r && r.error === 'network' ? 'Could not reach ScrollHub. Check your connection.' : 'Something went wrong. Try again.');
           });
         });
@@ -135,7 +135,7 @@
         go.disabled = true;
         Hub.api('/api/auth/enter', { body: { username: u, password: p } }).then(function (r) {
           go.disabled = false;
-          if (r && r.ok) { if (r.token) Hub.ls.setRaw('sh_token', r.token); if (r.created && r.recoveryCode) { shownCode = r.recoveryCode; mode = 'code'; build(); } else finish(); }
+          if (r && r.ok) { if (r.token) Hub.ls.setRaw('sh_token', r.token); if (Hub.rememberAccount) Hub.rememberAccount(r.username || u); if (r.created && r.recoveryCode) { shownCode = r.recoveryCode; mode = 'code'; build(); } else finish(); }
           else err2.textContent = (r && r.message) || (r && r.error === 'network' ? 'Could not reach ScrollHub. Check your connection.' : 'Something went wrong. Try again.');
         });
       });
@@ -150,7 +150,7 @@
 
   // ---------- profile menu ----------
   Hub.profileMenu = function (anchor) {
-    var m = Hub.me, items = [{ label: 'View profile', icon: 'user', fn: function () { location.hash = '#/profile'; } }, { label: 'My Rewards', icon: 'gift', fn: Hub.rewardsModal }, { label: 'Redeem a code', icon: 'ticket', fn: Hub.redeemModal }, { label: 'Friends', icon: 'users', fn: function () { location.hash = '#/friends'; } }];
+    var m = Hub.me, items = [{ label: 'View profile', icon: 'user', fn: function () { location.hash = '#/profile'; } }, { label: 'My Rewards', icon: 'gift', fn: Hub.rewardsModal }, { label: 'Redeem a code', icon: 'ticket', fn: Hub.redeemModal }, { label: 'Friends', icon: 'users', fn: function () { location.hash = '#/friends'; } }, { label: 'Merge accounts', icon: 'users', fn: function () { Hub.mergeModal(); } }];
     if (window.ShStealth && !window.ShStealth.inFrame()) items.splice(1, 0, { label: 'Hide this tab', icon: 'shield', fn: function () { window.ShStealth.cloak(); } });
     if (m.role) items.splice(1, 0, { label: 'Admin tools', icon: 'shield', fn: function () { location.hash = '#/admin'; } });
     if (m.owner) items.push({ label: 'Owner tools', icon: 'hammer', fn: function () { Hub.settingsModal('owner'); } });
@@ -175,41 +175,63 @@
     body.appendChild(h('h4', { text: 'Redeem a code' })); body.appendChild(h('div', { style: 'display:flex;gap:10px' }, [inp, go]));
     Hub.on('wallet', function () { if (!body.isConnected) return; var old = $('.reward', body); if (old) old.replaceWith(Hub.rewardCard()); });
   };
-  // ---- the account from before the reset: if this name was taken again, the old account was kept aside.
-  // Show what it holds and let the player bring it back with the password it used.
+  // ---- Merge accounts: bring another account (a second account, or one from before the reset) into this one.
+  // Accounts that signed in on this device are offered as quick picks; the browser can fill saved logins.
+  function knownAccounts() { var a = Hub.ls.get('sh_known_accounts', []); return Array.isArray(a) ? a : []; }
+  Hub.rememberAccount = function (name) {
+    if (!name) return; var a = knownAccounts().filter(function (x) { return String(x).toLowerCase() !== String(name).toLowerCase(); });
+    a.unshift(String(name)); Hub.ls.set('sh_known_accounts', a.slice(0, 8));
+  };
+  Hub.mergeModal = function (o) {
+    o = o || {}; if (Hub.me.kind !== 'user') return;
+    var user = h('input', { class: 'input', name: 'username', placeholder: 'Username of the other account', autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Other account username' });
+    var pw = h('input', { class: 'input', type: 'password', name: 'password', placeholder: 'Its password', autocomplete: 'current-password', 'aria-label': 'Other account password', style: 'margin-top:8px' });
+    var msg = h('p', { class: 'hint', style: 'min-height:20px;color:#ff8a8a;margin:8px 0 0' });
+    var go = h('button', { class: 'btn primary block', type: 'submit', style: 'margin-top:12px', text: 'Merge into ' + Hub.me.name });
+    var picks = h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px' });
+    function pick(name, label) {
+      var b = h('button', { class: 'btn sm ghost', type: 'button', text: label || name });
+      b.addEventListener('click', function () { user.value = name; pw.value = ''; msg.textContent = ''; pw.focus(); }); picks.appendChild(b);
+    }
+    if (o.old) pick(Hub.me.name, Hub.me.name + ' (before the reset)');
+    knownAccounts().forEach(function (n) { if (String(n).toLowerCase() !== String(Hub.me.name).toLowerCase()) pick(n); });
+    var intro;
+    if (o.old) {
+      var have = [Hub.num(o.old.coins || 0) + ' Scrolls']; if (o.old.items) have.push(Hub.num(o.old.items) + ' item' + (o.old.items === 1 ? '' : 's')); if (o.old.chips) have.push(Hub.num(o.old.chips) + ' Poker Chips');
+      intro = h('p', { class: 'hint', text: 'Your ' + Hub.me.name + ' account from before the reset is still here. It has ' + have.join(', ') + '. Type the password it used to merge it back in.' });
+      user.value = Hub.me.name;
+    } else intro = h('p', { class: 'hint', text: 'Bring another account’s Scrolls, items and Poker Chips into ' + Hub.me.name + '. You need that account’s password.' });
+    var form = h('form', { autocomplete: 'on' }, [user, pw, msg, go]);
+    var parts = [h('h3', { text: o.old ? 'Merge your old account' : 'Merge accounts' }), intro];
+    if (picks.children.length) { parts.push(h('div', { class: 'hint', style: 'margin-top:8px', text: 'Pick an account, or type a username:' })); parts.push(picks); }
+    parts.push(form, h('p', { class: 'hint', style: 'margin-top:10px;font-size:12px', text: 'You keep the higher Scroll balance, and every item and Poker Chip from both. The merged account can’t be signed into afterwards.' }));
+    var later = null;
+    if (o.old) { later = h('button', { class: 'btn ghost block', type: 'button', style: 'margin-top:8px', text: 'Not now' }); parts.push(later); }
+    var m = Hub.modal(h('div', { class: 'mbody' }, parts), { small: true, label: 'Merge accounts' });
+    if (later) later.addEventListener('click', function () { try { sessionStorage.setItem('sh_old_later', Hub.me.name); } catch (e) {} m.close(); });
+    setTimeout(function () { try { (user.value ? pw : user).focus(); } catch (e) {} }, 50);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!user.value.trim()) { msg.textContent = 'Type the username of the account to merge.'; return; }
+      if (!pw.value) { msg.textContent = 'Type that account’s password.'; return; }
+      go.disabled = true; msg.textContent = '';
+      Hub.api('/api/auth/merge', { method: 'POST', body: { username: user.value.trim(), password: pw.value } }).then(function (r) {
+        go.disabled = false;
+        if (!r || !r.ok) { msg.textContent = (r && r.message) || 'That did not work. Try again.'; return; }
+        if (r.token) Hub.ls.setRaw('sh_token', r.token);
+        var gone = String(r.merged || '').toLowerCase(), mine = String(Hub.me.name).toLowerCase();
+        if (gone !== mine) Hub.ls.set('sh_known_accounts', knownAccounts().filter(function (x) { return String(x).toLowerCase() !== gone; }));
+        m.close(); Hub.toast('Merged ' + r.merged + ' into ' + Hub.me.name + '!'); setTimeout(function () { location.reload(); }, 1300);
+      });
+    });
+  };
+  // A pre-reset account with this name is waiting: open the merge window by itself (once per visit).
   var oldChecked = false;
   Hub.checkOldAccount = function (force) {
     if (Hub.me.kind !== 'user' || (oldChecked && !force)) return; oldChecked = true;
+    Hub.rememberAccount(Hub.me.name);
     try { if (!force && sessionStorage.getItem('sh_old_later') === Hub.me.name) return; } catch (e) {}
-    Hub.api('/api/auth/oldaccount').then(function (x) {
-      if (!x || !x.found) return;
-      var have = [Hub.num(x.coins || 0) + ' Scrolls'];
-      if (x.items) have.push(Hub.num(x.items) + ' item' + (x.items === 1 ? '' : 's'));
-      if (x.chips) have.push(Hub.num(x.chips) + ' Poker Chips');
-      var pw = h('input', { class: 'input', type: 'password', placeholder: 'Your old password', autocomplete: 'current-password', 'aria-label': 'Old password' });
-      var msg = h('p', { class: 'hint', style: 'min-height:20px;color:#ff8a8a;margin:8px 0 0' });
-      var go = h('button', { class: 'btn primary block', type: 'button', style: 'margin-top:12px', text: 'Bring it back' });
-      var later = h('button', { class: 'btn ghost block', type: 'button', style: 'margin-top:8px', text: 'Not now' });
-      var body = h('div', { class: 'mbody' }, [
-        h('h3', { text: 'Your old account is back' }),
-        h('p', { class: 'hint', text: 'We found your ' + x.username + ' account from before the reset. It has ' + have.join(', ') + '.' }),
-        h('p', { class: 'hint', text: 'Type the password that old account used. You keep the higher Scroll balance, every item from both accounts, your old friends and your old creations.' }),
-        pw, msg, go, later
-      ]);
-      var m = Hub.modal(body, { small: true, label: 'Bring back your old account' });
-      setTimeout(function () { try { pw.focus(); } catch (e) {} }, 50);
-      function run() {
-        if (!pw.value) { msg.textContent = 'Type your old password.'; return; }
-        go.disabled = true; msg.textContent = '';
-        Hub.api('/api/auth/oldaccount/claim', { method: 'POST', body: { password: pw.value } }).then(function (r) {
-          go.disabled = false;
-          if (!r || !r.ok) { msg.textContent = (r && r.message) || 'That did not work. Try again.'; return; }
-          m.close(); Hub.toast('Welcome back! Your old account is restored.'); setTimeout(function () { location.reload(); }, 1200);
-        });
-      }
-      go.addEventListener('click', run); pw.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
-      later.addEventListener('click', function () { try { sessionStorage.setItem('sh_old_later', Hub.me.name); } catch (e) {} m.close(); });
-    });
+    Hub.api('/api/auth/oldaccount').then(function (x) { if (x && x.found) Hub.mergeModal({ old: x }); });
   };
   // Wait until the intro animation and the sign-in screen are gone, so the pop-up isn't hidden behind them.
   function screenClear() {
