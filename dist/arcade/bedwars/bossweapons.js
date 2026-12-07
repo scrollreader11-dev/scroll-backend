@@ -21,7 +21,7 @@
   }
   function nearestTargets(K, x, y, range, skip) {
     var g = G(K), b = g.boss, list = [];
-    if (!b.dying && !skip.boss) { var bd = Math.hypot(b.x - x, b.y - 60 - y) - K.BOSS_HIT * 0.6; if (bd < range) list.push({ boss: true, x: b.x, y: b.y - 60, d: bd }); }
+    if (!b.dying && !skip.boss) { var bd = Math.hypot(b.x - x, b.y - 60 - y) - K.BOSS_HIT; if (bd < range) list.push({ boss: true, x: b.x, y: b.y - 60, d: bd }); }
     g.mobs.forEach(function (m, i) { if (m.dead || skip['m' + i]) return; var d = Math.hypot(m.x - x, m.y - 20 - y); if (d < range) list.push({ m: m, i: i, x: m.x, y: m.y - 20, d: d }); });
     return list.sort(function (a, c) { return a.d - c.d; });
   }
@@ -176,12 +176,13 @@
         // missiles in front get fried first
         var fried = 0; g.bul = g.bul.filter(function (q) { if (fried < 2 && Math.hypot(q.x - sx, q.y - sy) < 260 && (q.x - sx) * a.x + (q.y - sy) * a.y > 0) { fried++; arcs.push([from.x, from.y, q.x, q.y]); K.burst(q.x, q.y, 6, 'steel', 160); return false; } return true; });
         for (var hop = 0; hop < 3; hop++) {
-          var tg = nearestTargets(K, from.x, from.y, hop ? 320 : 440, skip)[0]; if (!tg) break;
+          var tg = nearestTargets(K, from.x, from.y, hop ? 340 : 520, skip)[0]; if (!tg) break;
           arcs.push([from.x, from.y, tg.x, tg.y]);
           if (tg.boss) { skip.boss = 1; K.hurtBoss(19, tg.x + K.rand(-30, 30), tg.y + K.rand(-30, 30)); } else { skip['m' + tg.i] = 1; K.hurtMob(tg.m, 30); }
           from = tg;
         }
-        p.arcs = arcs; p.arcT = 0.12; if (arcs.length) K.sfx('hit');
+        if (!arcs.length) arcs.push([sx, sy, sx + a.x * 140, sy + a.y * 140]);   // nothing in reach: a short spark shows how far it goes
+        p.arcs = arcs; p.arcT = 0.12; if (arcs.length > 1 || skip.boss) K.sfx('hit');
       },
       ability: function (p, a, K) {
         p.ab = this.abCd; var g = G(K); K.sfx('pb_nova'); g.shake = Math.max(g.shake, 12); K.ring(p.x, p.y - 20, '#7c8cff', 380, 0.6, 16); K.burst(p.x, p.y - 20, 40, 'steel', 420);
