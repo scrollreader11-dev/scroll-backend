@@ -53,6 +53,7 @@
     ['economy', 'Economy', 'coins', 1, 'Site', 'rigging casino limits bets payouts store daily'],
     ['site', 'Site controls', 'server', 1, 'Site', 'maintenance school mode bandwidth tour welcome look background accent theme'],
     ['brand', 'Branding', 'sparkles', 1, 'Site', 'name tagline title site name'],
+    ['proxies', 'Proxy servers', 'globe', 1, 'Site', 'browse proxy wisp servers youtube bot blocked relay tunnel'],
     ['backup', 'Backup and export', 'download', 1, 'Site', 'export import download save settings json'],
     ['audit', 'Audit log', 'list-checks', 1, 'Site', 'history who did what staff actions'],
   ];
@@ -98,7 +99,7 @@
   var PANES = {}; Hub.adminKit.PANES = PANES;
 
   // ---------- the two things every panel ends with: recent activity for that panel, and shared team notes ----------
-  var ACT = { subs: ['subs'], gamechat: ['gamechat', 'mute'], feedback: ['fb'], overview: [], players: ['player', 'coins', 'giveall', 'resetnicks', 'setnote'], insights: [], rooms: ['rooms'], logs: [], browse: [],
+  var ACT = { subs: ['subs'], gamechat: ['gamechat', 'mute'], feedback: ['fb'], overview: [], players: ['player', 'coins', 'giveall', 'resetnicks', 'setnote'], insights: [], rooms: ['rooms'], logs: [], browse: [], proxies: ['proxy.set'],
     staff: ['staff', 'setowner'], moderation: ['ban', 'kick', 'mute', 'freeze', 'setslow', 'word', 'report', 'deletemsg'], chats: ['discord', 'dc.'], announce: ['announce', 'broadcast', 'sendall'],
     schedule: ['sched'], live: ['live'], events: ['boost'], fun: ['fun'], toolbox: ['takeover', 'command', 'code', 'game', 'gotd'], games: ['games'], economy: ['casino.cfg', 'store'],
     site: ['theme', 'tour', 'settings', 'casino.cfg'], brand: ['brand'], backup: ['backup'], audit: [] };

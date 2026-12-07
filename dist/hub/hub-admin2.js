@@ -187,6 +187,54 @@
     });
   };
 
+  // ---------- Proxy servers for Browse ----------
+  P.proxies = function (host) {
+    var rows = h('div'), list = [];
+    function probe(url) {
+      return new Promise(function (ok) {
+        var t0 = performance.now(), w, to = setTimeout(function () { end(-1); }, 5000);
+        function end(v) { clearTimeout(to); try { w.close(); } catch (e) {} ok(v); }
+        try { w = new WebSocket(url === 'self' ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/wisp/' : url); w.binaryType = 'arraybuffer'; } catch (e) { return end(-1); }
+        w.onmessage = function (m) { end(new Uint8Array(m.data)[0] === 3 ? Math.round(performance.now() - t0) : -1); };
+        w.onerror = w.onclose = function () { end(-1); };
+      });
+    }
+    function chk(label, val, set) { var c = h('input', { type: 'checkbox' }); c.checked = !!val; c.addEventListener('change', function () { set(c.checked); }); return h('label', { class: 'adm-row', style: 'gap:6px;font-size:13px;white-space:nowrap' }, [c, h('span', { text: label })]); }
+    function paint() {
+      Hub.clear(rows);
+      list.forEach(function (x, i) {
+        var nm = inp('Name'); nm.value = x.name || ''; nm.style.maxWidth = '130px'; nm.addEventListener('input', function () { x.name = nm.value; });
+        var u = inp('wss://example.com/wisp/'); u.value = x.url === 'self' ? 'ScrollHub’s own server' : x.url; u.disabled = x.url === 'self'; u.addEventListener('input', function () { x.url = u.value.trim(); });
+        var st = h('span', { class: 'ss', style: 'min-width:64px;text-align:right', text: '' });
+        var row = h('div', { class: 'adm-row wrap', style: 'gap:8px;padding:8px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.08))' }, [
+          nm, h('div', { style: 'flex:1;min-width:200px' }, u), chk('On', x.on, function (v) { x.on = v; }), chk('YouTube works', x.yt, function (v) { x.yt = v; }), st,
+          btn('Test', function () { st.textContent = 'testing…'; probe(x.url).then(function (ms) { st.textContent = ms >= 0 ? ms + ' ms' : 'down'; st.style.color = ms >= 0 ? '' : '#ff8080'; }); }),
+          x.url === 'self' ? null : btn('Remove', function () { list.splice(i, 1); paint(); })
+        ]);
+        rows.appendChild(row);
+      });
+    }
+    function load(r) { if (!r || !r.ok) { toastErr(r); return; } list = r.servers.map(function (x) { return { url: x.url, name: x.name, on: x.on, yt: x.yt }; }); paint(); }
+    host.appendChild(card('Proxy servers', 'Browse spreads players across these servers and switches by itself when YouTube says “confirm you’re not a bot”. Servers can’t read what players do: pages are encrypted inside the player’s browser before they reach the server. Players can also pick a server from the chip in the Browse address bar.', [
+      rows,
+      h('div', { class: 'adm-row wrap', style: 'margin-top:12px;gap:8px' }, [
+        btn('Add a server', function () { list.push({ url: '', name: 'Server ' + (list.length + 1), on: true, yt: false }); paint(); }),
+        btn('Test all', function () { [].forEach.call(rows.querySelectorAll('button'), function (b) { if (b.textContent === 'Test') b.click(); }); }),
+        btn('Save', function (b) { post({ action: 'proxy.set', servers: list }).then(function (r) { if (r && r.ok) { Hub.toast('Proxy servers saved'); load(r); } else toastErr(r); }); }, { primary: true }),
+        btn('Back to the defaults', function () { confirmBox('Go back to the default servers?', 'Your own added servers are removed from the list.', 'Use defaults').then(function (y) { if (y) post({ action: 'proxy.reset' }).then(load); }); })
+      ])
+    ]));
+    host.appendChild(card('Add your own free server', 'Each server you make gets its own internet address, so YouTube treats it as a different visitor. They cost nothing.', [
+      h('ol', { style: 'margin:0;padding-left:20px;line-height:1.7' }, [
+        h('li', { text: 'Make a free account on koyeb.com (or fly.io, or render.com with a different account).' }),
+        h('li', { text: 'Create a web service from the GitHub repo scrollreader11-dev/scroll-backend, folder relay. It runs one small file and needs no settings.' }),
+        h('li', { text: 'Copy the service address, change https:// to wss://, and add it here with “Add a server”. Press Test, then Save.' }),
+        h('li', { text: 'Open YouTube in Browse on that server. If videos play, tick “YouTube works”.' })
+      ])
+    ]));
+    post({ action: 'proxy.get' }).then(load);
+  };
+
   // ---------- Branding ----------
   P.brand = function (host) {
     var name = inp('Site name'), tag = inp('Tagline');

@@ -132,6 +132,22 @@ const PLAYER_TTL = 35000; // ms since last heartbeat before "offline"
 const KV_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
 const KV_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const kvEnabled = !!(KV_URL && KV_TOKEN);
+// Browse proxy servers (wisp relays). TLS runs inside the player's browser, so a relay only ever
+// passes encrypted bytes along. yt: YouTube played through it when last checked (Dec 2026).
+const DEFAULT_PROXIES = [
+  { url: 'wss://bare-server.fly.dev/wisp/', name: 'Fly', on: true, yt: true },
+  { url: 'wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/', name: 'Koyeb', on: true, yt: true },
+  { url: 'self', name: 'ScrollHub', on: true, yt: false },
+  { url: 'wss://anura.pro/', name: 'Anura', on: true, yt: false },
+  { url: 'wss://admin.proxy.hydrovolter.com/scramjet/wisp/', name: 'Hydro', on: true, yt: false },
+  { url: 'wss://definitelyscience.com/wisp/', name: 'Science', on: true, yt: false },
+];
+function proxyServers(all) {
+  const st = (typeof admin !== 'undefined' && admin.settings) || {};
+  const list = Array.isArray(st.proxies) && st.proxies.length ? st.proxies : DEFAULT_PROXIES;
+  return list.filter((x) => all || x.on).map((x, i) => ({ url: x.url, name: x.name || 'Server ' + (i + 1), on: x.on !== false, yt: !!x.yt }));
+}
+
 async function kvGet(key) {
   if (!kvEnabled) return null;
   const r = await fetch(KV_URL, {
@@ -1100,9 +1116,19 @@ async function handleStaff(req, res) {
     if (out && out.ok && op !== 'get') audit(who, 'tour.' + op, op === 'reset' ? body.username : '', op === 'set' ? 'on=' + out.on + ', reward=' + out.reward : op === 'replay' ? 'version ' + out.version : (body.payAgain ? 'reward can be paid again' : ''));
     return sendJson(res, 200, out);
   }
-  if (/^(games|boost|sched|backup|log|rooms|live|brand|fun)\./.test(action)) {
+  if (/^(games|boost|sched|backup|log|rooms|live|brand|fun|proxy)\./.test(action)) {
     if (!owner) return needOwner();
     const st = admin.settings;
+    if (action === 'proxy.get') return sendJson(res, 200, { ok: true, servers: proxyServers(true) });
+    if (action === 'proxy.set') {
+      const list = (Array.isArray(body.servers) ? body.servers : []).slice(0, 30).map((x) => ({
+        url: x.url === 'self' ? 'self' : String(x.url || '').trim().slice(0, 300), name: String(x.name || '').replace(/[<>]/g, '').trim().slice(0, 30),
+        on: x.on !== false, yt: !!x.yt })).filter((x) => x.url === 'self' || /^wss:\/\/[^\s/]+(\/[^\s]*)?$/i.test(x.url));
+      if (!list.some((x) => x.on)) return sendJson(res, 200, { error: 'bad', message: 'Keep at least one server turned on.' });
+      st.proxies = list; audit(who, 'proxy.set', '', list.filter((x) => x.on).length + ' on'); await saveState().catch(() => {});
+      return sendJson(res, 200, { ok: true, servers: proxyServers(true) });
+    }
+    if (action === 'proxy.reset') { delete st.proxies; audit(who, 'proxy.set', '', 'defaults'); await saveState().catch(() => {}); return sendJson(res, 200, { ok: true, servers: proxyServers(true) }); }
     if (action === 'games.get') return sendJson(res, 200, { ok: true, games: GAME_KEYS.map(([k, n]) => ({ key: k, name: n, off: !!(st.gamesOff && st.gamesOff[k]) })) });
     if (action === 'games.set') {
       const k = String(body.key || ''); if (!GAME_KEYS.some((g) => g[0] === k)) return sendJson(res, 200, { error: 'bad', message: 'Unknown game.' });
@@ -2985,6 +3011,7 @@ const httpServer = createServer(async (req, res) => {
   }
   // Bring back old data from the RDB file Upstash lets you download (free) while the old database is locked.
   // Browse history: the Browse page reports searches and page visits; owners and co-owners can read them.
+  if (url === '/api/browse/servers' && req.method === 'GET') return sendJson(res, 200, { ok: true, servers: proxyServers(false) });
   if (url === '/api/browse/log' && req.method === 'POST') {
     const body = await readBody(req).catch(() => ({}));
     const who = await resolveSession(req).catch(() => null);
