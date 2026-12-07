@@ -10,6 +10,8 @@
   var TAU = Math.PI * 2, OL = '#1b1636';
   var LSK = 'sh_pyr';
   var BOSS_MAX = 7000;
+  // Other bosses plug in through BWBOSS.register(def) (bosses.js). DEF is the one being fought; null = Khepri-Ra.
+  var DEF = null, DEFS = {};
   function now() { return performance.now(); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, k) { return a + (b - a) * k; }
@@ -17,8 +19,9 @@
   function ease(u) { return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; }
   function easeOut(u) { return 1 - Math.pow(1 - u, 3); }
   var cache = null; // the hub asks every frame, so read storage once
-  function load() { if (cache) return cache; try { var v = JSON.parse(localStorage.getItem(LSK) || 'null'); if (v && typeof v === 'object') return (cache = v); } catch (e) {} return (cache = { hp: BOSS_MAX, beaten: false, claimed: false, secs: 0, deaths: 0 }); }
-  function save(v) { cache = v; try { localStorage.setItem(LSK, JSON.stringify(v)); } catch (e) {} }
+  function load() { if (cache && cache._k === LSK) return cache; try { var v = JSON.parse(localStorage.getItem(LSK) || 'null'); if (v && typeof v === 'object') { v._k = LSK; return (cache = v); } } catch (e) {} return (cache = { _k: LSK, hp: BOSS_MAX, beaten: false, claimed: false, secs: 0, deaths: 0 }); }
+  function save(v) { v._k = LSK; cache = v; try { localStorage.setItem(LSK, JSON.stringify(v)); } catch (e) {} }
+  function NAME() { return DEF ? DEF.name : 'Khepri-Ra'; }
   function sfx(n, a) { try { SC.sfx && SC.sfx(n, a); } catch (e) {} }
   var tone = SC.sfxTone || function () {}, noise = SC.sfxNoise || function () {}, sweep = SC.sfxSweep || function () {};
   if (SC.sfxAdd) {
@@ -195,15 +198,20 @@
     mage: { key: 'mage', name: 'Ember Staff', role: 'Mage', c: '#ff8a3d', hp: 120, spd: 290, abCd: 8,
       desc: 'Fireballs that burst on hit. Slowly heals you over time.', ab: 'Nova: a fire blast that wipes out every bullet near you.', st: { Damage: 4, Range: 4, Speed: 3, Health: 3 } },
   };
-  var ARENA_R = 820, BOSS_HIT = 128;
+  var ARENA_R = 820, BOSS_HIT = 128, floors = {};
   var root = null, cv = null, c = null, W = 0, H = 0, dpr = 1, raf = 0, G = null, opts = null, prog = null, keys = {}, mouse = { x: 0, y: 0, down: false, r: false }, touch = false, joy = { x: 0, y: 0, id: null }, tAtk = false, lastNow = 0;
-  var api = window.BWBOSS = { active: false, keycard: keycard, start: start, state: function () { return load(); }, save: function (v) { save(v); }, reset: function () { save({ hp: BOSS_MAX, beaten: false, claimed: false, secs: 0, deaths: 0 }); } };
+  function stateOf(id) { try { var v = JSON.parse(localStorage.getItem(id ? 'sh_boss_' + id : 'sh_pyr') || 'null'); if (v && typeof v === 'object') return v; } catch (e) {} var d = id && DEFS[id]; return { hp: d ? d.hp : 7000, beaten: false, secs: 0, deaths: 0 }; }
+  var api = window.BWBOSS = { active: false, keycard: keycard, start: start, register: function (d) { DEFS[d.id] = d; }, defs: function () { return DEFS; }, stateOf: stateOf, state: function () { return DEF ? stateOf('') : load(); }, save: function (v) { save(v); }, reset: function () { save({ hp: BOSS_MAX, beaten: false, claimed: false, secs: 0, deaths: 0 }); } };
 
+  function useDef(id) {
+    DEF = id && DEFS[id] ? DEFS[id] : null;
+    LSK = DEF ? 'sh_boss_' + DEF.id : 'sh_pyr'; BOSS_MAX = DEF ? DEF.hp : 7000; BOSS_HIT = DEF && DEF.hit ? DEF.hit : 128; cache = null;
+  }
   function start(o) {
-    opts = o || {}; prog = load(); if (prog.beaten) { prog.hp = BOSS_MAX; }
+    useDef(o && o.boss); opts = o || {}; prog = load(); if (prog.beaten) { prog.hp = BOSS_MAX; }
     touch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
     api.active = true;
-    root = el('div'); root.id = 'pboss'; root.setAttribute('role', 'application'); root.setAttribute('aria-label', 'Pyramid boss fight');
+    root = el('div'); root.id = 'pboss'; root.setAttribute('role', 'application'); root.setAttribute('aria-label', NAME() + ' boss fight');
     cv = document.createElement('canvas'); root.appendChild(cv); c = cv.getContext('2d');
     var pb = el('button', 'pb-pause', 'II'); pb.type = 'button'; pb.setAttribute('aria-label', 'Pause'); pb.onclick = function () { pause(true); }; root.appendChild(pb);
     document.body.appendChild(root);
@@ -217,7 +225,8 @@
   function stop(result) {
     api.active = false; cancelAnimationFrame(raf); removeEventListener('resize', resize); unbindInput();
     if (G && !G.won && G.started) { prog.secs = Math.round(prog.secs); save(prog); }
-    if (root) root.remove(); root = null; G = null;
+    if (root) root.remove(); root = null; G = null; tc = null;
+    useDef(null);
     if (opts && opts.onExit) opts.onExit(result || {});
   }
   function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
@@ -228,6 +237,7 @@
   }
   function newBoss() {
     var hp = prog.hp > 0 ? prog.hp : BOSS_MAX;
+    if (DEF) return Object.assign({ x: 0, y: -300, hp: hp, chip: hp, max: BOSS_MAX, phase: phaseOf(hp), flash: 0, state: 'idle', st: 0, gap: 1.6, last: '', count: 0, eye: 0, charge: 0, dying: 0, roar: 0, hands: [] }, DEF.newBoss ? DEF.newBoss() : {});
     return { x: 0, y: -300, bx: 0, hp: hp, chip: hp, max: BOSS_MAX, phase: phaseOf(hp), flash: 0, state: 'idle', st: 0, gap: 1.6, last: '', count: 0, eye: 0, charge: 0, dying: 0, roar: 0,
       hands: [{ s: -1, x: -250, y: -240, z: 60, tx: -250, ty: -240, tz: 60, open: 0, rot: 0 }, { s: 1, x: 250, y: -240, z: 60, tx: 250, ty: -240, tz: 60, open: 0, rot: 0 }] };
   }
@@ -237,7 +247,7 @@
   // ---------------------------------------------------------------- screens
   function scr(html) { var s = el('div', 'pb-scr', html); root.appendChild(s); return s; }
   function intro() {
-    var s = scr('<h1>KHEPRI-RA</h1><p class="sub">The Sun Devourer has slept under the sand for a thousand years. Your stars woke it up.</p>' + (prog.hp < BOSS_MAX ? '<div class="pb-prog" aria-label="Boss health left"><i style="width:' + Math.round(prog.hp / BOSS_MAX * 100) + '%"></i></div><p class="sub">Its health is right where you left it: ' + Math.ceil(prog.hp).toLocaleString() + ' / ' + BOSS_MAX.toLocaleString() + '</p>' : '') + '<div class="pb-row"><button class="pb-btn" type="button">Choose your loadout</button><button class="pb-btn ghost" type="button">Leave the pyramid</button></div>');
+    var s = scr('<h1>' + esc(NAME().toUpperCase()) + '</h1><p class="sub">' + (DEF ? DEF.story : 'The Sun Devourer has slept under the sand for a thousand years. Your stars woke it up.') + '</p>' + (prog.hp < BOSS_MAX ? '<div class="pb-prog" aria-label="Boss health left"><i style="width:' + Math.round(prog.hp / BOSS_MAX * 100) + '%"></i></div><p class="sub">Its health is right where you left it: ' + Math.ceil(prog.hp).toLocaleString() + ' / ' + BOSS_MAX.toLocaleString() + '</p>' : '') + '<div class="pb-row"><button class="pb-btn" type="button">Choose your loadout</button><button class="pb-btn ghost" type="button">' + (DEF ? 'Leave the fight' : 'Leave the pyramid') + '</button></div>');
     var b = s.querySelectorAll('button'); b[0].onclick = function () { s.remove(); pickLoadout(); }; b[1].onclick = function () { stop({ left: true }); };
     setTimeout(function () { try { b[0].focus(); } catch (e) {} }, 50);
   }
@@ -269,7 +279,7 @@
     G.lo = lo; G.p = newPlayer(lo); G.paused = false; G.started = true; G.bul.length = 0; G.haz.length = 0; G.mobs.length = 0; G.beams.length = 0; G.shots.length = 0;
     var b = G.boss; b.state = 'idle'; b.st = 0; b.gap = 1.4; b.charge = 0; b.eye = 0;
     b.hands.forEach(function (hd) { hd.z = 60; hd.open = 0; });
-    G.banner = { text: G.introT ? 'ROUND ' + (prog.deaths + 1) : 'KHEPRI-RA AWAKENS', sub: 'Phase ' + ['I', 'II', 'III'][b.phase - 1], t: 0 };
+    G.banner = { text: G.introT ? 'ROUND ' + (prog.deaths + 1) : (DEF ? DEF.awakens : 'KHEPRI-RA AWAKENS'), sub: 'Phase ' + ['I', 'II', 'III'][b.phase - 1], t: 0 };
     if (!G.introT) { G.introT = 1; sfx('pb_roar'); G.shake = 18; }
     if (touch) buildTouch();
     try { cv.focus(); } catch (e) {}
@@ -278,19 +288,30 @@
     if (!G || G.won || !G.started || (G.p && G.p.dead)) return;
     if (!on) return;
     G.paused = true; keys = {}; mouse.down = false; tAtk = false;
-    var s = scr('<h1>PAUSED</h1><p class="sub">Leaving saves the boss’s health, so you can finish it later.</p><div class="pb-row"><button class="pb-btn" type="button">Keep fighting</button><button class="pb-btn ghost" type="button">Leave the pyramid</button></div>');
+    var s = scr('<h1>PAUSED</h1><p class="sub">Leaving saves the boss’s health, so you can finish it later.</p><div class="pb-row"><button class="pb-btn" type="button">Keep fighting</button><button class="pb-btn ghost" type="button">' + (DEF ? 'Leave the fight' : 'Leave the pyramid') + '</button></div>');
     var b = s.querySelectorAll('button'); b[0].onclick = function () { s.remove(); G.paused = false; lastNow = now(); }; b[1].onclick = function () { save(prog); stop({ left: true }); };
     setTimeout(function () { try { b[0].focus(); } catch (e) {} }, 50);
   }
   function deathScreen() {
     prog.deaths = (prog.deaths || 0) + 1; save(prog);
     var b = G.boss, pct = Math.round(b.hp / b.max * 100);
-    var s = scr('<h1>YOU FELL</h1><p class="sub">Khepri-Ra has <b>' + Math.ceil(b.hp).toLocaleString() + '</b> health left. Nothing resets, so every hit you landed still counts.</p><div class="pb-prog"><i style="width:' + pct + '%"></i></div><div class="pb-row"><button class="pb-btn" type="button">Get back up</button></div>');
+    var s = scr('<h1>YOU FELL</h1><p class="sub">' + esc(NAME()) + ' has <b>' + Math.ceil(b.hp).toLocaleString() + '</b> health left. Nothing resets, so every hit you landed still counts.</p><div class="pb-prog"><i style="width:' + pct + '%"></i></div><div class="pb-row"><button class="pb-btn" type="button">Get back up</button></div>');
     s.querySelector('button').onclick = function () { s.remove(); pickLoadout(true); };
     setTimeout(function () { try { s.querySelector('button').focus(); } catch (e) {} }, 50);
   }
   function victoryScreen(res) {
     var first = !!(res && res.first);
+    if (DEF) {
+      var s0 = scr('<h1>' + esc(NAME().toUpperCase()) + ' IS DEFEATED</h1><p class="sub">' + (res && res.error ? 'You won! We couldn’t reach the server to hand out the prize, so beat it again later to claim it.' : first ? 'First win! These are yours now:' : 'You beat it again. Here’s your reward for this win:') + '</p><div class="pb-rw"></div><div class="pb-row"><button class="pb-btn" type="button">Back to the hub</button></div>');
+      var rw0 = s0.querySelector('.pb-rw');
+      if (res && !res.error) {
+        if (first && DEF.petName) { var pi = el('div', 'pb-rwi'), pc = document.createElement('canvas'); pc.width = 120; pc.height = 120; var pcx = pc.getContext('2d'); if (A && A.drawPet) { pcx.translate(60, 104); pcx.scale(2.6, 2.6); A.drawPet(pcx, 0, 0, DEF.pet, { t: 1, dir: 1 }); } pi.appendChild(pc); pi.appendChild(el('b', null, esc(DEF.petName))); pi.appendChild(el('span', null, 'A pet only winners get. Put it on in the casino Wardrobe.')); rw0.appendChild(pi); }
+        if (first && DEF.title) rw0.appendChild(el('div', 'pb-rwi', '<div style="height:120px;display:grid;place-items:center;text-align:center;font:700 19px Fredoka,sans-serif;color:' + DEF.color + ';text-shadow:0 0 14px ' + DEF.color + ';letter-spacing:.06em">' + esc(DEF.title) + '</div><b>Title</b><span>Shows next to your name.</span>'));
+        if (res.coins != null) rw0.appendChild(el('div', 'pb-rwi', '<div style="height:120px;display:grid;place-items:center;font:700 34px Fredoka,sans-serif;color:#ffd166">+' + Number(res.won || 0).toLocaleString() + '</div><b>Scrolls</b><span>' + (res.won ? 'Added to your balance.' : 'Daily reward limit reached. Come back tomorrow.') + '</span>'));
+      }
+      s0.querySelector('button').onclick = function () { stop({ won: true, reward: res }); };
+      return;
+    }
     var s = scr('<h1>KHEPRI-RA IS DEFEATED</h1><p class="sub">' + (first ? 'The pyramid is yours. These are only for the people who beat it:' : (res && res.error ? 'You won! We couldn’t reach the server to hand out the prize, so try the pyramid again later to claim it.' : 'You beat it again. The prizes were already yours, but this one still counts.')) + '</p><div class="pb-rw"></div><div class="pb-row"><button class="pb-btn" type="button">Back to the hub</button></div>');
     var rw = s.querySelector('.pb-rw');
     if (first || (res && !res.error)) {
@@ -399,13 +420,13 @@
     var b = G.boss; if (b.dying || b.state === 'roar') { floatText(x, y, 'IMMUNE', '#bfb4d6', 16); return; }
     d = Math.round(d * rand(0.92, 1.08)); b.hp = Math.max(0, b.hp - d); b.flash = 1; b.chipHold = 0.6;
     floatText(x + rand(-14, 14), y, String(d), d >= 60 ? '#ffd166' : '#fff', d >= 60 ? 30 : 22, true);
-    burst(x, y, 6, 'gold', 260);
+    burst(x, y, 6, DEF ? DEF.parts : 'gold', 260);
     prog.hp = b.hp; if (now() - (G.savedAt || 0) > 1200) { G.savedAt = now(); save(prog); }
     var ph = phaseOf(b.hp);
     if (b.hp <= 0) { kill(); return; }
-    if (ph !== b.phase) { b.phase = ph; b.state = 'roar'; b.st = 0; G.bul.length = 0; G.haz.length = 0; G.beams.length = 0; sfx('pb_roar'); G.shake = 26; G.flash = 0.6; G.flashC = ph === 3 ? '255,60,40' : '255,200,90'; G.banner = { text: ph === 2 ? 'THE SANDS RISE' : 'THE SUN BURNS RED', sub: 'Phase ' + (ph === 2 ? 'II' : 'III'), t: 0 }; }
+    if (ph !== b.phase) { b.phase = ph; b.state = 'roar'; b.st = 0; G.bul.length = 0; G.haz.length = 0; G.beams.length = 0; sfx('pb_roar'); G.shake = 26; G.flash = 0.6; G.flashC = DEF ? DEF.flash : ph === 3 ? '255,60,40' : '255,200,90'; G.banner = { text: DEF ? DEF.phaseText[ph] : ph === 2 ? 'THE SANDS RISE' : 'THE SUN BURNS RED', sub: 'Phase ' + (ph === 2 ? 'II' : 'III'), t: 0 }; }
   }
-  function hurtMob(m, d, a) { m.hp -= d; m.flash = 1; floatText(m.x, m.y - 40, String(Math.round(d)), '#fff', 17); if (a) { m.vx += a.x * 300; m.vy += a.y * 300; } if (m.hp <= 0) { m.dead = true; burst(m.x, m.y - 12, 14, m.k === 'scarab' ? 'green' : 'sand', 260); sfx('pop'); } }
+  function hurtMob(m, d, a) { m.hp -= d; m.flash = 1; floatText(m.x, m.y - 40, String(Math.round(d)), '#fff', 17); if (a) { m.vx += a.x * 300; m.vy += a.y * 300; } if (m.hp <= 0) { m.dead = true; burst(m.x, m.y - 12, 14, DEF ? DEF.parts : m.k === 'scarab' ? 'green' : 'sand', 260); sfx('pop'); } }
   function hurtPlayer(d, x, y, kb) {
     var p = G.p; if (!p || p.dead || p.ifr > 0 || G.won) return false;
     p.hp -= d; p.ifr = 0.75; p.hurt = 1; sfx('hurt'); G.shake = Math.max(G.shake, 10); G.flash = 0.35; G.flashC = '255,40,40';
@@ -421,12 +442,12 @@
   function finishWin() {
     G.won = true; prog.beaten = true; prog.hp = BOSS_MAX; var secs = Math.round(prog.secs); prog.secs = 0; prog.deaths = 0; save(prog);
     sfx('bigwin');
-    fetch('/api/arcade/pyramid', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secs: secs }) })
+    fetch(DEF ? '/api/arcade/boss' : '/api/arcade/pyramid', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secs: secs, boss: DEF ? DEF.id : 'pyramid' }) })
       .then(function (r) { return r.json(); }).then(function (r) { victoryScreen(r || {}); }, function () { victoryScreen({ error: true }); });
   }
 
   // ---------------------------------------------------------------- particles & text
-  var PCOL = { gold: ['#ffd166', '#fff3b0', '#ffb703'], fire: ['#ff8a3d', '#ffd166', '#ff4b2b'], sand: ['#e6c274', '#c9a05a', '#f4dfa6'], red: ['#ff4b5c', '#ff8a95'], green: ['#7bff8a', '#2bd576'], cyan: ['#5cf2ff', '#bff8ff'], star: ['#ffffff', '#bff8ff', '#ffd166'] };
+  var PCOL = { ice: ['#bff8ff', '#7fdcff', '#ffffff'], steel: ['#c9d3df', '#ffd166', '#8a96a8'], void: ['#b07cff', '#5cf2ff', '#ff6ec7'], gold: ['#ffd166', '#fff3b0', '#ffb703'], fire: ['#ff8a3d', '#ffd166', '#ff4b2b'], sand: ['#e6c274', '#c9a05a', '#f4dfa6'], red: ['#ff4b5c', '#ff8a95'], green: ['#7bff8a', '#2bd576'], cyan: ['#5cf2ff', '#bff8ff'], star: ['#ffffff', '#bff8ff', '#ffd166'] };
   function burst(x, y, n, kind, sp) { var cols = PCOL[kind] || PCOL.gold; for (var i = 0; i < n && G.parts.length < 700; i++) { var a = rand(0, TAU), s = rand(0.2, 1) * (sp || 200); G.parts.push({ x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: rand(0.35, 0.8), t: 0, r: rand(2, 5), col: cols[(Math.random() * cols.length) | 0], g: kind === 'sand' ? 200 : 60, add: kind !== 'sand' }); } }
   function ring(x, y, col, r, life, w) { G.parts.push({ ring: true, x: x, y: y, r: r, life: life || 0.5, t: 0, col: col, w: w || 8 }); }
   function floatText(x, y, s, col, size, pop) { if (G.txt.length > 60) G.txt.shift(); G.txt.push({ x: x, y: y, s: s, col: col, size: size || 18, t: 0, life: 0.9, pop: pop }); }
@@ -437,7 +458,34 @@
     var pool = POOL[b.phase].filter(function (k) { return k !== b.last && !(k === 'mummies' && G.mobs.filter(function (m) { return m.k === 'mummy'; }).length >= 2); });
     var k = pool[(Math.random() * pool.length) | 0]; b.last = k; b.count++; return k;
   }
+  // Kit handed to plug-in bosses so they can use the same effects and damage rules.
+  var K = { get G() { return G; }, get p() { return G && G.p; }, hurtPlayer: function (d, x, y, kb) { return hurtPlayer(d, x, y, kb); }, hurtMob: function (m, d, a) { hurtMob(m, d, a); }, burst: function (x, y, n, k, sp) { burst(x, y, n, k, sp); }, ring: function (x, y, col, r, life, w) { ring(x, y, col, r, life, w); },
+    floatText: function (x, y, s, col, size, pop) { floatText(x, y, s, col, size, pop); }, glow: function (col, n) { return glowSprite(col, n); }, sfx: sfx, rand: rand, clamp: clamp, lerp: lerp, ease: ease, easeOut: easeOut, ARENA_R: ARENA_R, OL: OL, TAU: TAU, A: A, rrect: function (x, a, b2, w, h, r) { rrect(x, a, b2, w, h, r); }, get W() { return W; }, get H() { return H; } };
+  api.kit = K;
+  function defTick(dt) {
+    var b = G.boss, p = G.p, t = G.t;
+    b.flash = Math.max(0, b.flash - dt * 6);
+    if (b.chipHold > 0) b.chipHold -= dt; else b.chip = Math.max(b.hp, b.chip - b.max * 0.25 * dt);
+    if (b.dying) {
+      b.dying += dt; b.x += Math.sin(t * 60) * 1.5;
+      if (Math.random() < 0.5) burst(b.x + rand(-140, 140), b.y + rand(-220, 120), 3, DEF.parts, 300);
+      if (b.dying > 2.3 && !b.boom) { b.boom = true; G.flash = 1; G.flashC = DEF.flash; G.shake = 40; burst(b.x, b.y - 60, 160, DEF.parts, 900); burst(b.x, b.y - 60, 80, 'star', 700); ring(b.x, b.y - 60, DEF.color, 900, 1.2, 30); sfx('boom'); }
+      if (b.dying > 4.2 && !G.won) finishWin();
+      return;
+    }
+    if (DEF.move) DEF.move(b, dt, K);
+    b.st += dt; b.eye = Math.max(0, b.eye - dt * 1.5); b.charge = Math.max(0, b.charge - dt);
+    if (b.state === 'roar') { b.eye = 1; if (b.st > 1.8) { b.state = 'idle'; b.st = 0; b.gap = 0.8; ring(b.x, b.y, DEF.color, 600, 0.7, 20); if (p && !p.dead && Math.hypot(p.x - b.x, p.y - b.y) < 520) hurtPlayer(12, b.x, b.y, 700); } return; }
+    if (!p || p.dead || G.paused) return;
+    if (b.state === 'idle') {
+      if (b.st > b.gap) { var pool = DEF.pool[b.phase].filter(function (k) { return k !== b.last && (!DEF.can || DEF.can(k, b, K)); }); if (!pool.length) pool = DEF.pool[b.phase]; var k = pool[(Math.random() * pool.length) | 0]; b.last = k; b.count++; b.state = k; b.st = 0; b.data = {}; }
+      return;
+    }
+    var fn = DEF.attacks[b.state], done = !fn || fn(b, b.data, dt, K);
+    if (done) { b.state = 'idle'; b.st = 0; b.gap = [0, 1.15, 0.85, 0.6][b.phase] + rand(0, 0.35); }
+  }
   function bossTick(dt) {
+    if (DEF) return defTick(dt);
     var b = G.boss, p = G.p, t = G.t;
     b.flash = Math.max(0, b.flash - dt * 6);
     if (b.chipHold > 0) b.chipHold -= dt; else b.chip = Math.max(b.hp, b.chip - b.max * 0.25 * dt);
@@ -527,7 +575,8 @@
       var il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; il = 1; }
       p.ifr = Math.max(0, p.ifr - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt); p.ab = Math.max(0, p.ab - dt); p.atk = Math.max(0, p.atk - dt); p.comboT -= dt; p.swing = Math.max(0, p.swing - dt); p.hurt = Math.max(0, p.hurt - dt * 4);
       if (p.lo.key === 'mage' && p.hp < p.max) p.hp = Math.min(p.max, p.hp + 1.6 * dt);
-      var spd = p.lo.spd * (p.atk > 0 && p.lo.key === 'bow' ? 0.8 : 1);
+      p.chill = Math.max(0, (p.chill || 0) - dt);
+      var spd = p.lo.spd * (p.atk > 0 && p.lo.key === 'bow' ? 0.8 : 1) * (p.chill > 0 ? 0.6 : 1) * (G.slowMove || 1);
       if (p.cleave > 0) {
         p.cleave -= dt; p.vx = p.dx * 1150; p.vy = p.dy * 1150; p.ghosts.push({ x: p.x, y: p.y, t: 0 });
         if (!p.hitSet.boss && bossDist(p.x, p.y - 30) < 90) { p.hitSet.boss = 1; hurtBoss(150, p.x, p.y - 70); sfx('crit'); hitstop(0.08); G.shake = 14; }
@@ -557,24 +606,28 @@
       if (hz.k === 'slam' && hz.hand) { hz.hand.tx = hz.x; hz.hand.ty = hz.y; if (u > 0.82) { hz.hand.slamming = true; hz.hand.tz = 0; } }
       if (u >= 1 && !hz.hit) {
         hz.hit = true;
-        if (p && !p.dead && Math.hypot(p.x - hz.x, p.y - hz.y) < hz.r + 10) hurtPlayer(hz.k === 'slam' ? 24 : hz.k === 'meteor' ? 22 : 20, hz.x, hz.y, 520);
+        if (p && !p.dead && !hz.noHit && Math.hypot(p.x - hz.x, p.y - hz.y) < hz.r + 10) hurtPlayer(hz.d || (hz.k === 'slam' ? 24 : hz.k === 'meteor' ? 22 : 20), hz.x, hz.y, hz.kb != null ? hz.kb : 520);
+        if (DEF && DEF.onHaz) DEF.onHaz(hz, K);
         G.mobs.forEach(function (m) { if (m.k === 'scarab' && Math.hypot(m.x - hz.x, m.y - hz.y) < hz.r) hurtMob(m, 999); });
         if (hz.k === 'slam') { sfx('pb_slam'); G.shake = Math.max(G.shake, 16); burst(hz.x, hz.y, 30, 'sand', 380); ring(hz.x, hz.y, '#f4dfa6', hz.r * 1.6, 0.45, 12); hz.hand.open = 0; if (G.boss.phase === 3) for (var i = 0; i < 10; i++) { var an = i / 10 * TAU; G.bul.push({ x: hz.x, y: hz.y, vx: Math.cos(an) * 230, vy: Math.sin(an) * 230, r: 11, d: 12, life: 2.2, k: 'sand' }); } setTimeout(function () { if (hz.hand) { hz.hand.slamming = false; hz.hand.tz = 140; } }, 260); }
         else if (hz.k === 'pillar') { sfx('pb_slam'); G.shake = Math.max(G.shake, 7); burst(hz.x, hz.y, 26, 'sand', 340); hz.col = 0.6; }
         else if (hz.k === 'meteor') { sfx('boom'); G.shake = Math.max(G.shake, 10); burst(hz.x, hz.y, 30, 'star', 420); ring(hz.x, hz.y, '#bff8ff', hz.r * 1.5, 0.4, 10); }
       }
-      return hz.t < hz.tel + (hz.k === 'pillar' ? 0.7 : 0.25);
+      if (DEF && DEF.hazTick && hz.t >= hz.tel) DEF.hazTick(hz, dt, K);
+      return hz.t < hz.tel + (hz.stay != null ? hz.stay : hz.k === 'pillar' ? 0.7 : 0.25);
     });
     // beams
     G.beams = G.beams.filter(function (bm) {
-      bm.t += dt; bm.x = b.x; bm.y = b.y - 120; if (bm.va) bm.a += bm.va * dt;
-      if (!bm.tel && p && !p.dead) { var dx = p.x - bm.x, dy = p.y - 30 - bm.y, along = dx * Math.cos(bm.a) + dy * Math.sin(bm.a), perp = Math.abs(-dx * Math.sin(bm.a) + dy * Math.cos(bm.a)); if (along > 0 && perp < bm.w / 2 + 14) { if (hurtPlayer(16, bm.x, bm.y, 380)) burst(p.x, p.y - 30, 10, 'fire', 200); } }
+      bm.t += dt; if (!bm.fixed) { bm.x = b.x + (bm.ox || 0); bm.y = b.y - (bm.oy != null ? bm.oy : 120); } if (bm.va) bm.a += bm.va * dt;
+      if (!bm.tel && p && !p.dead) { var dx = p.x - bm.x, dy = p.y - 30 - bm.y, along = dx * Math.cos(bm.a) + dy * Math.sin(bm.a), perp = Math.abs(-dx * Math.sin(bm.a) + dy * Math.cos(bm.a)); if (along > 0 && along < (bm.len || 1e9) && perp < bm.w / 2 + 14) { if (hurtPlayer(bm.d || 16, bm.x, bm.y, 380)) burst(p.x, p.y - 30, 10, 'fire', 200); } }
       return bm.t < bm.life;
     });
     // bullets
     G.bul = G.bul.filter(function (q) {
-      q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
-      if (p && !p.dead && Math.hypot(q.x - p.x, q.y - (p.y - 26)) < q.r + 14) { if (hurtPlayer(q.d, q.x, q.y, 260)) { burst(q.x, q.y, 8, q.k === 'red' ? 'red' : 'fire', 180); return false; } }
+      if (q.acc) { q.vx *= 1 + q.acc * dt; q.vy *= 1 + q.acc * dt; } if (q.turn) { var qa = Math.atan2(q.vy, q.vx) + q.turn * dt, qs = Math.hypot(q.vx, q.vy); q.vx = Math.cos(qa) * qs; q.vy = Math.sin(qa) * qs; }
+      if (q.home && p && !p.dead) { var ha = Math.atan2(p.y - 26 - q.y, p.x - q.x), hs = Math.hypot(q.vx, q.vy), ca = Math.atan2(q.vy, q.vx), dA = Math.atan2(Math.sin(ha - ca), Math.cos(ha - ca)); ca += clamp(dA, -q.home * dt, q.home * dt); q.vx = Math.cos(ca) * hs; q.vy = Math.sin(ca) * hs; }
+      if (q.wait > 0) { q.wait -= dt; } else { q.x += q.vx * dt; q.y += q.vy * dt; } q.life -= dt;
+      if (p && !p.dead && Math.hypot(q.x - p.x, q.y - (p.y - 26)) < q.r + 14) { if (hurtPlayer(q.d, q.x, q.y, 260)) { burst(q.x, q.y, 8, q.pk || (q.k === 'red' ? 'red' : 'fire'), 180); if (q.slow && p) p.chill = Math.max(p.chill || 0, q.slow); return false; } }
       return q.life > 0 && Math.hypot(q.x, q.y) < ARENA_R + 200;
     });
     // player shots
@@ -589,7 +642,8 @@
     G.mobs = G.mobs.filter(function (m) {
       if (m.dead) return false; m.flash = Math.max(0, m.flash - dt * 6);
       if (m.rise > 0) { m.rise -= dt; return true; }
-      if (p && !p.dead) {
+      if (DEF && DEF.mobTick) { if (p && !p.dead) DEF.mobTick(m, dt, K); }
+      else if (p && !p.dead) {
         var dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy) || 1;
         if (m.k === 'scarab') { m.wob += dt * 9; var sa = Math.atan2(dy, dx) + Math.sin(m.wob) * 0.6; m.vx = lerp(m.vx, Math.cos(sa) * m.spd, dt * 3); m.vy = lerp(m.vy, Math.sin(sa) * m.spd, dt * 3); if (d < m.r + 18) { hurtPlayer(10, m.x, m.y, 300); m.dead = true; burst(m.x, m.y, 16, 'green', 260); sfx('pop'); return false; } }
         else { m.cd -= dt; if (m.wind > 0) { m.wind -= dt; m.vx *= 0.8; m.vy *= 0.8; if (m.wind <= 0) { if (d < 95) hurtPlayer(14, m.x, m.y, 420); burst(m.x + dx / d * 50, m.y + dy / d * 50, 10, 'sand', 200); sfx('swing'); m.cd = 1.1; } } else if (d < 80 && m.cd <= 0) { m.wind = 0.5; } else { m.vx = lerp(m.vx, dx / d * m.spd, dt * 4); m.vy = lerp(m.vy, dy / d * m.spd, dt * 4); } m.walk = (m.walk || 0) + dt * 6; }
@@ -659,27 +713,29 @@
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = '#07040a'; x.fillRect(0, 0, W, H);
     var sh = G.shake, sx = (Math.random() - 0.5) * sh, sy = (Math.random() - 0.5) * sh;
     x.save(); x.translate(W / 2 + sx, H / 2 + sy); x.scale(G.cam.z, G.cam.z); x.translate(-G.cam.x, -G.cam.y);
-    x.drawImage(floorCv, -900, -900);
+    if (DEF) { if (!floors[DEF.id]) { var fc = document.createElement('canvas'); fc.width = fc.height = 1800; DEF.floor(fc.getContext('2d'), 1800, ARENA_R, K); floors[DEF.id] = fc; } x.drawImage(floors[DEF.id], -900, -900); }
+    else x.drawImage(floorCv, -900, -900);
     // phase tint on the floor
-    if (b.phase >= 2) { x.fillStyle = b.phase === 3 ? 'rgba(120,10,0,.22)' : 'rgba(120,80,20,.12)'; x.beginPath(); x.arc(0, 0, ARENA_R + 10, 0, TAU); x.fill(); }
+    if (DEF) { if (DEF.tint && DEF.tint[b.phase]) { x.fillStyle = DEF.tint[b.phase]; x.beginPath(); x.arc(0, 0, ARENA_R + 10, 0, TAU); x.fill(); } }
+    else if (b.phase >= 2) { x.fillStyle = b.phase === 3 ? 'rgba(120,10,0,.22)' : 'rgba(120,80,20,.12)'; x.beginPath(); x.arc(0, 0, ARENA_R + 10, 0, TAU); x.fill(); }
     // torches
-    for (var i = 0; i < 10; i++) { var a = i / 10 * TAU + 0.31; torch(x, Math.cos(a) * (ARENA_R + 6), Math.sin(a) * (ARENA_R + 6), t + i); }
+    if (DEF) { if (DEF.decor) DEF.decor(x, t, K); } else for (var i = 0; i < 10; i++) { var a = i / 10 * TAU + 0.31; torch(x, Math.cos(a) * (ARENA_R + 6), Math.sin(a) * (ARENA_R + 6), t + i); }
     // hazards (on the floor)
-    G.haz.forEach(function (hz) { hazard(x, hz, t); });
+    G.haz.forEach(function (hz) { if (DEF && DEF.drawHaz && DEF.drawHaz(x, hz, t, K)) return; hazard(x, hz, t); });
     if (G.ankh) ankh(x, G.ankh, t);
     // y-sorted bodies
     var list = [];
     if (p) list.push({ y: p.y, f: function () { drawPlayer(x, p, t); } });
-    G.mobs.forEach(function (m) { list.push({ y: m.y, f: function () { drawMob(x, m, t); } }); });
-    list.push({ y: b.y + 150, f: function () { drawBoss(x, b, t); } });
+    G.mobs.forEach(function (m) { list.push({ y: m.y, f: function () { if (DEF && DEF.drawMob) DEF.drawMob(x, m, t, K); else drawMob(x, m, t); } }); });
+    list.push({ y: b.y + 150, f: function () { if (DEF) DEF.draw(x, b, t, K); else drawBoss(x, b, t); } });
     b.hands.forEach(function (hd) { list.push({ y: hd.y + 10, f: function () { drawHand(x, hd, t, b); } }); });
     list.sort(function (q, r) { return q.y - r.y; }); list.forEach(function (q) { q.f(); });
     // shots, bullets, beams
     x.globalCompositeOperation = 'lighter';
     G.shots.forEach(function (s) { if (s.k === 'arrow') { var an = Math.atan2(s.vy, s.vx); x.save(); x.translate(s.x, s.y); x.rotate(an); x.drawImage(glowSprite('rgba(92,242,255,.9)', 64), -40, -16, 64, 32); x.restore(); } else x.drawImage(glowSprite('rgba(255,140,60,1)', 80), s.x - 28, s.y - 28, 56, 56); });
-    G.bul.forEach(function (q) { var col = q.k === 'red' ? 'rgba(255,60,50,1)' : q.k === 'sand' ? 'rgba(255,210,140,1)' : 'rgba(255,190,70,1)'; x.drawImage(glowSprite(col, 64), q.x - q.r * 2.2, q.y - q.r * 2.2, q.r * 4.4, q.r * 4.4); });
+    G.bul.forEach(function (q) { var col = q.col ? q.col : q.k === 'red' ? 'rgba(255,60,50,1)' : q.k === 'sand' ? 'rgba(255,210,140,1)' : 'rgba(255,190,70,1)'; x.drawImage(glowSprite(col, 64), q.x - q.r * 2.2, q.y - q.r * 2.2, q.r * 4.4, q.r * 4.4); });
     x.globalCompositeOperation = 'source-over';
-    G.bul.forEach(function (q) { x.beginPath(); x.arc(q.x, q.y, q.r * 0.62, 0, TAU); x.fillStyle = q.k === 'red' ? '#ffe0d8' : '#fff8e0'; x.fill(); });
+    G.bul.forEach(function (q) { if (q.draw && DEF && DEF.drawBul) { DEF.drawBul(x, q, t, K); return; } x.beginPath(); x.arc(q.x, q.y, q.r * 0.62, 0, TAU); x.fillStyle = q.core || (q.k === 'red' ? '#ffe0d8' : '#fff8e0'); x.fill(); });
     G.shots.forEach(function (s) { if (s.k !== 'arrow') return; var an = Math.atan2(s.vy, s.vx); x.save(); x.translate(s.x, s.y); x.rotate(an); x.fillStyle = '#e8fbff'; x.fillRect(-26, -2, 30, 4); x.beginPath(); x.moveTo(10, 0); x.lineTo(0, -6); x.lineTo(0, 6); x.closePath(); x.fill(); x.restore(); });
     G.beams.forEach(function (bm) { beam(x, bm, t); });
     // particles
@@ -694,8 +750,8 @@
     x.restore();
     // lighting: dark edges, warm center, phase color
     var vg = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, b.phase === 3 ? 'rgba(40,0,0,.75)' : 'rgba(10,4,0,.7)'); x.fillStyle = vg; x.fillRect(0, 0, W, H);
-    if (b.phase >= 2) sandstorm(x, t, b.phase);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, DEF ? DEF.vignette[b.phase] : b.phase === 3 ? 'rgba(40,0,0,.75)' : 'rgba(10,4,0,.7)'); x.fillStyle = vg; x.fillRect(0, 0, W, H);
+    if (DEF) { if (DEF.overlay) DEF.overlay(x, t, b, K); } else if (b.phase >= 2) sandstorm(x, t, b.phase);
     if (G.flash > 0) { x.fillStyle = 'rgba(' + G.flashC + ',' + (G.flash * 0.6) + ')'; x.fillRect(0, 0, W, H); }
     hud(x, t);
   }
@@ -731,16 +787,16 @@
   function beam(x, bm, t) {
     var L = 2000, ca = Math.cos(bm.a), sa = Math.sin(bm.a);
     x.save(); x.translate(bm.x, bm.y); x.rotate(bm.a);
-    if (bm.tel) { x.globalAlpha = 0.5 + 0.5 * Math.sin(t * 30); x.strokeStyle = 'rgba(255,60,50,.9)'; x.lineWidth = 3; x.setLineDash([18, 12]); x.beginPath(); x.moveTo(0, 0); x.lineTo(L, 0); x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }
+    if (bm.tel) { x.globalAlpha = 0.5 + 0.5 * Math.sin(t * 30); x.strokeStyle = bm.rgb ? 'rgba(' + bm.rgb + ',.9)' : 'rgba(255,60,50,.9)'; x.lineWidth = 3; x.setLineDash([18, 12]); x.beginPath(); x.moveTo(0, 0); x.lineTo(bm.len || L, 0); x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }
     else {
       var u = bm.t / bm.life, w = bm.w * (u < 0.1 ? u / 0.1 : u > 0.9 ? (1 - u) / 0.1 : 1) * (1 + Math.sin(t * 40) * 0.08);
       x.globalCompositeOperation = 'lighter';
-      var g = x.createLinearGradient(0, -w, 0, w); g.addColorStop(0, 'rgba(255,80,40,0)'); g.addColorStop(0.3, 'rgba(255,120,60,.8)'); g.addColorStop(0.5, 'rgba(255,250,220,1)'); g.addColorStop(0.7, 'rgba(255,120,60,.8)'); g.addColorStop(1, 'rgba(255,80,40,0)');
-      x.fillStyle = g; x.fillRect(0, -w, L, w * 2); x.drawImage(glowSprite('rgba(255,200,120,1)', 128), -90, -90, 180, 180);
+      var rgb = bm.rgb || '255,120,60', g = x.createLinearGradient(0, -w, 0, w); g.addColorStop(0, 'rgba(' + rgb + ',0)'); g.addColorStop(0.3, 'rgba(' + rgb + ',.8)'); g.addColorStop(0.5, 'rgba(255,250,240,1)'); g.addColorStop(0.7, 'rgba(' + rgb + ',.8)'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      x.fillStyle = g; x.fillRect(0, -w, bm.len || L, w * 2); x.drawImage(glowSprite('rgba(' + rgb + ',1)', 128), -90, -90, 180, 180);
       x.globalCompositeOperation = 'source-over';
     }
     x.restore();
-    if (!bm.tel && Math.random() < 0.6) { var d = rand(200, 1400); G.parts.push({ x: bm.x + ca * d, y: bm.y + sa * d, vx: rand(-80, 80), vy: rand(-120, -20), life: 0.4, t: 0, r: rand(3, 6), col: '#ffb36b', g: 0, add: true }); }
+    if (!bm.tel && Math.random() < 0.6) { var d = rand(200, Math.min(1400, bm.len || 1400)); G.parts.push({ x: bm.x + ca * d, y: bm.y + sa * d, vx: rand(-80, 80), vy: rand(-120, -20), life: 0.4, t: 0, r: rand(3, 6), col: bm.rgb ? 'rgb(' + bm.rgb + ')' : '#ffb36b', g: 0, add: true }); }
   }
   function drawPlayer(x, p, t) {
     var look = opts.look || {};
@@ -880,7 +936,7 @@
     var bw = Math.min(820 * s, W * 0.86), bh = 22 * s, bx = (W - bw) / 2, by = 46 * s, sk = b.flash > 0.6 ? (Math.random() - 0.5) * 6 : 0;
     x.save(); x.translate(sk, sk * 0.5);
     x.font = '700 ' + Math.round(20 * s) + 'px Fredoka, sans-serif'; x.textAlign = 'center'; x.lineWidth = 5; x.strokeStyle = OL; x.lineJoin = 'round';
-    var title = 'KHEPRI-RA, THE SUN DEVOURER'; x.strokeText(title, W / 2, by - 10 * s); x.fillStyle = b.phase === 3 ? '#ff8a6b' : '#ffd166'; x.fillText(title, W / 2, by - 10 * s);
+    var title = DEF ? DEF.hudTitle : 'KHEPRI-RA, THE SUN DEVOURER'; x.strokeText(title, W / 2, by - 10 * s); x.fillStyle = DEF ? DEF.color : b.phase === 3 ? '#ff8a6b' : '#ffd166'; x.fillText(title, W / 2, by - 10 * s);
     x.fillStyle = '#1b1208'; rrect(x, bx - 6, by - 5, bw + 12, bh + 10, 10 * s); x.fill();
     x.fillStyle = '#3a2410'; rrect(x, bx, by, bw, bh, 7 * s); x.fill();
     var chipW = bw * clamp(b.chip / b.max, 0, 1), hpW = bw * clamp(b.hp / b.max, 0, 1);

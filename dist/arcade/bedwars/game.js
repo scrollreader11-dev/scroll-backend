@@ -254,7 +254,7 @@
   seg('pMode', function (v) { pMode = v; }); seg('pDiff', function (v) { pDiff = v; });
   seg('cMode', function (v) { cMode = v; }); seg('cDiff', function (v) { cDiff = v; });
   seg('hMode', function (v) { send({ t: 'cfg', mode: v }); }); seg('hDiff', function (v) { send({ t: 'cfg', diff: v }); });
-  var MODALS = ['mPractice', 'mPrivate', 'mLb', 'how', 'mAdmin', 'mHelp', 'mGame', 'mSoc', 'mShop2'];
+  var MODALS = ['mBoss', 'mPractice', 'mPrivate', 'mLb', 'how', 'mAdmin', 'mHelp', 'mGame', 'mSoc', 'mShop2'];
   function anyModal() { return MODALS.some(function (k) { return !$(k).classList.contains('hidden'); }) || !$('shop').classList.contains('hidden'); }
   function openModal(id) { closeModals(); $(id).classList.remove('hidden'); SC.sfx('open'); mouse.l = mouse.r = false; keys = {}; }
   function closeModals() { MODALS.forEach(function (k) { $(k).classList.add('hidden'); }); }
@@ -578,6 +578,42 @@
   $('hStart').onclick = function () { send({ t: 'start' }); SC.sfx('go'); };
   $('wCopy').onclick = function () { var u = location.origin + '/arcade?room=' + (S.room && S.room.code); try { navigator.clipboard.writeText(u); toast('Invite link copied!', 1600); } catch (e) { toast(u, 4000); } };
   $('hubLb').onclick = function () { renderLb(); openModal('mLb'); };
+  // ---- Boss Gate: every boss in one place. Khepri-Ra still needs every star; the others unlock one after another.
+  var BOSS_LIST = [
+    { id: '', name: 'Khepri-Ra', sub: 'The Sun Devourer', hp: 7000, col: '#ffd166', bg: 'linear-gradient(160deg,#5a3a12,#1d1206)', emoji: '☀️' },
+    { id: 'glacia', name: 'Glacia', sub: 'The Frost Wyrm', hp: 8000, col: '#9fe8ff', bg: 'linear-gradient(160deg,#1d4d7a,#071526)', emoji: '❄️' },
+    { id: 'gearlord', name: 'Gearlord', sub: 'The Clockwork Colossus', hp: 9000, col: '#ffc14d', bg: 'linear-gradient(160deg,#4a4f5c,#121419)', emoji: '⚙️', need: 'glacia' },
+    { id: 'nulla', name: 'Nulla', sub: 'The Hollow Queen', hp: 10000, col: '#c39bff', bg: 'linear-gradient(160deg,#3b1c78,#0a0418)', emoji: '👑', need: 'gearlord' }
+  ];
+  var bossBeaten = {};
+  function renderBossGate() {
+    var box = $('bossCards'); if (!box || !window.BWBOSS) return;
+    box.innerHTML = '';
+    BOSS_LIST.forEach(function (bd) {
+      var st = BWBOSS.stateOf(bd.id), beaten = bd.id ? !!(bossBeaten[bd.id] || st.beaten) : pyrState() === 'done', locked = bd.id ? (bd.need && !(bossBeaten[bd.need] || BWBOSS.stateOf(bd.need).beaten)) : pyrState() === 'sealed', hpPct = Math.max(0, Math.min(100, Math.round((st.hp || bd.hp) / bd.hp * 100)));
+      var needName = bd.need ? BOSS_LIST.filter(function (x) { return x.id === bd.need; })[0].name : '';
+      var d = document.createElement('div');
+      d.style.cssText = 'border-radius:16px;padding:14px;background:' + bd.bg + ';border:3px solid #1b1636;box-shadow:0 0 0 2px ' + bd.col + '55 inset;color:#fff;display:flex;flex-direction:column;gap:6px;min-height:200px' + (locked ? ';filter:grayscale(.7);opacity:.75' : '');
+      d.innerHTML = '<div style="font-size:38px;line-height:1">' + (locked ? '🔒' : bd.emoji) + '</div><div style="font:700 20px Fredoka,sans-serif;color:' + bd.col + '">' + bd.name + '</div><div style="font-size:13px;opacity:.85">' + bd.sub + '</div>' +
+        '<div style="height:8px;border-radius:5px;background:rgba(0,0,0,.45);overflow:hidden;margin-top:4px"><i style="display:block;height:100%;width:' + (beaten && hpPct >= 100 ? 100 : hpPct) + '%;background:' + bd.col + '"></i></div>' +
+        '<div style="font-size:12px;opacity:.85">' + (beaten ? '✅ Beaten' + (bd.id ? ' · fight again for Scrolls' : '') : locked ? (bd.id ? 'Beat ' + needName + ' first' : 'Find every star (' + starsGot.length + ' / ' + B.STARS.length + ')') : Math.ceil(st.hp || bd.hp).toLocaleString() + ' / ' + bd.hp.toLocaleString() + ' HP') + '</div><div style="flex:1"></div>';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = locked ? 'Locked' : bd.id ? (beaten ? 'Fight again' : 'Fight') : 'Go to the pyramid'; b.disabled = !!locked;
+      b.style.cssText = 'border-radius:12px;border:3px solid #1b1636;background:' + (locked ? '#444' : bd.col) + ';color:#1b1636;font:700 15px Fredoka,sans-serif;padding:9px;cursor:' + (locked ? 'default' : 'pointer');
+      b.onclick = function () { closeModals(); if (!bd.id) { pyramidUse(); return; } startBoss(bd.id); };
+      d.appendChild(b); box.appendChild(d);
+    });
+  }
+  function startBoss(id) {
+    if (!window.BWBOSS || BWBOSS.active) return;
+    var me = S.ents.get(S.myId), look = (me && me.look) || (S.hello && S.hello.look) || {}, nick = (me && me.nick) || (S.hello && S.hello.nick) || 'Player';
+    keys = {}; mouse.l = mouse.r = false; S.fishing = null; SC.sfx('boom');
+    BWBOSS.start({ look: look, nick: nick, boss: id, onExit: function (r) {
+      keys = {}; mouse.l = mouse.r = false; lastT = now();
+      if (r && r.won) { if (r.reward && r.reward.first) bossBeaten[id] = true; send({ t: 'look' }); toastBig(id.toUpperCase() + ' DEFEATED!', '#ffd166'); if (P) D.burst('magic', P.x, P.y - 30, 60, '#ffd166'); }
+    } });
+  }
+  function openBossGate() { renderBossGate(); openModal('mBoss'); fetch('/api/arcade/bosses', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (r) { if (r && r.beaten) { bossBeaten = r.beaten; renderBossGate(); } }).catch(function () {}); }
+  $('hubBoss').onclick = openBossGate;
   $('lbTabs').addEventListener('click', function (e) { var b = e.target.closest('[data-lbg]'); if (b) { SC.sfx('click'); lbPick(b.dataset.lbg); } });
   $('hubHow').onclick = function () { openHelp(S.helpGame || 'bw'); };
   $('gHelp').onclick = function () { openHelp(S.game); };

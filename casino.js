@@ -346,6 +346,20 @@ export function grantPyramid(cid) {
   save(); flush();
   return { ok: true, first: true, coins: p.coins };
 }
+// The newer bosses: first win gives that boss's pet and title plus 50,000 Scrolls; later wins 10,000 (up to 10 a day).
+const BOSS_PRIZE = { glacia: ['pet_frostling', 'tag_frost'], gearlord: ['pet_gearbot', 'tag_gear'], nulla: ['pet_voidling', 'tag_void'] };
+export function grantBoss(cid, boss) {
+  const prize = BOSS_PRIZE[boss]; if (!cid || !prize) return null;
+  const p = profileOf(cid); if (!p) return null;
+  p.quests = p.quests || {}; const key = 'boss_' + boss, first = !p.quests[key];
+  let won = 0;
+  if (first) { p.quests[key] = Date.now(); for (const id of prize) if (!p.inventory.includes(id)) p.inventory.push(id); won = 50000; }
+  else { const day = new Date().toISOString().slice(0, 10); if (!p.bossDay || p.bossDay.d !== day) p.bossDay = { d: day, n: 0 }; if (p.bossDay.n < 10) { p.bossDay.n++; won = 10000; } }
+  p.coins = Math.floor(p.coins + won); if (p.coins > (p.stats.peak || 0)) p.stats.peak = p.coins;
+  save(); flush();
+  return { ok: true, first, won, coins: p.coins };
+}
+export function bossQuests(cid) { const p = cid && profileOf(cid); const q = (p && p.quests) || {}; return { pyramid: !!q.pyramid, glacia: !!q.boss_glacia, gearlord: !!q.boss_gearlord, nulla: !!q.boss_nulla }; }
 export function grantCoins(cid, amount) {
   if (!cid) return null;
   const p = profileOf(cid);
@@ -784,6 +798,13 @@ export const STORE = [
   { id: 'pet_phoenix', type: 'pet', label: 'Phoenix (flies)', value: 'phoenix', price: 0, rarity: 'mythic', caseOnly: true },
   { id: 'pet_scarab', type: 'pet', label: 'Golden Scarab (flies)', value: 'scarab', price: 0, rarity: 'mythic', caseOnly: true },
   { id: 'pet_blackhole', type: 'pet', label: 'Black Hole (flies)', value: 'blackhole', price: 0, rarity: 'mythic', caseOnly: true },
+  // Boss rewards (games hub Boss Gate): only for players who beat that boss
+  { id: 'pet_frostling', type: 'pet', label: 'Frostling (flies)', value: 'frostling', price: 0, rarity: 'mythic', quest: true },
+  { id: 'pet_gearbot', type: 'pet', label: 'Gearbot', value: 'gearbot', price: 0, rarity: 'mythic', quest: true },
+  { id: 'pet_voidling', type: 'pet', label: 'Voidling (flies)', value: 'voidling', price: 0, rarity: 'mythic', quest: true },
+  { id: 'tag_frost', type: 'tag', label: 'FROSTBREAKER', price: 0, rarity: 'mythic', quest: true, fx: 'shimmer' },
+  { id: 'tag_gear', type: 'tag', label: 'GEARBREAKER', price: 0, rarity: 'mythic', quest: true, fx: 'gold' },
+  { id: 'tag_void', type: 'tag', label: 'VOIDWALKER', price: 0, rarity: 'mythic', quest: true, fx: 'rainbow' },
   // Walking trails
   { id: 'trail_sparkle', type: 'trail', label: 'Sparkles', value: 'sparkle', price: 5000, rarity: 'uncommon' },
   { id: 'trail_hearts', type: 'trail', label: 'Hearts', value: 'hearts', price: 6000, rarity: 'uncommon' },

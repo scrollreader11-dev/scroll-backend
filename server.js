@@ -26,7 +26,7 @@ import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
 import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom } from './bedwars.js';
-import { worldIdentity, bwStats, hasProfile, grantPyramid } from './casino.js';
+import { worldIdentity, bwStats, hasProfile, grantPyramid, grantBoss, bossQuests } from './casino.js';
 import { oldProfileInfo, combineProfiles } from './casino.js';
 setOldAccountHook({ info: oldProfileInfo, combine: combineProfiles });
 import { tableState, tableControl } from './casinotables.js';
@@ -2759,6 +2759,16 @@ const httpServer = createServer(async (req, res) => {
     if (!(Number(body.secs) >= 45)) return sendJson(res, 400, { error: 'bad-run' });
     const r = grantPyramid(id.cid); return sendJson(res, 200, r || { error: 'no-profile' });
   }
+  if (url === '/api/arcade/boss' && req.method === 'POST') {
+    const id = worldIdentity(req); if (!id.cid) return sendJson(res, 401, { error: 'login' });
+    const body = await readBody(req), boss = String(body.boss || '');
+    if (!(Number(body.secs) >= 45)) return sendJson(res, 400, { error: 'bad-run' });
+    // each boss unlocks after the one before it
+    const q = bossQuests(id.cid), need = { gearlord: 'glacia', nulla: 'gearlord' }[boss];
+    if (need && !q[need]) return sendJson(res, 400, { error: 'locked' });
+    const r = grantBoss(id.cid, boss); return sendJson(res, 200, r || { error: 'no-profile' });
+  }
+  if (url === '/api/arcade/bosses' && req.method === 'GET') { const id = worldIdentity(req); return sendJson(res, 200, { ok: true, beaten: id.cid ? bossQuests(id.cid) : {} }); }
   if (url.split('?')[0] === '/api/arcade/info') {
     const id = worldIdentity(req);
     return sendJson(res, 200, { online: bwOnline(), casino: worldOnline(), me: id.cid ? { nick: id.nick, bw: bwStats(id.cid) } : null });

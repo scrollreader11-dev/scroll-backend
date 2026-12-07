@@ -30,6 +30,9 @@
     unicorn:  { body: '#ffffff', belly: '#ffe8fb', ear: 'horse', horn: 1, mane: 1, tail: 'rainbow' },
     phoenix:  { body: '#ff5a1f', belly: '#ffd23f', ear: 'crest', beak: '#ffd23f', bigwing: '#ffa21f', fly: 1, flame: 1 },
     scarab:   { body: '#e0b43a', belly: '#fff0a8', ear: 'none', scarab: 1, fly: 1, shine: 1 },
+    frostling:{ body: '#9fe8ff', belly: '#eafcff', ear: 'horn', tail: 'spike', bigwing: '#d6f6ff', fly: 1 },
+    gearbot:  { body: '#e0b43a', belly: '#fff0a8', ear: 'antenna', robo: 1 },
+    voidling: { body: '#3b1c78', belly: '#7b4dff', ear: 'cat', ghost: 1, fly: 1, cosmic: 1 },
     blackhole:{ body: '#140c2e', belly: '#3b1c78', ear: 'none', ghost: 1, fly: 1, cosmic: 1 },
   };
   A.PETS = PETS;
