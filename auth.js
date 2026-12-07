@@ -217,6 +217,72 @@ export async function setAccountBan(username, ban) {
   await putAccount(a);
   return a;
 }
+// ---- device bans: a permanent ban can also block the person's device (and, if asked, their internet address),
+// so making an alt doesn't get them back in. Each browser keeps a device ID (cookie sh_dev + local storage).
+// sh:bans = { dev: {id: {user, at}}, ip: {addr: {user, at}} }; sh:dev (hash) = device -> usernames seen on it.
+const DEV_RE = /^d[a-f0-9]{20,40}$/;
+let devBans = { dev: {}, ip: {} }, devBansLoaded = false, devBansLoading = null;
+function loadDevBans() {
+  if (devBansLoaded || !kvEnabled) { devBansLoaded = true; return Promise.resolve(); }
+  if (!devBansLoading) devBansLoading = kvGet('sh:bans').then((v) => { const j = v ? JSON.parse(v) : null; if (j) devBans = { dev: j.dev || {}, ip: j.ip || {} }; devBansLoaded = true; }).catch(() => {}).finally(() => { devBansLoading = null; });
+  return devBansLoading;
+}
+setTimeout(() => { loadDevBans(); }, 1500);
+async function saveDevBans() { await kvSet('sh:bans', JSON.stringify(devBans)); }
+export function deviceOf(req) { const c = parseCookies(req), d = String(c.sh_dev || req.headers['x-sh-dev'] || ''); return DEV_RE.test(d) ? d : ''; }
+export function ipOf(req) { return String((req.headers['x-forwarded-for'] || '').split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || '').slice(0, 64); }
+// Is this request from a banned device or address? (Staff are never blocked.)
+export function deviceBanned(req) {
+  const d = deviceOf(req), ip = ipOf(req);
+  return (d && devBans.dev[d]) || (ip && devBans.ip[ip]) || null;
+}
+const devSeen = new Set();   // "user|device" pairs already written this run, so the database isn't asked again
+function noteDevice(acct, req) {
+  if (!acct) return; const d = deviceOf(req), ip = ipOf(req), user = acct.username.toLowerCase();
+  let changed = false;
+  if (d && !devSeen.has(user + '|' + d)) {
+    devSeen.add(user + '|' + d); acct.devs = Array.isArray(acct.devs) ? acct.devs : [];
+    if (!acct.devs.includes(d)) { acct.devs.push(d); acct.devs = acct.devs.slice(-12); changed = true; }
+    kv(['HGET', 'sh:dev', d]).then((v) => { let l = []; try { l = JSON.parse(v || '[]'); } catch (e) {} if (!l.includes(user)) { l.push(user); return kv(['HSET', 'sh:dev', d, JSON.stringify(l.slice(-30))]); } }).catch(() => {});
+  }
+  if (ip && !devSeen.has(user + '|ip|' + ip)) { devSeen.add(user + '|ip|' + ip); acct.ips = Array.isArray(acct.ips) ? acct.ips : []; if (!acct.ips.includes(ip)) { acct.ips.push(ip); acct.ips = acct.ips.slice(-12); changed = true; } }
+  if (changed) putAccount(acct).catch(() => {});
+}
+function bannedMsg(b) { return 'This device is banned from ScrollHub' + (b && b.reason ? ': ' + b.reason : '.'); }
+// Owner tool. Bans the account for good, plus (options) its devices, its other accounts on those devices, and its addresses.
+export async function permBan(username, o) {
+  await loadDevBans();
+  const a = await accountByName(username); if (!a) return { error: 'no-account', message: 'No account with that username.' };
+  const by = String(o.by || ''), reason = String(o.reason || 'Banned by staff').slice(0, 120), at = Date.now(), banned = [a.username];
+  await setAccountBan(a.username, { until: 0, reason, by });
+  { const a2 = await accountByName(a.username); if (a2 && a2.ban) { a2.ban.device = !!o.device; a2.ban.ip = !!o.ip; await putAccount(a2); Object.assign(a, a2); } }
+  const devs = o.device ? (a.devs || []) : [], ips = o.ip ? (a.ips || []) : [];
+  for (const d of devs) devBans.dev[d] = { user: a.username, at, reason };
+  for (const ip of ips) devBans.ip[ip] = { user: a.username, at, reason };
+  if (o.alts && devs.length) {
+    const names = new Set();
+    for (const d of devs) { try { JSON.parse((await kv(['HGET', 'sh:dev', d])) || '[]').forEach((n) => names.add(n)); } catch (e) {} }
+    for (const n of names) {
+      if (n === a.username.toLowerCase() || (await roleForName(n))) continue;
+      const alt = await accountByName(n); if (!alt || banActive(alt)) continue;
+      await setAccountBan(alt.username, { until: 0, reason: reason + ' (alt of ' + a.username + ')', by }); banned.push(alt.username);
+    }
+  }
+  await saveDevBans();
+  return { ok: true, banned, devices: devs.length, ips: ips.length, noDevice: !!o.device && !devs.length };
+}
+// Lifting a ban also lifts that person's device and address bans.
+export async function liftDeviceBans(username) {
+  await loadDevBans(); const u = String(username).toLowerCase(); let n = 0;
+  for (const k of ['dev', 'ip']) for (const [id, b] of Object.entries(devBans[k])) if (String(b.user).toLowerCase() === u) { delete devBans[k][id]; n++; }
+  if (n) await saveDevBans(); return n;
+}
+function catchDevice(acct, req) {   // the right password for a device-banned account: ban this device too
+  if (!acct.ban || !acct.ban.device || acct.ban.until !== 0) return;
+  const d = deviceOf(req); if (d && !devBans.dev[d]) { devBans.dev[d] = { user: acct.username, at: Date.now(), reason: acct.ban.reason || '' }; saveDevBans().catch(() => {}); }
+  if (acct.ban.ip) { const ip = ipOf(req); if (ip && !devBans.ip[ip]) { devBans.ip[ip] = { user: acct.username, at: Date.now(), reason: acct.ban.reason || '' }; saveDevBans().catch(() => {}); } }
+}
+export function deviceBanCount() { return { devices: Object.keys(devBans.dev).length, ips: Object.keys(devBans.ip).length }; }
 export function accountBan(a) { return banActive(a) ? { until: a.ban.until, reason: a.ban.reason || '', by: a.ban.by || '' } : null; }
 
 // ---- staff roles ----
@@ -353,7 +419,10 @@ export async function resolveSession(req) {
   const s = await loadSession(tokenFromReq(req));
   if (!s) return null;
   indexName(s.username);
-  return { id: s.id, username: s.username, role: await roleForName(s.username) };
+  const role = await roleForName(s.username);
+  if (!role && deviceBanned(req)) return null;
+  if (!devSeen.has(s.username.toLowerCase() + '|' + deviceOf(req)) || !devSeen.has(s.username.toLowerCase() + '|ip|' + ipOf(req))) getAccount(s.username).then((a) => noteDevice(a, req)).catch(() => {});
+  return { id: s.id, username: s.username, role };
 }
 
 // Identity straight from a token string (used by the WebSocket upgrade, which
@@ -395,6 +464,7 @@ export async function handleAuth(url, req, res) {
     if (password.length < 6 || password.length > 100) { sendJson(res, 200, { error: 'bad-password', message: 'Password must be at least 6 characters.' }); return true; }
     const existing = await getAccount(username);
     if (existing) { sendJson(res, 200, { error: 'taken', message: 'That username is taken.' }); return true; }
+    await loadDevBans(); { const db = deviceBanned(req); if (db) { sendJson(res, 200, { error: 'banned', message: bannedMsg(db) }); return true; } }
     const acct = makeAccount(username, password);
     const recoveryCode = issueRecovery(acct);
     await putAccount(acct); indexName(acct.username);
@@ -428,11 +498,13 @@ export async function handleAuth(url, req, res) {
     const password = String(body.password || '');
     if (!USER_RE.test(username)) { sendJson(res, 200, { error: 'bad-username', message: 'Usernames are 3–20 letters, numbers or underscores.' }); return true; }
     let acct;
+    await loadDevBans();
+    { const db = deviceBanned(req); if (db && !(await roleForName(username))) { sendJson(res, 200, { error: 'banned', message: bannedMsg(db) }); return true; } }
     try { acct = await getAccountStrict(username); } catch (e) { console.log('auth: lookup failed, not creating', username, e.message); sendJson(res, 200, { error: 'busy', message: 'Sign-in is having trouble reaching the server. Your account is safe. Try again in a minute.' }); return true; }
     if (acct) {
       if (!verifyPassword(acct, password)) { sendJson(res, 200, { error: 'bad-login', message: 'That username is taken and the password is wrong. If it’s yours, try again or reset your password.' }); return true; }
       if (acct.mergedInto) { sendJson(res, 200, { error: 'merged', message: 'This account was merged into ' + acct.mergedInto + '. Sign in as ' + acct.mergedInto + '.' }); return true; }
-      if (banActive(acct)) { sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
+      if (banActive(acct)) { catchDevice(acct, req); sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
       indexName(acct.username);
       acct.lastSeen = Date.now(); putAccount(acct).catch(() => {});
       const token = await createSession(acct);
@@ -541,8 +613,9 @@ export async function handleAuth(url, req, res) {
     const password = String(body.password || '');
     const acct = await getAccount(username);
     if (!acct || !verifyPassword(acct, password)) { sendJson(res, 200, { error: 'bad-login', message: 'Wrong username or password.' }); return true; }
+    await loadDevBans(); { const db = deviceBanned(req); if (db && !(await roleForName(acct.username))) { sendJson(res, 200, { error: 'banned', message: bannedMsg(db) }); return true; } }
     if (acct.mergedInto) { sendJson(res, 200, { error: 'merged', message: 'This account was merged into ' + acct.mergedInto + '. Sign in as ' + acct.mergedInto + '.' }); return true; }
-    if (banActive(acct)) { sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
+    if (banActive(acct)) { catchDevice(acct, req); sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
     indexName(acct.username);
     acct.lastSeen = Date.now(); putAccount(acct).catch(() => {});
     const token = await createSession(acct);
@@ -597,7 +670,7 @@ export async function handleAuth(url, req, res) {
     const viaCode = !!(acct && acct.rec && codeMatches(acct.rec, code));
     if (!viaStaff && !viaCode) { recoverFail(keys); sendJson(res, 200, { error: 'bad-recovery', message: 'That username and recovery code do not match.' }); return true; }
     if (acct.mergedInto) { sendJson(res, 200, { error: 'merged', message: 'This account was merged into ' + acct.mergedInto + '. Sign in as ' + acct.mergedInto + '.' }); return true; }
-    if (banActive(acct)) { sendJson(res, 200, { error: 'banned', message: 'This account is banned.' }); return true; }
+    if (banActive(acct)) { catchDevice(acct, req); sendJson(res, 200, { error: 'banned', message: 'This account is banned.' }); return true; }
     acct.salt = crypto.randomBytes(16).toString('hex'); acct.hash = hashPassword(pw, acct.salt);
     acct.revokedBefore = Date.now(); delete acct.reset;
     const recoveryCode = issueRecovery(acct);   // the used code is gone; here is the next one

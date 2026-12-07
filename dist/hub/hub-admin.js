@@ -342,6 +342,23 @@
     load(true);
   };
 
+  // Owner ban window: permanent, with options that stop alts.
+  function banBox(p, done) {
+    function tick(label, sub, on) { var c = h('input', { type: 'checkbox' }); c.checked = on; return { c: c, el: h('label', { style: 'display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer' }, [c, h('span', {}, [h('b', { text: label, style: 'display:block' }), h('span', { class: 'hint', text: sub })])]) }; }
+    var dev = tick('Ban their device', 'Stops them making a new account on the same computer or Chromebook.', true),
+      alts = tick('Ban their other accounts', 'Every account that has signed in on that device gets banned too (not staff).', true),
+      ip = tick('Ban their internet address', 'Careful: everyone on the same school or home Wi-Fi gets blocked too. Only use this for someone at home.', false),
+      why = inp('Reason (they see this)'), go = btn('Ban for good', function () {}, { danger: true });
+    why.value = 'Banned by staff';
+    var m = Hub.modal(h('div', { class: 'mbody' }, [h('h3', { text: 'Ban ' + p.username + '?' }), h('p', { class: 'hint', text: 'A permanent ban. Lifting it later also lifts the device and address bans.' }), dev.el, alts.el, ip.el, h('div', { style: 'margin:10px 0 14px' }, why), h('div', { class: 'adm-row' }, [go, btn('Cancel', function () { m.close(); }, { ghost: true })])]), { small: true, label: 'Ban ' + p.username });
+    go.onclick = function () {
+      busy(go, post({ action: 'player.ban', username: p.username, minutes: 0, reason: why.value.trim() || 'Banned by staff', device: dev.c.checked, alts: alts.c.checked && dev.c.checked, ip: ip.c.checked })).then(function (x) {
+        if (!x || !x.ok) { toastErr(x); return; }
+        m.close(); var more = []; if (x.devices) more.push(x.devices + ' device' + (x.devices === 1 ? '' : 's')); if (x.ips) more.push(x.ips + ' address' + (x.ips === 1 ? '' : 'es')); if (x.banned && x.banned.length > 1) more.push('alts: ' + x.banned.slice(1).join(', '));
+        Hub.toast('Banned ' + p.username + (more.length ? ' · ' + more.join(' · ') : '') + (x.noDevice ? '. Their device isn’t known yet; it gets banned the next time they try to sign in.' : ''), { long: true }); done && done();
+      });
+    };
+  }
   function openPlayer(name, onChange) {
     var body = h('div', { class: 'mbody adm-pl' }, loading()), m = Hub.modal(body, { label: 'Player ' + name });
     function load() {
@@ -366,7 +383,7 @@
         liveBtn('Freeze 10m', function (b) { busy(b, post({ action: 'freeze', id: p.id, on: true, minutes: 10 })).then(function (x) { x && x.ok ? Hub.toast('Frozen for 10 minutes') : toastErr(x); }); }, { ghost: true }),
         liveBtn('Unfreeze', function (b) { busy(b, post({ action: 'freeze', id: p.id, on: false })).then(function (x) { x && x.ok ? Hub.toast('Unfrozen') : toastErr(x); }); }, { ghost: true }),
         p.ban ? (own ? btn('Lift ban', function (b) { busy(b, post({ action: 'player.unban', username: p.username })).then(function (x) { if (x && x.ok) { Hub.toast('Ban lifted'); onChange && onChange(); Hub.clear(body); load(); } else toastErr(x); }); }, { primary: true }) : null)
-          : (p.role === 'owner' || (p.role === 'coowner' && !isTrueOwner() && p.username !== Hub.me.name) || (p.role === 'mod' && !own) ? null : btn(own ? 'Ban account' : 'Ban 7 days', function () { confirmBox('Ban ' + p.username + '?', own ? 'Blocks this account from signing in until you lift the ban.' : 'Blocks this account from signing in for 7 days.', 'Ban').then(function (ok) { if (ok) post({ action: 'player.ban', username: p.username, minutes: own ? 0 : 10080, reason: 'Banned by staff' }).then(function (x) { if (x && x.ok) { Hub.toast('Banned ' + p.username); onChange && onChange(); Hub.clear(body); load(); } else toastErr(x); }); }); }, { danger: true })),
+          : (p.role === 'owner' || (p.role === 'coowner' && !isTrueOwner() && p.username !== Hub.me.name) || (p.role === 'mod' && !own) ? null : btn(own ? 'Ban account' : 'Ban 7 days', function () { if (own) { banBox(p, function () { onChange && onChange(); Hub.clear(body); load(); }); return; } confirmBox('Ban ' + p.username + '?', own ? 'Blocks this account from signing in until you lift the ban.' : 'Blocks this account from signing in for 7 days.', 'Ban').then(function (ok) { if (ok) post({ action: 'player.ban', username: p.username, minutes: own ? 0 : 10080, reason: 'Banned by staff' }).then(function (x) { if (x && x.ok) { Hub.toast('Banned ' + p.username); onChange && onChange(); Hub.clear(body); load(); } else toastErr(x); }); }); }, { danger: true })),
       ]);
       body.appendChild(h('h4', { text: 'Moderation' })); body.appendChild(mod); if (!online) body.appendChild(h('p', { class: 'hint', text: 'Kick, mute and freeze work while they are online. Bans, notes and everything below work any time.' }));
       body.appendChild(h('div', { class: 'adm-row', style: 'margin-top:12px' }, [h('div', { style: 'flex:1' }, note), btn('Save note', function (b) { busy(b, post({ action: 'setnote', id: p.id, note: note.value })).then(function (x) { x && x.ok ? Hub.toast('Note saved') : toastErr(x); }); })]));

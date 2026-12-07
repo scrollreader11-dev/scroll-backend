@@ -38,7 +38,7 @@ import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminM
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { logBrowse, browseOverview, browseOf, browseFlagged, flushBrowseLog } from './browselog.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
-import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan } from './auth.js';
+import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
 import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost } from './discord.js';
 await initCasino();
@@ -1371,11 +1371,18 @@ async function handleStaff(req, res) {
     if (tr === 'owner' || (tr === 'coowner' && !trueOwner) || (tr === 'mod' && !owner)) return sendJson(res, 200, { error: 'fixed', message: 'You cannot ban ' + (tr === 'owner' ? 'an owner' : tr === 'coowner' ? 'a co-owner' : 'another moderator') + '.' });
     if (action === 'player.unban') {
       if (!owner) return needOwner();
-      await setAccountBan(t.username, null); audit(who, 'unban account', t.username, ''); return sendJson(res, 200, { ok: true });
+      await setAccountBan(t.username, null); const lifted = await liftDeviceBans(t.username).catch(() => 0); audit(who, 'unban account', t.username, lifted ? 'and ' + lifted + ' device/address bans' : ''); return sendJson(res, 200, { ok: true });
     }
     let mins = Math.floor(Number(body.minutes) || 0);
     if (!owner && (mins <= 0 || mins > 10080)) mins = 10080;
     const reason = String(body.reason || 'Banned by staff').slice(0, 120);
+    if (owner && mins <= 0 && (body.device || body.ip || body.alts)) {
+      const r = await permBan(t.username, { device: !!body.device, ip: !!body.ip, alts: !!body.alts, reason, by: who.username });
+      if (r.error) return sendJson(res, 200, r);
+      for (const n of r.banned) { const acc = await accountByName(n); if (acc) admin.kicks[acc.id] = { message: 'Your account has been banned. ' + reason, ts: Date.now() }; }
+      audit(who, 'perm ban', t.username, reason + (r.devices ? ' · ' + r.devices + ' devices' : '') + (r.ips ? ' · ' + r.ips + ' addresses' : '') + (r.banned.length > 1 ? ' · alts: ' + r.banned.slice(1).join(', ') : ''));
+      return sendJson(res, 200, r);
+    }
     await setAccountBan(t.username, { until: mins > 0 ? Date.now() + mins * 60000 : 0, reason, by: who.username });
     admin.kicks[t.id] = { message: 'Your account has been banned. ' + reason, ts: Date.now() };
     audit(who, 'ban account', t.username, (mins ? mins + 'm ' : 'permanent ') + reason);

@@ -87,8 +87,19 @@
 
   // ---------- API ----------
   Hub.token = function () { return Hub.ls.raw('sh_token') || ''; };
+  // Device ID: kept in a cookie and in local storage, so clearing one brings it back from the other.
+  Hub.device = (function () {
+    var re = /^d[a-f0-9]{20,40}$/, c = ''; try { c = (('; ' + document.cookie).split('; sh_dev=')[1] || '').split(';')[0]; } catch (e) {}
+    var l = ''; try { l = localStorage.getItem('sh_dev') || ''; } catch (e) {}
+    var d = re.test(c) ? c : re.test(l) ? l : '';
+    if (!d) { var a = new Uint8Array(12); try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 12; i++) a[i] = Math.random() * 256 | 0; } d = 'd' + Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+    try { if (l !== d) localStorage.setItem('sh_dev', d); } catch (e) {}
+    try { if (c !== d) document.cookie = 'sh_dev=' + d + ';Path=/;Max-Age=315360000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : ''); } catch (e) {}
+    return d;
+  })();
   Hub.api = function (path, o) {
     o = o || {}; var init = { method: o.method || 'GET', credentials: 'same-origin', cache: 'no-store', headers: {} }, t = Hub.token();
+    init.headers['X-SH-Dev'] = Hub.device;
     if (t) init.headers.Authorization = 'Bearer ' + t;
     if (o.body !== undefined) { init.method = o.method || 'POST'; init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(o.body); }
     if (o.raw) { init.method = o.method || 'POST'; init.headers['Content-Type'] = o.raw.type || 'application/octet-stream'; init.body = o.raw; }
