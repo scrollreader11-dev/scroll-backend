@@ -78,6 +78,18 @@ function repairData() {
     g.memberIds = [...new Set(g.memberIds.filter((u) => typeof u === 'string'))];
     if (!Array.isArray(g.channels)) { g.channels = []; fixed++; }
     g.channels = g.channels.filter((c) => c && c.id);
+    // Same name and kind twice in one server (an old copy came back next to the new one): keep the first and move the
+    // other's messages into it, oldest first, without repeats.
+    const seenCh = new Map();
+    g.channels = g.channels.filter((c) => {
+      const key = (c.type || 'text') + '|' + String(c.name || '').toLowerCase();
+      const keep = seenCh.get(key); if (!keep) { seenCh.set(key, c); return true; }
+      const a = Array.isArray(dc.messages[keep.id]) ? dc.messages[keep.id] : [], b = Array.isArray(dc.messages[c.id]) ? dc.messages[c.id] : [];
+      if (b.length) { const ids = new Set(a.map((m) => m && m.id)); dc.messages[keep.id] = a.concat(b.filter((m) => m && !ids.has(m.id))).sort((x, y) => (x.ts || 0) - (y.ts || 0)).slice(-400); dc.rev[keep.id] = (dc.rev[keep.id] || 0) + 1; }
+      if (!keep.topic && c.topic) keep.topic = c.topic;
+      delete dc.messages[c.id]; delete dc.channelIndex[c.id]; delete dc.rev[c.id]; fixed++;
+      return false;
+    });
     if (!g.channels.some((c) => c.type === 'text')) { const cid = g.id + '_general'; g.channels.unshift({ id: cid, name: 'general', type: 'text', topic: '' }); fixed++; }
     for (const c of g.channels) { c.type = c.type || 'text'; c.name = c.name || 'channel'; if (!dc.channelIndex[c.id]) { dc.channelIndex[c.id] = { guildId: g.id, type: c.type }; fixed++; } if (c.type === 'text' && !Array.isArray(dc.messages[c.id])) dc.messages[c.id] = []; }
     if (!g.invites || typeof g.invites !== 'object') g.invites = {};
@@ -99,7 +111,7 @@ function repairData() {
   }
   for (const k of Object.keys(dc.messages)) if (!Array.isArray(dc.messages[k])) { dc.messages[k] = []; fixed++; }
   if (!dc.settings || typeof dc.settings !== 'object') dc.settings = { defaultGuild: '' };
-  if (fixed) { console.log('discord: repaired ' + fixed + ' records'); markDirty(); }
+  if (fixed) { console.log('discord: repaired ' + fixed + ' records'); markDirty(); setTimeout(() => { flush().catch(() => {}); }, 3000); }
 }
 // Every server should have somewhere to talk. Servers that lost (or never had) a voice channel get one.
 function ensureVoiceChannels() {
