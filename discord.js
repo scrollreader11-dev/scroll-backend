@@ -97,7 +97,22 @@ function repairData() {
     g.name = g.name || 'Server';
     for (const u of g.memberIds) { const l = dc.userGuilds[u] = Array.isArray(dc.userGuilds[u]) ? dc.userGuilds[u] : []; if (!l.includes(g.id)) { l.push(g.id); fixed++; } }
   }
-  for (const u of Object.keys(dc.userGuilds)) { if (!Array.isArray(dc.userGuilds[u])) dc.userGuilds[u] = []; dc.userGuilds[u] = dc.userGuilds[u].filter((gid) => dc.guilds[gid]); }
+  // The same server twice (an old copy came back with another id): same name and same owner, or a built-in
+  // server's old copy. Keep one (the built-in id, else the one with more members) and move the other into it.
+  const groups = new Map();
+  for (const g of Object.values(dc.guilds)) {
+    const nm = String(g.name || '').trim().toLowerCase();
+    const key = g.id === GLOBAL_ID || (g.ownerId === 'system' && nm === 'scrollhub') ? 'builtin:global' : g.id === MODHQ_ID || (g.ownerId === 'system' && nm === 'mod hq') ? 'builtin:modhq' : (g.ownerId || '') + '|' + nm;
+    (groups.get(key) || groups.set(key, []).get(key)).push(g);
+  }
+  for (const [key, list] of groups) {
+    if (list.length < 2) continue;
+    const want = key === 'builtin:global' ? GLOBAL_ID : key === 'builtin:modhq' ? MODHQ_ID : null;
+    list.sort((a, b) => (b.id === want) - (a.id === want) || b.memberIds.length - a.memberIds.length);
+    const keep = list[0];
+    for (const dup of list.slice(1)) { mergeGuildInto(keep, dup); fixed++; }
+  }
+  for (const u of Object.keys(dc.userGuilds)) { if (!Array.isArray(dc.userGuilds[u])) dc.userGuilds[u] = []; const before = dc.userGuilds[u].length; dc.userGuilds[u] = [...new Set(dc.userGuilds[u].filter((gid) => dc.guilds[gid]))]; if (dc.userGuilds[u].length !== before) fixed++; }
   // DMs: the id is 'dm:<user>:<user>', so the two people can always be rebuilt from it; names come from their messages.
   for (const [id, d] of Object.entries(dc.dms)) {
     if (d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.userIds) && d.userIds.length === 2) continue;
@@ -112,6 +127,23 @@ function repairData() {
   for (const k of Object.keys(dc.messages)) if (!Array.isArray(dc.messages[k])) { dc.messages[k] = []; fixed++; }
   if (!dc.settings || typeof dc.settings !== 'object') dc.settings = { defaultGuild: '' };
   if (fixed) { console.log('discord: repaired ' + fixed + ' records'); markDirty(); setTimeout(() => { flush().catch(() => {}); }, 3000); }
+}
+// Moves everything from `dup` into `keep`: channels (same name and kind become one), messages, members and invites.
+function mergeGuildInto(keep, dup) {
+  for (const c of dup.channels || []) {
+    const same = keep.channels.find((k) => (k.type || 'text') === (c.type || 'text') && String(k.name).toLowerCase() === String(c.name).toLowerCase());
+    if (same) {
+      const a = Array.isArray(dc.messages[same.id]) ? dc.messages[same.id] : [], b = Array.isArray(dc.messages[c.id]) ? dc.messages[c.id] : [];
+      if (b.length) { const ids = new Set(a.map((m) => m && m.id)); dc.messages[same.id] = a.concat(b.filter((m) => m && !ids.has(m.id))).sort((x, y) => (x.ts || 0) - (y.ts || 0)).slice(-400); dc.rev[same.id] = (dc.rev[same.id] || 0) + 1; }
+      delete dc.messages[c.id]; delete dc.channelIndex[c.id]; delete dc.rev[c.id];
+    } else { keep.channels.push(c); dc.channelIndex[c.id] = { guildId: keep.id, type: c.type || 'text' }; }
+  }
+  for (const u of dup.memberIds || []) if (!keep.memberIds.includes(u) && !(keep.left && keep.left.includes(u))) keep.memberIds.push(u);
+  keep.invites = Object.assign({}, dup.invites, keep.invites); keep.names = Object.assign({}, dup.names, keep.names);
+  for (const u of Object.keys(dc.userGuilds)) { const l = dc.userGuilds[u]; if (Array.isArray(l) && l.includes(dup.id)) dc.userGuilds[u] = [...new Set(l.map((x) => (x === dup.id ? keep.id : x)))]; }
+  if (dc.settings && dc.settings.defaultGuild === dup.id) dc.settings.defaultGuild = keep.id;
+  for (const m of Object.values(dc.mutes)) if (m && Array.isArray(m.guilds)) m.guilds = [...new Set(m.guilds.map((x) => (x === dup.id ? keep.id : x)))];
+  delete dc.guilds[dup.id];
 }
 // Every server should have somewhere to talk. Servers that lost (or never had) a voice channel get one.
 function ensureVoiceChannels() {
@@ -409,7 +441,7 @@ export async function handleDiscord(url, req, res) {
     if (!gg.left || !gg.left.includes(me.id)) { if (!gg.memberIds.includes(me.id)) { addMember(gg, me.id); (gg.names = gg.names || {})[me.id] = me.username; } }
     autoJoin(defaultGuild(), me);
     syncModHQ(me);
-    const gids = dc.userGuilds[me.id] || [];
+    const gids = [...new Set(dc.userGuilds[me.id] || [])];
     const guilds = gids.map((id) => dc.guilds[id]).filter(Boolean).map(guildPublic);
     const dms = Object.values(dc.dms).filter((d) => d && Array.isArray(d.userIds) && d.userIds.includes(me.id)).map((d) => {
       const other = d.userIds.find((u) => u !== me.id) || me.id;
