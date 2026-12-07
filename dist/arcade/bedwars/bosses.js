@@ -10,6 +10,7 @@
   function inArena(v, K) { return K.clamp(v, -K.ARENA_R + 70, K.ARENA_R - 70); }
   function aimAt(b, p, oy) { return Math.atan2(p.y - 26 - (b.y - (oy || 60)), p.x - b.x); }
   function shoot(K, o) { K.G.bul.push(o); }
+  function add(x, K, col, cx, cy, w) { x.globalCompositeOperation = 'lighter'; x.drawImage(K.glow(col, 128), cx - w / 2, cy - w / 2, w, w); x.globalCompositeOperation = 'source-over'; }
   function seeded(n) { var s = n; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
   // ================================================================ GLACIA, THE FROST WYRM
@@ -48,14 +49,21 @@
       for (var i = 0; i < n; i++) { var px = ((i * 97.3 + t * (30 + i % 5 * 12) * (1 + wind * 4)) % W + W) % W, py = ((i * 53.1 + t * (60 + i % 7 * 15)) % H + H) % H; x.beginPath(); x.arc(px, py, 1.5 + i % 3, 0, TAU); x.fill(); }
       if (K.G.slowMove && K.G.slowMove < 1) { x.fillStyle = 'rgba(200,235,255,.12)'; x.fillRect(0, 0, W, H); }
     },
-    newBoss: function () { return { neck: 0, mouth: 0, wing: 0 }; },
+    newBoss: function () { return { neck: 0, mouth: 0, wing: 0, armorPh: {} }; },
+    // Ice armor: while any crystal stands, Glacia takes a third of the damage.
+    dmgMul: function (b, K) { return K.G.mobs.some(function (m) { return m.k === 'crystal' && !m.dead; }) ? 0.35 : 1; },
     move: function (b, dt, K) {
       var t = K.G.t; b.x = K.lerp(b.x, Math.sin(t * 0.4) * 200, dt * 0.8); b.y = -300 + Math.sin(t * 1.1) * 14;
+      if (b.phase >= 2 && !b.armorPh[b.phase] && b.state !== 'roar' && K.G.started) {
+        b.armorPh[b.phase] = true; var alive = K.G.mobs.filter(function (m) { return m.k === 'crystal' && !m.dead; }).length, n = Math.max(0, (b.phase === 3 ? 4 : 3) - alive), a0 = K.rand(0, TAU);
+        for (var ci = 0; ci < n; ci++) { var ca = a0 + ci / n * TAU; K.G.mobs.push({ k: 'crystal', x: Math.cos(ca) * 520, y: 120 + Math.sin(ca) * 300, vx: 0, vy: 0, hp: 170, max: 170, r: 40, flash: 0, rise: 0.8, fixed: true }); }
+        if (n) { K.G.banner = { text: 'ICE ARMOR', sub: 'Smash the ' + (n + alive) + ' crystals to break it', t: 0 }; K.sfx('pb_charge'); }
+      }
       b.wing += dt * (b.phase === 3 ? 5 : 3); b.mouth = Math.max(0, b.mouth - dt * 2);
       if (K.G.blizz > 0) { K.G.blizz -= dt; K.G.slowMove = 0.82; var p = K.p; if (p && !p.dead) p.vx += Math.sin(t * 0.7) * 260 * dt; } else K.G.slowMove = 1;
     },
     pool: { 1: ['shards', 'icicles', 'breath'], 2: ['shards', 'icicles', 'breath', 'spiral', 'snowlings'], 3: ['shards', 'breath', 'spiral', 'snowlings', 'blizzard', 'icicles'] },
-    can: function (k, b, K) { return k !== 'snowlings' || K.G.mobs.length < 4; },
+    can: function (k, b, K) { return k !== 'snowlings' || K.G.mobs.filter(function (m) { return m.k === 'snowling'; }).length < 4; },
     attacks: {
       shards: function (b, d, dt, K) {
         var p = K.p, waves = b.phase === 1 ? 3 : 4, n = [0, 5, 7, 9][b.phase];
@@ -110,11 +118,24 @@
       return true;
     },
     mobTick: function (m, dt, K) {
+      if (m.k === 'crystal') { m.vx = 0; m.vy = 0; m.pulse = (m.pulse || 0) + dt; if (m.pulse > 2.6) { m.pulse = 0; var b = K.G.boss; K.ring(m.x, m.y - 40, '#bff8ff', 90, 0.4, 6); var a = Math.atan2(K.p.y - 26 - (m.y - 40), K.p.x - m.x); for (var i = -1; i <= 1; i++) shoot(K, { x: m.x, y: m.y - 40, vx: Math.cos(a + i * 0.25) * 260, vy: Math.sin(a + i * 0.25) * 260, r: 10, d: 9, life: 3, col: 'rgba(190,240,255,1)', core: '#fff', pk: 'ice', slow: 0.8 }); } return; }
       var p = K.p, dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy) || 1;
       m.vx = K.lerp(m.vx, dx / d * m.spd, dt * 3); m.vy = K.lerp(m.vy, dy / d * m.spd, dt * 3); m.walk = (m.walk || 0) + dt * 8;
       if (d < m.r + 26) { K.hurtPlayer(12, m.x, m.y, 300); m.dead = true; K.burst(m.x, m.y, 18, 'ice', 300); K.sfx('pop'); for (var i = 0; i < 8; i++) { var a = i / 8 * TAU; shoot(K, { x: m.x, y: m.y - 14, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220, r: 9, d: 8, life: 1.6, col: 'rgba(190,240,255,1)', core: '#fff', pk: 'ice' }); } }
     },
     drawMob: function (x, m, t, K) {
+      if (m.k === 'crystal') {
+        var rise = m.rise > 0 ? 1 - m.rise / 0.8 : 1, b = K.G.boss, hurt = m.flash > 0;
+        x.save(); x.globalAlpha = 0.5 + 0.3 * Math.sin(t * 5); x.strokeStyle = '#bff8ff'; x.lineWidth = 3; x.setLineDash([8, 10]); x.lineDashOffset = -t * 60; x.beginPath(); x.moveTo(m.x, m.y - 60); x.lineTo(b.x, b.y - 120); x.stroke(); x.restore();
+        x.fillStyle = 'rgba(0,0,0,.3)'; ell(x, m.x, m.y + 2, 40, 12); x.fill();
+        x.save(); x.translate(m.x, m.y); x.scale(rise, rise);
+        add(x, K, 'rgba(140,220,255,.6)', 0, -60, 170);
+        [[0, 110, 26, 0], [-26, 70, 16, -0.35], [26, 76, 16, 0.35]].forEach(function (c) { x.save(); x.translate(c[0], 0); x.rotate(c[3]); x.beginPath(); x.moveTo(0, -c[1]); x.lineTo(c[2], -c[1] * 0.4); x.lineTo(c[2] * 0.7, 0); x.lineTo(-c[2] * 0.7, 0); x.lineTo(-c[2], -c[1] * 0.4); x.closePath(); x.fillStyle = hurt ? '#ffffff' : '#bff2ff'; x.fill(); x.strokeStyle = OL; x.lineWidth = 3; x.stroke(); x.beginPath(); x.moveTo(0, -c[1]); x.lineTo(c[2] * 0.15, -c[1] * 0.4); x.lineTo(0, 0); x.lineTo(-c[2], -c[1] * 0.4); x.closePath(); x.fillStyle = 'rgba(255,255,255,.7)'; x.fill(); x.restore(); });
+        var crack = 1 - m.hp / m.max; if (crack > 0.2) { x.strokeStyle = 'rgba(27,22,54,.8)'; x.lineWidth = 2; x.beginPath(); x.moveTo(-6, -90); x.lineTo(4, -70); x.lineTo(-4, -50); if (crack > 0.55) { x.moveTo(4, -70); x.lineTo(16, -60); x.moveTo(-4, -50); x.lineTo(-14, -30); } x.stroke(); }
+        x.restore();
+        var w = 60; x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(m.x - w / 2, m.y - 128, w, 6); x.fillStyle = '#9fe8ff'; x.fillRect(m.x - w / 2, m.y - 128, w * Math.max(0, m.hp / m.max), 6);
+        return;
+      }
       var bob = Math.abs(Math.sin(m.walk || 0)) * 6, rise = m.rise > 0 ? 1 - m.rise / 0.6 : 1;
       x.fillStyle = 'rgba(0,0,0,.25)'; ell(x, m.x, m.y + 2, 26, 9); x.fill();
       x.save(); x.translate(m.x, m.y - bob); x.scale(rise, rise);
@@ -187,14 +208,23 @@
       }
     },
     overlay: function (x, t, b, K) { if (b.phase === 3) { x.fillStyle = 'rgba(255,40,20,' + (0.06 + 0.06 * Math.max(0, Math.sin(t * 6))) + ')'; x.fillRect(0, 0, K.W, K.H); } },
-    newBoss: function () { return { gear: 0, arm: 0, recoil: 0 }; },
+    newBoss: function () { return { gear: 0, arm: 0, recoil: 0, jump: 0, heatAt: 0 }; },
+    dmgMul: function (b) { return b.state === 'overheat' ? 2 : 1; },
     move: function (b, dt, K) {
-      var p = K.p, t = K.G.t; b.gear += dt * (1 + b.phase * 0.6); b.recoil = Math.max(0, b.recoil - dt * 4);
+      var p = K.p, t = K.G.t; b.gear += dt * (b.state === 'saws' ? 6 : b.state === 'overheat' ? 0.2 : 1 + b.phase * 0.6); b.recoil = Math.max(0, b.recoil - dt * 4); b.jump = Math.max(0, b.jump - dt * 3);
+      if (b.state === 'idle' && b.count > 0 && b.count % 4 === 0 && b.heatAt !== b.count) { b.heatAt = b.count; b.state = 'overheat'; b.st = 0; b.data = {}; K.G.banner = { text: 'OVERHEATING', sub: 'The core is open: hit it for double damage', t: 0 }; K.sfx('pb_charge'); }
+      if (b.phase >= 2 && K.G.started && !K.G.haz.some(function (h) { return h.k === 'belt'; })) { [-1, 1].forEach(function (sd) { K.G.haz.push({ k: 'belt', x: sd * 360, y: 220, r: 0, w: 170, h: 520, dir: sd > 0 ? -1 : 1, t: 0, tel: 0.01, noHit: true, stay: 1e9 }); }); }
       if (p) b.x = K.lerp(b.x, K.clamp(p.x * 0.5, -260, 260), dt * 0.6); b.y = -300 + Math.abs(Math.sin(t * 2.2)) * -8;
     },
     pool: { 1: ['missiles', 'saws', 'stomp', 'laser'], 2: ['missiles', 'saws', 'stomp', 'laser', 'drones'], 3: ['missiles', 'saws', 'laser', 'drones', 'grid', 'stomp'] },
     can: function (k, b, K) { return k !== 'drones' || K.G.mobs.length < 3; },
     attacks: {
+      overheat: function (b, d, dt, K) {
+        if (Math.random() < 0.6) K.burst(b.x + K.rand(-150, 150), b.y - K.rand(120, 220), 2, 'steel', 160);
+        if (Math.random() < 0.25) K.G.parts.push({ x: b.x + K.rand(-120, 120), y: b.y - 200, vx: K.rand(-40, 40), vy: K.rand(-200, -120), life: 1, t: 0, r: K.rand(10, 20), col: 'rgba(220,220,230,.5)', g: -20 });
+        if (b.st > 3.6 && !d.out) { d.out = true; K.ring(b.x, b.y - 80, '#ff6a2b', 420, 0.5, 18); K.sfx('pb_slam'); K.G.shake = 12; var p = K.p; if (p && !p.dead && Math.hypot(p.x - b.x, p.y - b.y) < 360) K.hurtPlayer(14, b.x, b.y, 600); }
+        return b.st > 3.8;
+      },
       missiles: function (b, d, dt, K) {
         var n = [0, 4, 6, 8][b.phase];
         if (d.n == null) { d.n = 0; d.next = 0.4; }
@@ -212,7 +242,7 @@
       stomp: function (b, d, dt, K) {
         var n = b.phase === 1 ? 2 : 3;
         if (d.n == null) { d.n = 0; d.next = 0.5; }
-        if (d.n < n && b.st >= d.next) { K.G.haz.push({ k: 'wave', x: b.x, y: b.y + 90, r: 0, t: 0, tel: 0.01, noHit: true, stay: 2.4, R: 60, spd: 420 + b.phase * 40 }); K.sfx('pb_slam'); K.G.shake = Math.max(K.G.shake, 14); K.burst(b.x, b.y + 90, 30, 'steel', 380); d.n++; d.next = b.st + 0.75; }
+        if (d.n < n && b.st >= d.next) { b.jump = 1; K.G.haz.push({ k: 'wave', x: b.x, y: b.y + 90, r: 0, t: 0, tel: 0.01, noHit: true, stay: 2.4, R: 60, spd: 420 + b.phase * 40 }); K.sfx('pb_slam'); K.G.shake = Math.max(K.G.shake, 14); K.burst(b.x, b.y + 90, 30, 'steel', 380); d.n++; d.next = b.st + 0.75; }
         return d.n >= n && b.st > d.next + 0.8;
       },
       laser: function (b, d, dt, K) {
@@ -233,10 +263,18 @@
       }
     },
     hazTick: function (hz, dt, K) {
+      if (hz.k === 'belt') { var pb = K.p; if (pb && !pb.dead && pb.dodge <= 0 && Math.abs(pb.x - hz.x) < hz.w / 2 && Math.abs(pb.y - hz.y) < hz.h / 2) pb.y += hz.dir * 210 * dt; return; }
       if (hz.k !== 'wave') return; hz.R += hz.spd * dt; var p = K.p;
       if (p && !p.dead && !hz.hitP && p.dodge <= 0) { var dd = Math.hypot(p.x - hz.x, (p.y - hz.y) / 0.62); if (Math.abs(dd - hz.R) < 26) { hz.hitP = true; K.hurtPlayer(16, hz.x, hz.y, 420); } }
     },
     drawHaz: function (x, hz, t, K) {
+      if (hz.k === 'belt') {
+        x.save(); x.beginPath(); x.rect(hz.x - hz.w / 2, hz.y - hz.h / 2, hz.w, hz.h); x.fillStyle = '#23262e'; x.fill(); x.strokeStyle = OL; x.lineWidth = 4; x.stroke(); x.clip();
+        var off = ((t * 210 * hz.dir) % 60 + 60) % 60; x.strokeStyle = 'rgba(255,193,77,.55)'; x.lineWidth = 8;
+        for (var yy = hz.y - hz.h / 2 - 60 + off; yy < hz.y + hz.h / 2 + 60; yy += 60) { x.beginPath(); x.moveTo(hz.x - hz.w / 2 + 20, yy - hz.dir * 18); x.lineTo(hz.x, yy + hz.dir * 10); x.lineTo(hz.x + hz.w / 2 - 20, yy - hz.dir * 18); x.stroke(); }
+        x.restore(); [-1, 1].forEach(function (sd) { x.fillStyle = '#ffc14d'; x.fillRect(hz.x + sd * hz.w / 2 - 4, hz.y - hz.h / 2, 8, hz.h); });
+        return true;
+      }
       if (hz.k !== 'wave') return false; var al = 1 - (hz.t - hz.tel) / hz.stay;
       x.globalAlpha = Math.max(0, al); x.strokeStyle = '#ffc14d'; x.lineWidth = 16; ell(x, hz.x, hz.y, hz.R, hz.R * 0.62); x.stroke(); x.strokeStyle = '#fff3c4'; x.lineWidth = 5; x.stroke(); x.globalAlpha = 1; return true;
     },
@@ -314,7 +352,15 @@
         x.globalCompositeOperation = 'lighter'; x.drawImage(K.glow('rgba(170,110,255,.5)', 96), cx - 50, cy - 50, 100, 100); x.globalCompositeOperation = 'source-over';
         x.beginPath(); x.moveTo(cx, cy - 34); x.lineTo(cx + 16, cy); x.lineTo(cx, cy + 34); x.lineTo(cx - 16, cy); x.closePath(); x.fillStyle = '#b388ff'; x.fill(); x.strokeStyle = OL; x.lineWidth = 3; x.stroke(); }
     },
-    overlay: function (x, t, b, K) { if (b.phase === 3) { var g = x.createRadialGradient(K.W / 2, K.H / 2, 40, K.W / 2, K.H / 2, Math.max(K.W, K.H) * 0.6); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(10,0,25,.5)'); x.fillStyle = g; x.fillRect(0, 0, K.W, K.H); } },
+    overlay: function (x, t, b, K) {
+      if (b.phase !== 3 || !K.p) return;
+      // Total eclipse: only a pool of light around you, and her eyes in the dark.
+      var cam = K.G.cam, z = cam.z, sx = (K.p.x - cam.x) * z + K.W / 2, sy = (K.p.y - 30 - cam.y) * z + K.H / 2, R = (300 + Math.sin(t * 2) * 12) * z;
+      var g = x.createRadialGradient(sx, sy, R * 0.35, sx, sy, R); g.addColorStop(0, 'rgba(4,0,12,0)'); g.addColorStop(1, 'rgba(4,0,12,.93)'); x.fillStyle = g; x.fillRect(0, 0, K.W, K.H);
+      var bx = (b.x - cam.x) * z + K.W / 2, by = (b.y - 230 - cam.y) * z + K.H / 2;
+      x.globalCompositeOperation = 'lighter'; [-1, 1].forEach(function (s2) { x.drawImage(K.glow('rgba(170,110,255,.95)', 64), bx + s2 * 17 * z - 22 * z, by - 22 * z, 44 * z, 44 * z); }); x.globalCompositeOperation = 'source-over';
+      K.G.bul.forEach(function (q) { var qx = (q.x - cam.x) * z + K.W / 2, qy = (q.y - cam.y) * z + K.H / 2; x.globalCompositeOperation = 'lighter'; x.drawImage(K.glow(q.col || 'rgba(170,110,255,1)', 32), qx - 10 * z, qy - 10 * z, 20 * z, 20 * z); x.globalCompositeOperation = 'source-over'; });
+    },
     newBoss: function () { return { fade: 1, orb: 0 }; },
     move: function (b, dt, K) {
       var t = K.G.t; b.orb += dt; if (b.tp) { b.tp.t += dt; var u = b.tp.t / 0.7; b.fade = u < 0.5 ? 1 - u * 2 : (u - 0.5) * 2; if (u >= 0.5 && !b.tp.moved) { b.tp.moved = true; b.x = b.tp.x; b.y = b.tp.y; } if (u >= 1) { b.tp = null; b.fade = 1; } }

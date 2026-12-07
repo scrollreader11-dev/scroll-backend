@@ -10,6 +10,8 @@
   function lg(x, x0, y0, x1, y1, stops) { var g = x.createLinearGradient(x0, y0, x1, y1); stops.forEach(function (s) { g.addColorStop(s[0], s[1]); }); return g; }
   function rg(x, cx, cy, r0, r1, stops, ox, oy) { var g = x.createRadialGradient(cx + (ox || 0), cy + (oy || 0), r0, cx, cy, r1); stops.forEach(function (s) { g.addColorStop(s[0], s[1]); }); return g; }
   function add(x, K, col, cx, cy, w, h) { x.globalCompositeOperation = 'lighter'; x.drawImage(K.glow(col, 128), cx - w / 2, cy - (h || w) / 2, w, h || w); x.globalCompositeOperation = 'source-over'; }
+  function u01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function smooth(v) { v = u01(v); return v * v * (3 - 2 * v); }
   function stroke(x, w, c) { x.strokeStyle = c || OL; x.lineWidth = w; x.lineJoin = 'round'; x.lineCap = 'round'; x.stroke(); }
   function bolt(x, x0, y0, x1, y1, n, jit, col, w) { x.beginPath(); x.moveTo(x0, y0); for (var i = 1; i < n; i++) { var u = i / n; x.lineTo(x0 + (x1 - x0) * u + (Math.random() - 0.5) * jit, y0 + (y1 - y0) * u + (Math.random() - 0.5) * jit); } x.lineTo(x1, y1); x.strokeStyle = col; x.lineWidth = w; x.lineCap = 'round'; x.stroke(); }
   function shard(x, cx, cy, h, w, rot, fill, light) {   // a faceted crystal
@@ -21,7 +23,13 @@
 
   // ================================================================ GLACIA
   if (D.glacia) D.glacia.draw = function (x, b, t, K) {
-    var bx = b.x, by = b.y, fl = b.flash > 0.85, ph = b.phase, die = b.dying ? Math.min(1, b.dying / 4) : 0, ch = Math.max(b.charge, b.mouth * 0.7);
+    var st = b.state, s0 = b.st || 0;
+    // poses: rear back before the frost breath then lunge, spread the wings for storms, rear up to roar, flinch when hit
+    var rear = st === 'breath' ? (s0 < 0.9 ? smooth(s0 / 0.9) : Math.max(0, 1 - (s0 - 0.9) * 4)) : 0;
+    var lunge = st === 'breath' && s0 >= 0.9 ? smooth((s0 - 0.9) * 5) * (s0 < 2.4 ? 1 : Math.max(0, 1 - (s0 - 2.4) * 5)) : 0;
+    var roar = st === 'roar' ? Math.sin(u01(s0 / 1.8) * Math.PI) : 0, spread = Math.max(roar, st === 'blizzard' || st === 'icicles' ? smooth(s0 * 3) : 0);
+    var nod = st === 'shards' ? Math.max(0, Math.sin(s0 * 12.5)) * 0.6 : 0, coil = st === 'snowlings' ? Math.sin(u01(s0 / 1.2) * Math.PI) : 0;
+    var bx = b.x + (b.flash > 0.4 ? (Math.random() - 0.5) * 10 * b.flash : 0), by = b.y - coil * 30, fl = b.flash > 0.85, ph = b.phase, die = b.dying ? Math.min(1, b.dying / 4) : 0, ch = Math.max(b.charge, b.mouth * 0.7, rear);
     x.save(); x.globalAlpha = 1 - die * 0.6; x.translate(0, 30);
     var ice1 = fl ? '#ffffff' : '#bfefff', ice2 = fl ? '#eaf9ff' : '#6fc3ef', ice3 = fl ? '#d8f2ff' : '#2f78b8', deep = fl ? '#cfeaff' : '#16406e';
     // cold aura + rotating halo of shards behind everything
@@ -30,7 +38,7 @@
     for (var i = 0; i < 14; i++) { var a = i / 14 * TAU + t * 0.25, hx = bx + Math.cos(a) * 330, hy = by - 200 + Math.sin(a) * 150; add(x, K, 'rgba(160,230,255,.5)', hx, hy, 70); shard(x, hx, hy + 22, 46 + (i % 3) * 10, 13, a + Math.PI / 2, 'rgba(220,248,255,.9)', 'rgba(255,255,255,.75)'); }
     x.fillStyle = 'rgba(0,10,30,.35)'; ell(x, bx, by + 140, 290, 52); x.fill();
     // ---- wings: layered ice membrane on crystal bones
-    var flap = Math.sin(b.wing) * 0.22;
+    var flap = Math.sin(b.wing * (1 + spread * 1.5)) * (0.22 + spread * 0.18) - spread * 0.45 + roar * 0.1;
     [-1, 1].forEach(function (s) {
       x.save(); x.translate(bx + s * 70, by - 175); x.rotate(s * (-0.28 + flap));
       var tips = [[s * 340, -230], [s * 390, -110], [s * 350, 0], [s * 280, 80], [s * 170, 110]];
@@ -53,12 +61,12 @@
       if (ph === 3 && i % 4 === 1) { x.strokeStyle = 'rgba(120,240,255,' + (0.6 + 0.4 * Math.sin(t * 6 + i)) + ')'; x.lineWidth = 2; x.beginPath(); x.moveTo(q[0] - r * 0.5, q[1]); x.lineTo(q[0], q[1] - r * 0.3); x.lineTo(q[0] + r * 0.4, q[1] + r * 0.1); x.stroke(); }
     });
     // ---- neck: S-curve of plates rising to the head
-    var hx = bx + 20 + Math.sin(t * 0.9) * 12, hy = by - 250 + Math.sin(t * 1.3) * 8, n0 = pts[pts.length - 1], neck = [];
+    var hx = bx + 20 + Math.sin(t * 0.9) * 12 - rear * 50 + lunge * 70 + nod * 20, hy = by - 250 + Math.sin(t * 1.3) * 8 - rear * 70 - roar * 60 + lunge * 40 + nod * 25, n0 = pts[pts.length - 1], neck = [];
     for (var j = 0; j <= 12; j++) { var w = j / 12, c1x = n0[0] + 60, c1y = by - 40, c2x = hx - 90, c2y = by - 150, mx = (1 - w) * (1 - w) * (1 - w) * n0[0] + 3 * (1 - w) * (1 - w) * w * c1x + 3 * (1 - w) * w * w * c2x + w * w * w * hx, my = (1 - w) * (1 - w) * (1 - w) * n0[1] + 3 * (1 - w) * (1 - w) * w * c1y + 3 * (1 - w) * w * w * c2y + w * w * w * (hy + 40); neck.push([mx, my, 58 - w * 22]); }
     neck.forEach(function (q, i) { var r = q[2]; x.fillStyle = rg(x, q[0], q[1], 2, r * 1.3, [[0, ice1], [0.6, ice2], [1, ice3]], -r * 0.35, -r * 0.3); ell(x, q[0], q[1], r, r * 0.86); x.fill(); stroke(x, 3.5); ell(x, q[0] + r * 0.2, q[1] + r * 0.25, r * 0.55, r * 0.3); x.fillStyle = 'rgba(255,255,255,.55)'; x.fill(); if (i % 2 === 0 && i < 11) shard(x, q[0] - r * 0.6, q[1] - r * 0.4, r * 0.8, r * 0.25, -0.7, ice1, '#fff'); });
     if (ch > 0.05) add(x, K, 'rgba(170,240,255,' + Math.min(1, ch) + ')', neck[8][0], neck[8][1], 160);
     // ---- head
-    x.save(); x.translate(hx, hy); var jaw = b.mouth * 0.5 + b.charge * 0.25;
+    x.save(); x.translate(hx, hy); x.rotate(-roar * 0.45 - rear * 0.25 + lunge * 0.2); var jaw = Math.min(1, b.mouth * 0.5 + b.charge * 0.25 + roar * 0.9 + lunge * 0.4);
     // horn crown
     [[-60, -40, -2.2, 120], [-30, -58, -1.8, 140], [10, -62, -1.4, 120], [-80, -10, -2.6, 90]].forEach(function (h, k) { x.save(); x.translate(h[0], h[1]); x.rotate(h[2] + Math.PI / 2 + Math.sin(t * 2 + k) * 0.03); x.beginPath(); x.moveTo(-12, 0); x.quadraticCurveTo(-18, -h[3] * 0.6, 4, -h[3]); x.quadraticCurveTo(10, -h[3] * 0.5, 12, 0); x.closePath(); x.fillStyle = lg(x, -12, 0, 12, -h[3], [[0, ice2], [1, '#ffffff']]); x.fill(); stroke(x, 3.5); x.restore(); });
     // lower jaw
@@ -103,10 +111,14 @@
   function plate(x, K, a, b2, w, h, r, top, bot) { K.rrect(x, a, b2, w, h, r); x.fillStyle = lg(x, 0, b2, 0, b2 + h, [[0, top], [1, bot]]); x.fill(); stroke(x, 4); x.save(); K.rrect(x, a, b2, w, h, r); x.clip(); x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(a, b2, w, Math.min(10, h * 0.2)); x.restore(); }
   function rivets(x, a, b2, w, n) { for (var i = 0; i < n; i++) { var rx = a + (i + 0.5) * w / n; x.beginPath(); x.arc(rx, b2, 4, 0, TAU); x.fillStyle = '#c6ccd6'; x.fill(); stroke(x, 1.5); } }
   if (D.gearlord) D.gearlord.draw = function (x, b, t, K) {
-    var bx = b.x, by = b.y, fl = b.flash > 0.85, ph = b.phase, die = b.dying ? Math.min(1, b.dying / 4) : 0, gold = '#ffc14d';
+    var st = b.state, s0 = b.st || 0, pl = K.p;
+    // poses: arms swing up to fire missiles, a hop on each stomp, slumping and venting steam when overheated, head tracks you
+    var armUp = st === 'missiles' ? smooth(s0 * 4) : st === 'drones' ? smooth(s0 * 3) * 0.6 : 0, heat = st === 'overheat' ? smooth(s0 * 2) * (s0 < 3.5 ? 1 : Math.max(0, 1 - (s0 - 3.5) * 4)) : 0;
+    var hop = Math.sin(Math.min(1, (b.jump || 0)) * Math.PI) * 46, aimLean = pl ? Math.max(-0.3, Math.min(0.3, (pl.x - b.x) / 700)) : 0, roar = st === 'roar' ? Math.sin(u01(s0 / 1.8) * Math.PI) : 0;
+    var bx = b.x + (b.flash > 0.4 ? (Math.random() - 0.5) * 8 * b.flash : 0), by = b.y + heat * 18, fl = b.flash > 0.85, ph = heat > 0.2 ? 3 : b.phase, die = b.dying ? Math.min(1, b.dying / 4) : 0, gold = '#ffc14d';
     var hi = fl ? '#ffffff' : '#c3ccd8', mid = fl ? '#f0f4ff' : '#7e8a9c', lo = fl ? '#dde4f0' : '#454d5c', dk = fl ? '#ccd' : '#2a2f3a';
     var core = ph === 3 ? '255,60,40' : ph === 2 ? '255,150,40' : '90,220,255', step = Math.sin(t * 2.2);
-    x.save(); x.globalAlpha = 1 - die * 0.6; x.translate(0, 45);
+    x.save(); x.globalAlpha = 1 - die * 0.6; x.translate(0, 45 - hop - roar * 20);
     add(x, K, 'rgba(' + core + ',.28)', bx, by - 120, 760, 620);
     x.fillStyle = 'rgba(0,0,0,.35)'; ell(x, bx, by + 150, 300, 50); x.fill();
     // back exhaust stacks with smoke and flame
@@ -127,6 +139,7 @@
     // ---- arms: shoulder pauldrons, pistons, gatling cannons
     [-1, 1].forEach(function (s) {
       var ax = bx + s * 210, ay = by - 170 + b.recoil * 8 * (s > 0 ? 1 : 0.6);
+      x.save(); x.translate(ax, ay); x.rotate(s * (-armUp * 2.3 + heat * 0.35 - roar * 0.9) + (st === 'laser' ? aimLean * 0.5 : 0)); x.translate(-ax, -ay);
       plate(x, K, ax - 30, ay + 20, 60, 120, 20, mid, lo);
       x.fillStyle = lg(x, ax - 8, 0, ax + 8, 0, [[0, '#8f98a6'], [0.5, '#ffffff'], [1, '#6f7886']]); x.fillRect(ax + s * 20 - 7, ay + 30, 14, 90 + Math.sin(t * 3) * 6); stroke(x, 2);
       // cannon housing
@@ -140,6 +153,7 @@
       x.beginPath(); x.moveTo(ax - 70, ay + 40); x.quadraticCurveTo(ax - 80, ay - 50, ax, ay - 56); x.quadraticCurveTo(ax + 80, ay - 50, ax + 70, ay + 40); x.closePath(); x.fillStyle = lg(x, 0, ay - 56, 0, ay + 40, [[0, hi], [0.6, mid], [1, lo]]); x.fill(); stroke(x, 5);
       x.save(); x.clip(); x.fillStyle = gold; for (var hz = -4; hz < 6; hz++) { x.beginPath(); x.moveTo(ax - 80 + hz * 30, ay + 40); x.lineTo(ax - 66 + hz * 30, ay + 40); x.lineTo(ax - 36 + hz * 30, ay + 10); x.lineTo(ax - 50 + hz * 30, ay + 10); x.closePath(); x.fill(); } x.restore();
       rivets(x, ax - 50, ay - 30, 100, 4);
+      x.restore();
     });
     // ---- torso: armored chest with a furnace window
     var tx = bx - 165, ty = by - 270;
@@ -169,7 +183,8 @@
     // hanging cables
     [-1, 1].forEach(function (s) { x.beginPath(); x.moveTo(tx + (s < 0 ? 20 : 310), ty + 60); x.quadraticCurveTo(bx + s * 200, by - 60 + Math.sin(t * 2 + s) * 10, bx + s * 150, by - 40); stroke(x, 9); x.strokeStyle = s < 0 ? '#ff4b5c' : '#3fa9ff'; x.lineWidth = 5; x.stroke(); });
     // ---- head: armored helm with scanning visor
-    var hx = bx + Math.sin(t * 0.8) * 6, hy = by - 330;
+    var hx = bx + Math.sin(t * 0.8) * 6 + aimLean * 30, hy = by - 330 + heat * 14;
+    x.save(); x.translate(hx, hy); x.rotate(aimLean * 0.5 - heat * 0.15); x.translate(-hx, -hy);
     plate(x, K, hx - 34, hy + 50, 68, 30, 8, lo, dk);
     x.beginPath(); x.moveTo(hx - 90, hy + 60); x.lineTo(hx - 100, hy - 10); x.quadraticCurveTo(hx - 90, hy - 70, hx, hy - 76); x.quadraticCurveTo(hx + 90, hy - 70, hx + 100, hy - 10); x.lineTo(hx + 90, hy + 60); x.closePath();
     x.fillStyle = lg(x, 0, hy - 76, 0, hy + 60, [[0, hi], [0.6, mid], [1, lo]]); x.fill(); stroke(x, 5);
@@ -182,6 +197,8 @@
     for (var vs = 0; vs < 5; vs++) { x.fillStyle = 'rgba(255,60,60,.25)'; x.fillRect(hx - 70 + vs * 30, hy + 10, 18, 3); }
     // antenna + warning light
     x.beginPath(); x.moveTo(hx + 50, hy - 60); x.lineTo(hx + 70, hy - 120); stroke(x, 5); x.beginPath(); x.arc(hx + 70, hy - 124, 10, 0, TAU); var blink = Math.sin(t * 6) > 0; x.fillStyle = blink ? '#ff4b5c' : '#7a1d26'; x.fill(); stroke(x, 3); if (blink) add(x, K, 'rgba(255,75,92,.9)', hx + 70, hy - 124, 70);
+    x.restore();
+    if (heat > 0.05) { for (var vs2 = 0; vs2 < 4; vs2++) { var vu = (t * 1.6 + vs2 / 4) % 1; x.fillStyle = 'rgba(235,235,245,' + (0.5 * (1 - vu) * heat) + ')'; ell(x, bx + (vs2 % 2 ? 130 : -130) + Math.sin(t * 3 + vs2) * 20, by - 220 - vu * 160, 30 + vu * 50, 20 + vu * 34); x.fill(); } add(x, K, 'rgba(255,90,40,' + (0.6 * heat) + ')', bx, by - 150, 360, 300); }
     // phase 3: rotating alarm beams + sparks
     if (ph === 3) { x.save(); x.globalCompositeOperation = 'lighter'; x.translate(hx - 60, hy - 60); x.rotate(t * 5); x.fillStyle = 'rgba(255,40,40,.18)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(500, -60); x.lineTo(500, 60); x.closePath(); x.fill(); x.restore(); x.beginPath(); x.arc(hx - 60, hy - 60, 12, 0, TAU); x.fillStyle = '#ff2b2b'; x.fill(); stroke(x, 3);
       if (Math.random() < 0.6) K.G.parts.push({ x: bx + K.rand(-160, 160), y: by - K.rand(40, 260), vx: K.rand(-200, 200), vy: K.rand(-260, -60), life: 0.5, t: 0, r: K.rand(2, 4), col: '#ffd166', g: 600, add: true }); }
@@ -194,9 +211,11 @@
     for (var n = 0; n < 6; n++) { var ng = c.createRadialGradient(80 + n * 70, 120 + (n % 3) * 120, 0, 80 + n * 70, 120 + (n % 3) * 120, 120); ng.addColorStop(0, ['rgba(255,110,199,.35)', 'rgba(92,242,255,.3)', 'rgba(176,124,255,.35)'][n % 3]); ng.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = ng; c.fillRect(0, 0, 512, 512); }
     for (var i = 0; i < 260; i++) { c.fillStyle = 'rgba(255,255,255,' + Math.random() + ')'; c.beginPath(); c.arc(Math.random() * 512, Math.random() * 512, Math.random() * 1.6, 0, TAU); c.fill(); }
     starsCv = s; return s; }
-  function queen2(x, cx, cy, sc, t, fl, charge, ph, K, simple) {
+  function queen2(x, cx, cy, sc, t, fl, charge, ph, K, simple, pose) {
+    pose = pose || {};
     x.save(); x.translate(cx, cy); x.scale(sc, sc);
-    var by = -250 + Math.sin(t * 1.6) * 10, sway = Math.sin(t * 1.1) * 0.04;
+    var by = -250 + Math.sin(t * 1.6) * 10 - (pose.rise || 0) * 60, sway = Math.sin(t * 1.1) * 0.04 + (pose.lean || 0) * 0.12;
+    if (pose.spin) x.scale(Math.cos(pose.spin * 8) * 0.8 + 0.2 * Math.sign(Math.cos(pose.spin * 8) || 1), 1);
     // eclipse behind her in the last phase
     if (ph === 3 && !simple) { add(x, K, 'rgba(255,240,200,.9)', 0, by - 120, 420); add(x, K, 'rgba(255,110,199,.6)', 0, by - 120, 560); x.beginPath(); x.arc(0, by - 120, 120, 0, TAU); x.fillStyle = '#000'; x.fill(); }
     add(x, K, 'rgba(150,90,255,.55)', 0, by, 640, 760);
@@ -223,7 +242,8 @@
     [-1, 1].forEach(function (s) { for (var sp = 0; sp < 3; sp++) { x.beginPath(); x.moveTo(s * (52 + sp * 14), by - 56 + sp * 6); x.lineTo(s * (70 + sp * 22), by - 104 + sp * 18); x.lineTo(s * (66 + sp * 14), by - 50 + sp * 8); x.closePath(); x.fillStyle = '#e8dcff'; x.fill(); stroke(x, 2.5); } ell(x, s * 64, by - 50, 34, 22, s * 0.3); x.fillStyle = lg(x, 0, by - 72, 0, by - 28, [[0, '#ffe39a'], [1, '#b07a12']]); x.fill(); stroke(x, 3.5); });
     // arms: long sleeves, clawed hands, void orbs
     [-1, 1].forEach(function (s) {
-      var hx = s * (170 + Math.sin(t * 1.7 + s) * 14), hy = by + 60 + Math.cos(t * 1.4 + s) * 16;
+      var up = pose.up || 0, thr = pose.throwSide === s ? pose.throw || 0 : 0;
+      var hx = s * (170 + Math.sin(t * 1.7 + s) * 14 - up * 50 + thr * 60), hy = by + 60 + Math.cos(t * 1.4 + s) * 16 - up * 230 - thr * 40;
       x.beginPath(); x.moveTo(s * 56, by - 40); x.quadraticCurveTo(s * 140, by - 30, hx, hy - 20); x.lineTo(hx - s * 10, hy + 24); x.quadraticCurveTo(s * 120, by + 30, s * 50, by + 10); x.closePath(); x.fillStyle = fl ? '#fff' : '#2a1260'; x.fill(); stroke(x, 4);
       x.beginPath(); x.moveTo(hx - s * 4, hy - 26); x.quadraticCurveTo(hx + s * 40, hy - 50, hx + s * 30, hy + 40); x.lineTo(hx - s * 16, hy + 30); x.closePath(); x.fillStyle = 'rgba(176,124,255,.5)'; x.fill(); stroke(x, 2.5);
       for (var cl = 0; cl < 4; cl++) { x.beginPath(); x.moveTo(hx + s * 6, hy + cl * 7 - 6); x.quadraticCurveTo(hx + s * 30, hy + cl * 9 - 10, hx + s * 40, hy + cl * 12 + 4); stroke(x, 5); x.strokeStyle = '#e8dcff'; x.lineWidth = 2.5; x.stroke(); }
@@ -256,7 +276,14 @@
       x.save(); x.translate(b.x, b.y + 120); x.scale(1, 0.4); x.rotate(t * 0.4); x.strokeStyle = 'rgba(195,155,255,.7)'; x.lineWidth = 5; x.beginPath(); x.arc(0, 0, 240, 0, TAU); x.stroke(); x.lineWidth = 3; x.beginPath(); x.arc(0, 0, 200, 0, TAU); x.stroke();
       x.beginPath(); for (var i = 0; i < 6; i++) { var a = i / 6 * TAU * 2; x.lineTo(Math.cos(a) * 200, Math.sin(a) * 200); } x.closePath(); x.stroke(); x.restore();
       x.fillStyle = 'rgba(0,0,0,.35)'; ell(x, b.x, b.y + 120, 170, 34); x.fill();
-      queen2(x, b.x, b.y + 110, 1, t, b.flash > 0.85, b.charge, b.phase, K, false);
+      var st = b.state, s0 = b.st || 0, pl = K.p;
+      var pose = {
+        up: st === 'starfall' || st === 'eclipse' ? smooth(s0 * 3) : st === 'clones' ? Math.sin(u01(s0 / 1.2) * Math.PI) : st === 'roar' ? Math.sin(u01(s0 / 1.8) * Math.PI) : 0,
+        rise: st === 'roar' ? Math.sin(u01(s0 / 1.8) * Math.PI) : st === 'eclipse' ? smooth(s0 * 2) * 0.6 : 0,
+        throw: st === 'cards' ? Math.max(0, Math.sin(s0 * 5.7)) : st === 'rift' ? smooth(s0 * 3) : 0, throwSide: st === 'cards' ? (Math.floor(s0 / 0.55) % 2 ? 1 : -1) : pl && pl.x > b.x ? 1 : -1,
+        spin: b.tp ? b.tp.t : 0, lean: pl ? Math.max(-1, Math.min(1, (pl.x - b.x) / 500)) : 0
+      };
+      queen2(x, b.x + (b.flash > 0.4 ? (Math.random() - 0.5) * 8 * b.flash : 0), b.y + 110, 1, t, b.flash > 0.85, b.charge, b.phase, K, false, pose);
       // orbiting crystals and void cards
       for (var o = 0; o < 6; o++) { var oa = b.orb * 1.3 + o / 6 * TAU, ox = b.x + Math.cos(oa) * 240, oy = b.y - 130 + Math.sin(oa) * 80, front = Math.sin(oa) > 0; if (!front) x.globalAlpha *= 0.6;
         add(x, K, o % 2 ? 'rgba(92,242,255,.7)' : 'rgba(255,110,199,.7)', ox, oy, 70);

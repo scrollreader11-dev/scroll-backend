@@ -242,7 +242,8 @@
       hands: [{ s: -1, x: -250, y: -240, z: 60, tx: -250, ty: -240, tz: 60, open: 0, rot: 0 }, { s: 1, x: 250, y: -240, z: 60, tx: 250, ty: -240, tz: 60, open: 0, rot: 0 }] };
   }
   function phaseOf(hp) { return hp > BOSS_MAX * 0.66 ? 1 : hp > BOSS_MAX * 0.33 ? 2 : 3; }
-  function newPlayer(lo) { var L = LOADOUTS[lo]; return { lo: L, x: 0, y: 330, vx: 0, vy: 0, hp: L.hp, max: L.hp, ax: 0, ay: -1, dir: 3, walk: 0, mv: false, ifr: 1.2, dodge: 0, dodgeCd: 0, dx: 0, dy: 0, ab: 0, atk: 0, combo: 0, comboT: 0, swing: 0, cleave: 0, hurt: 0, dead: false, ghosts: [] }; }
+  function LOS() { return DEF && DEF.weapons ? DEF.weapons : LOADOUTS; }
+  function newPlayer(lo) { var L = LOS()[lo]; return { lo: L, x: 0, y: 330, vx: 0, vy: 0, hp: L.hp, max: L.hp, ax: 0, ay: -1, dir: 3, walk: 0, mv: false, ifr: 1.2, dodge: 0, dodgeCd: 0, dx: 0, dy: 0, ab: 0, atk: 0, combo: 0, comboT: 0, swing: 0, cleave: 0, hurt: 0, dead: false, ghosts: [] }; }
 
   // ---------------------------------------------------------------- screens
   function scr(html) { var s = el('div', 'pb-scr', html); root.appendChild(s); return s; }
@@ -255,8 +256,8 @@
     G.paused = true;
     var s = scr('<h1>' + (after ? 'GO AGAIN' : 'CHOOSE YOUR LOADOUT') + '</h1><p class="sub">' + (after ? 'The boss keeps the damage you did. Swap loadouts if you want.' : 'Pick how you fight. You can switch every time you go back in.') + '</p><div class="pb-los"></div>' + (after ? '<div class="pb-row"><button class="pb-btn ghost" type="button" data-leave>Leave and come back later</button></div>' : ''));
     var box = s.querySelector('.pb-los');
-    Object.keys(LOADOUTS).forEach(function (k, i) {
-      var L = LOADOUTS[k], b = el('button', 'pb-lo'); b.type = 'button'; b.style.setProperty('--c', L.c);
+    Object.keys(LOS()).forEach(function (k, i) {
+      var L = LOS()[k], b = el('button', 'pb-lo'); b.type = 'button'; b.style.setProperty('--c', L.c);
       var art = document.createElement('canvas'); art.width = 500; art.height = 240; drawLoadoutArt(art.getContext('2d'), L);
       b.appendChild(art);
       b.appendChild(el('h3', null, esc(L.name) + ' <span class="r">' + esc(L.role) + '</span>'));
@@ -382,6 +383,7 @@
   function ability() {
     var p = G && G.p; if (!p || p.dead || G.paused || p.ab > 0) return;
     var a = aimVec(), L = p.lo; p.ab = L.abCd; p.ax = a.x; p.ay = a.y;
+    if (L.ability) { L.ability(p, a, WK); return; }
     if (L.key === 'blade') { p.cleave = 0.32; p.dx = a.x; p.dy = a.y; p.ifr = Math.max(p.ifr, 0.42); p.hitSet = {}; sfx('pb_dash'); G.shake = Math.max(G.shake, 6); }
     else if (L.key === 'bow') { for (var i = -3; i <= 3; i++) { var an = Math.atan2(a.y, a.x) + i * 0.09; G.shots.push({ k: 'arrow', x: p.x, y: p.y - 30, vx: Math.cos(an) * 1300, vy: Math.sin(an) * 1300, d: 30, life: 0.9, pierce: true, hit: {}, big: true }); } sfx('pb_arrow'); sfx('pb_arrow'); }
     else if (L.key === 'mage') {
@@ -394,6 +396,7 @@
   }
   function attack() {
     var p = G.p, L = p.lo; if (p.atk > 0 || p.cleave > 0) return; var a = aimVec(); p.ax = a.x; p.ay = a.y;
+    if (L.attack) { L.attack(p, a, WK); return; }
     if (L.key === 'blade') {
       if (p.comboT <= 0) p.combo = 0; var st = p.combo % 3; p.combo++; p.comboT = 0.75; p.atk = st === 2 ? 0.5 : 0.32; p.swing = 0.2; p.swingSt = st; p.swingA = Math.atan2(a.y, a.x);
       p.vx += a.x * 260; p.vy += a.y * 260; sfx('swing');
@@ -416,9 +419,10 @@
 
   // ---------------------------------------------------------------- damage
   function bossDist(x, y) { return Math.hypot(x - G.boss.x, y - (G.boss.y - 40)) - BOSS_HIT; }
-  function hurtBoss(d, x, y) {
-    var b = G.boss; if (b.dying || b.state === 'roar') { floatText(x, y, 'IMMUNE', '#bfb4d6', 16); return; }
-    d = Math.round(d * rand(0.92, 1.08)); b.hp = Math.max(0, b.hp - d); b.flash = 1; b.chipHold = 0.6;
+  function hurtBoss(d, x, y, quiet) {
+    var b = G.boss; if (b.dying || b.state === 'roar') { if (!quiet) floatText(x, y, 'IMMUNE', '#bfb4d6', 16); return; }
+    var mul = DEF && DEF.dmgMul ? DEF.dmgMul(b, WK) : 1; if (mul !== 1 && !quiet) { if (mul < 1) { if (Math.random() < 0.3) floatText(x, y - 26, 'ARMOR', '#9fe8ff', 15); } else floatText(x, y - 26, 'WEAK SPOT', '#ffd166', 16); }
+    d = Math.round(d * mul * rand(0.92, 1.08)); if (d <= 0) return; b.hp = Math.max(0, b.hp - d); b.flash = 1; b.chipHold = 0.6;
     floatText(x + rand(-14, 14), y, String(d), d >= 60 ? '#ffd166' : '#fff', d >= 60 ? 30 : 22, true);
     burst(x, y, 6, DEF ? DEF.parts : 'gold', 260);
     prog.hp = b.hp; if (now() - (G.savedAt || 0) > 1200) { G.savedAt = now(); save(prog); }
@@ -429,6 +433,7 @@
   function hurtMob(m, d, a) { m.hp -= d; m.flash = 1; floatText(m.x, m.y - 40, String(Math.round(d)), '#fff', 17); if (a) { m.vx += a.x * 300; m.vy += a.y * 300; } if (m.hp <= 0) { m.dead = true; burst(m.x, m.y - 12, 14, DEF ? DEF.parts : m.k === 'scarab' ? 'green' : 'sand', 260); sfx('pop'); } }
   function hurtPlayer(d, x, y, kb) {
     var p = G.p; if (!p || p.dead || p.ifr > 0 || G.won) return false;
+    if (p.shield > 0) { p.ifr = 0.25; burst(p.x, p.y - 30, 10, 'star', 200); sfx('hit'); return false; }
     p.hp -= d; p.ifr = 0.75; p.hurt = 1; sfx('hurt'); G.shake = Math.max(G.shake, 10); G.flash = 0.35; G.flashC = '255,40,40';
     floatText(p.x, p.y - 70, '-' + d, '#ff6b6b', 22, true);
     if (kb && x != null) { var dx = p.x - x, dy = p.y - y, dd = Math.hypot(dx, dy) || 1; p.vx += dx / dd * kb; p.vy += dy / dd * kb; }
@@ -462,6 +467,12 @@
   var K = { get G() { return G; }, get p() { return G && G.p; }, hurtPlayer: function (d, x, y, kb) { return hurtPlayer(d, x, y, kb); }, hurtMob: function (m, d, a) { hurtMob(m, d, a); }, burst: function (x, y, n, k, sp) { burst(x, y, n, k, sp); }, ring: function (x, y, col, r, life, w) { ring(x, y, col, r, life, w); },
     floatText: function (x, y, s, col, size, pop) { floatText(x, y, s, col, size, pop); }, glow: function (col, n) { return glowSprite(col, n); }, sfx: sfx, rand: rand, clamp: clamp, lerp: lerp, ease: ease, easeOut: easeOut, ARENA_R: ARENA_R, OL: OL, TAU: TAU, A: A, rrect: function (x, a, b2, w, h, r) { rrect(x, a, b2, w, h, r); }, get W() { return W; }, get H() { return H; } };
   api.kit = K;
+  // Kit for boss-specific weapons (bossweapons.js).
+  var WK = Object.create(K);
+  WK.hurtBoss = function (d, x, y, q) { hurtBoss(d, x, y, q); }; WK.bossDist = function (x, y) { return bossDist(x, y); }; WK.inArc = inArc; WK.hitstop = function (s) { hitstop(s); };
+  WK.aim = function () { return aimVec(); }; WK.burnBoss = function (dps, secs) { var b = G.boss; b.burn = { t: Math.max((b.burn && b.burn.t) || 0, secs), dps: Math.max((b.burn && b.burn.t > 0 && b.burn.dps) || 0, dps), acc: (b.burn && b.burn.acc) || 0 }; };
+  Object.defineProperty(WK, 'BOSS_HIT', { get: function () { return BOSS_HIT; } });
+  api.wkit = WK;
   function defTick(dt) {
     var b = G.boss, p = G.p, t = G.t;
     b.flash = Math.max(0, b.flash - dt * 6);
@@ -574,7 +585,7 @@
       if (joy.id != null) { ix = joy.x; iy = joy.y; }
       var il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; il = 1; }
       p.ifr = Math.max(0, p.ifr - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt); p.ab = Math.max(0, p.ab - dt); p.atk = Math.max(0, p.atk - dt); p.comboT -= dt; p.swing = Math.max(0, p.swing - dt); p.hurt = Math.max(0, p.hurt - dt * 4);
-      if (p.lo.key === 'mage' && p.hp < p.max) p.hp = Math.min(p.max, p.hp + 1.6 * dt);
+      if ((p.lo.key === 'mage' || p.lo.regen) && p.hp < p.max) p.hp = Math.min(p.max, p.hp + 1.6 * dt);
       p.chill = Math.max(0, (p.chill || 0) - dt);
       var spd = p.lo.spd * (p.atk > 0 && p.lo.key === 'bow' ? 0.8 : 1) * (p.chill > 0 ? 0.6 : 1) * (G.slowMove || 1);
       if (p.cleave > 0) {
@@ -591,7 +602,11 @@
       p.mv = il > 0.1 || p.dodge > 0; if (p.mv) p.walk += dt * 11;
       var aim = aimVec(); if (!touch || il < 0.1) { p.ax = aim.x; p.ay = aim.y; } else { p.ax = ix; p.ay = iy; if (tAtk) { p.ax = aim.x; p.ay = aim.y; } }
       p.dir = Math.abs(p.ax) > Math.abs(p.ay) ? (p.ax < 0 ? 1 : 2) : (p.ay < 0 ? 3 : 0);
-      if ((mouse.down || tAtk) && !G.paused) attack();
+      var held = (mouse.down || tAtk) && !G.paused;
+      if (p.lo.tick) p.lo.tick(p, dt, held, WK);
+      if (p.lo.release && p.wasHeld && !held) p.lo.release(p, aimVec(), WK);
+      p.wasHeld = held;
+      if (held) attack();
       // ankh: a heal that shows up now and then
       G.ankhT -= dt; if (!G.ankh && G.ankhT <= 0) { var aa = rand(0, TAU), ar = rand(200, 560); G.ankh = { x: Math.cos(aa) * ar, y: 200 + Math.sin(aa) * ar * 0.6, t: 0 }; G.ankhT = 22; }
       if (G.ankh) { G.ankh.t += dt; if (Math.hypot(G.ankh.x - p.x, G.ankh.y - p.y) < 50) { p.hp = Math.min(p.max, p.hp + Math.round(p.max * 0.35)); floatText(p.x, p.y - 80, '+' + Math.round(p.max * 0.35), '#7bff8a', 24, true); burst(p.x, p.y - 30, 24, 'green', 260); sfx('pb_heal'); G.ankh = null; } else if (G.ankh.t > 12) G.ankh = null; }
@@ -631,10 +646,13 @@
       return q.life > 0 && Math.hypot(q.x, q.y) < ARENA_R + 200;
     });
     // player shots
+    if (b.burn && b.burn.t > 0 && !b.dying) { b.burn.t -= dt; b.burn.acc = (b.burn.acc || 0) + b.burn.dps * dt; if (b.burn.acc >= 12) { var bd0 = Math.floor(b.burn.acc); b.burn.acc -= bd0; hurtBoss(bd0, b.x + rand(-60, 60), b.y - rand(40, 160), true); } if (Math.random() < 0.5) burst(b.x + rand(-90, 90), b.y - rand(20, 200), 1, 'fire', 90); }
     G.shots = G.shots.filter(function (s) {
+      if (s.upd && s.upd(s, dt, WK) === false) return false;
+      if (s.home && !b.dying) { var ha = Math.atan2(b.y - 40 - s.y, b.x - s.x), hs = Math.hypot(s.vx, s.vy), ca = Math.atan2(s.vy, s.vx), dA = Math.atan2(Math.sin(ha - ca), Math.cos(ha - ca)); ca += clamp(dA, -s.home * dt, s.home * dt); s.vx = Math.cos(ca) * hs; s.vy = Math.sin(ca) * hs; }
       s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; if (s.k === 'fire' && Math.random() < 0.6) G.parts.push({ x: s.x, y: s.y, vx: rand(-30, 30), vy: rand(-30, 30), life: 0.3, t: 0, r: rand(3, 6), col: Math.random() < 0.5 ? '#ff8a3d' : '#ffd166', g: -40, add: true });
       var dead = false;
-      if (!s.hit.boss && !b.dying && Math.hypot(s.x - b.x, s.y - (b.y - 40)) < BOSS_HIT + 8) { s.hit.boss = 1; hurtBoss(s.d, s.x, s.y); sfx('hit'); if (s.k === 'fire') { burst(s.x, s.y, 16, 'fire', 280); ring(s.x, s.y, '#ff8a3d', 80, 0.3, 6); } if (!s.pierce) dead = true; }
+      if (!s.hit.boss && !b.dying && Math.hypot(s.x - b.x, s.y - (b.y - 40)) < BOSS_HIT + 8) { s.hit.boss = 1; hurtBoss(s.d, s.x, s.y); sfx('hit'); if (s.onHit) s.onHit(s, null, WK); if (s.k === 'fire') { burst(s.x, s.y, 16, 'fire', 280); ring(s.x, s.y, '#ff8a3d', 80, 0.3, 6); } if (!s.pierce) dead = true; }
       if (!dead) G.mobs.forEach(function (m, i) { if (dead || s.hit['m' + i] || m.dead) return; if (Math.hypot(s.x - m.x, s.y - (m.y - 14)) < m.r + 8) { s.hit['m' + i] = 1; hurtMob(m, s.d * (s.k === 'fire' ? 1.4 : 1.2), { x: s.vx / 1000, y: s.vy / 1000 }); if (s.k === 'fire') { burst(s.x, s.y, 12, 'fire', 240); G.mobs.forEach(function (m2) { if (m2 !== m && Math.hypot(m2.x - s.x, m2.y - s.y) < 80) hurtMob(m2, 16); }); } if (!s.pierce) dead = true; } });
       return !dead && s.life > 0;
     });
@@ -642,7 +660,8 @@
     G.mobs = G.mobs.filter(function (m) {
       if (m.dead) return false; m.flash = Math.max(0, m.flash - dt * 6);
       if (m.rise > 0) { m.rise -= dt; return true; }
-      if (DEF && DEF.mobTick) { if (p && !p.dead) DEF.mobTick(m, dt, K); }
+      if (m.stun > 0) { m.stun -= dt; m.vx *= 0.85; m.vy *= 0.85; if (Math.random() < 0.3) burst(m.x + rand(-20, 20), m.y - rand(10, 50), 1, 'steel', 80); }
+      else if (DEF && DEF.mobTick) { if (p && !p.dead) DEF.mobTick(m, dt, K); }
       else if (p && !p.dead) {
         var dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy) || 1;
         if (m.k === 'scarab') { m.wob += dt * 9; var sa = Math.atan2(dy, dx) + Math.sin(m.wob) * 0.6; m.vx = lerp(m.vx, Math.cos(sa) * m.spd, dt * 3); m.vy = lerp(m.vy, Math.sin(sa) * m.spd, dt * 3); if (d < m.r + 18) { hurtPlayer(10, m.x, m.y, 300); m.dead = true; burst(m.x, m.y, 16, 'green', 260); sfx('pop'); return false; } }
@@ -732,11 +751,13 @@
     list.sort(function (q, r) { return q.y - r.y; }); list.forEach(function (q) { q.f(); });
     // shots, bullets, beams
     x.globalCompositeOperation = 'lighter';
-    G.shots.forEach(function (s) { if (s.k === 'arrow') { var an = Math.atan2(s.vy, s.vx); x.save(); x.translate(s.x, s.y); x.rotate(an); x.drawImage(glowSprite('rgba(92,242,255,.9)', 64), -40, -16, 64, 32); x.restore(); } else x.drawImage(glowSprite('rgba(255,140,60,1)', 80), s.x - 28, s.y - 28, 56, 56); });
+    G.shots.forEach(function (s) { if (s.draw) return; if (s.k === 'arrow') { var an = Math.atan2(s.vy, s.vx); x.save(); x.translate(s.x, s.y); x.rotate(an); x.drawImage(glowSprite('rgba(92,242,255,.9)', 64), -40, -16, 64, 32); x.restore(); } else x.drawImage(glowSprite('rgba(255,140,60,1)', 80), s.x - 28, s.y - 28, 56, 56); });
     G.bul.forEach(function (q) { var col = q.col ? q.col : q.k === 'red' ? 'rgba(255,60,50,1)' : q.k === 'sand' ? 'rgba(255,210,140,1)' : 'rgba(255,190,70,1)'; x.drawImage(glowSprite(col, 64), q.x - q.r * 2.2, q.y - q.r * 2.2, q.r * 4.4, q.r * 4.4); });
     x.globalCompositeOperation = 'source-over';
     G.bul.forEach(function (q) { if (q.draw && DEF && DEF.drawBul) { DEF.drawBul(x, q, t, K); return; } x.beginPath(); x.arc(q.x, q.y, q.r * 0.62, 0, TAU); x.fillStyle = q.core || (q.k === 'red' ? '#ffe0d8' : '#fff8e0'); x.fill(); });
     G.shots.forEach(function (s) { if (s.k !== 'arrow') return; var an = Math.atan2(s.vy, s.vx); x.save(); x.translate(s.x, s.y); x.rotate(an); x.fillStyle = '#e8fbff'; x.fillRect(-26, -2, 30, 4); x.beginPath(); x.moveTo(10, 0); x.lineTo(0, -6); x.lineTo(0, 6); x.closePath(); x.fill(); x.restore(); });
+    G.shots.forEach(function (s) { if (s.draw) s.draw(x, s, t, WK); });
+    if (G.p && G.p.lo.drawFx) G.p.lo.drawFx(x, G.p, t, WK);
     G.beams.forEach(function (bm) { beam(x, bm, t); });
     // particles
     G.parts.forEach(function (q) {
@@ -803,17 +824,20 @@
     p.ghosts.forEach(function (g) { x.globalAlpha = 0.35 * (1 - g.t / 0.25); try { A.drawGim(x, g.x, g.y, look, { t: t, dir: p.dir, scale: 1.45, moving: true, walk: p.walk }); } catch (e) {} x.globalAlpha = 1; });
     x.fillStyle = 'rgba(0,0,0,.3)'; x.beginPath(); x.ellipse(p.x, p.y + 4, 30, 10, 0, 0, TAU); x.fill();
     var blink = p.ifr > 0 && p.hurt > 0 && Math.sin(t * 50) > 0;
-    var behind = p.dir === 3;
+    var behind = p.dir === 3, lift = p.lift || 0; x.save(); x.translate(0, -lift);
     if (behind) drawWeapon(x, p.lo.key, p.x, p.y - 34, Math.atan2(p.ay, p.ax), 1.35, p.swing, p.swingSt, p);
     x.globalAlpha = blink ? 0.45 : (p.dead ? 0.6 : 1);
     try { A.drawGim(x, p.x, p.y, look, { t: t, dir: p.dir, scale: 1.45, moving: p.mv, walk: p.walk, side: p.ax }); } catch (e) {}
     x.globalAlpha = 1;
     if (!behind) drawWeapon(x, p.lo.key, p.x, p.y - 34, Math.atan2(p.ay, p.ax), 1.35, p.swing, p.swingSt, p);
+    x.restore();
     if (p.cleave > 0) { x.globalCompositeOperation = 'lighter'; x.save(); x.translate(p.x, p.y - 30); x.rotate(t * 30); x.strokeStyle = 'rgba(255,210,100,.9)'; x.lineWidth = 10; x.beginPath(); x.arc(0, 0, 95, 0, 4.5); x.stroke(); x.restore(); x.globalCompositeOperation = 'source-over'; }
     // little health bar over you
     var w = 70; x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(p.x - w / 2 - 2, p.y - 118, w + 4, 10); x.fillStyle = p.hp / p.max > 0.35 ? '#5be37d' : '#ff5c5c'; x.fillRect(p.x - w / 2, p.y - 116, w * p.hp / p.max, 6);
   }
   function drawWeapon(x, k, px, py, ang, sc, swing, st, p) {
+    var WL = p && p.lo && p.lo.draw ? p.lo : (LOS()[k] && LOS()[k].draw ? LOS()[k] : null);
+    if (WL) { x.save(); x.translate(px, py); x.scale(sc, sc); x.lineJoin = 'round'; x.lineCap = 'round'; WL.draw(x, ang, p || { swing: 0, atk: 0, charge: 0 }, G ? G.t : 1, WK); x.restore(); return; }
     x.save(); x.translate(px, py); x.scale(sc, sc); x.lineJoin = 'round'; x.lineCap = 'round';
     if (k === 'blade') {
       var base = ang, sw = swing > 0 ? (1 - swing / 0.2) : 1, dir = st === 1 ? -1 : 1, a = swing > 0 ? base + dir * lerp(-1.3, 1.3, easeOut(sw)) : base + 0.9;
