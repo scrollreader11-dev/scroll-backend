@@ -232,9 +232,14 @@ async function saveDevBans() { await kvSet('sh:bans', JSON.stringify(devBans)); 
 export function deviceOf(req) { const c = parseCookies(req), d = String(c.sh_dev || req.headers['x-sh-dev'] || ''); return DEV_RE.test(d) ? d : ''; }
 export function ipOf(req) { return String((req.headers['x-forwarded-for'] || '').split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || '').slice(0, 64); }
 // Is this request from a banned device or address? (Staff are never blocked.)
-export function deviceBanned(req) {
+// A whole school shares one internet address, so an address ban only stops NEW accounts being made there,
+// and only for 3 days. Players who already have accounts keep playing; device bans still block everything.
+const IP_BAN_MS = 3 * 86400000;
+export function deviceBanned(req, newAccount) {
   const d = deviceOf(req), ip = ipOf(req);
-  return (d && devBans.dev[d]) || (ip && devBans.ip[ip]) || null;
+  if (d && devBans.dev[d]) return devBans.dev[d];
+  const b = newAccount && ip && devBans.ip[ip];
+  return b && Date.now() - (b.at || 0) < IP_BAN_MS ? b : null;
 }
 const devSeen = new Set();   // "user|device" pairs already written this run, so the database isn't asked again
 function noteDevice(acct, req) {
@@ -280,7 +285,6 @@ export async function liftDeviceBans(username) {
 function catchDevice(acct, req) {   // the right password for a device-banned account: ban this device too
   if (!acct.ban || !acct.ban.device || acct.ban.until !== 0) return;
   const d = deviceOf(req); if (d && !devBans.dev[d]) { devBans.dev[d] = { user: acct.username, at: Date.now(), reason: acct.ban.reason || '' }; saveDevBans().catch(() => {}); }
-  if (acct.ban.ip) { const ip = ipOf(req); if (ip && !devBans.ip[ip]) { devBans.ip[ip] = { user: acct.username, at: Date.now(), reason: acct.ban.reason || '' }; saveDevBans().catch(() => {}); } }
 }
 export function deviceBanCount() { return { devices: Object.keys(devBans.dev).length, ips: Object.keys(devBans.ip).length }; }
 export function accountBan(a) { return banActive(a) ? { until: a.ban.until, reason: a.ban.reason || '', by: a.ban.by || '' } : null; }
@@ -464,7 +468,7 @@ export async function handleAuth(url, req, res) {
     if (password.length < 6 || password.length > 100) { sendJson(res, 200, { error: 'bad-password', message: 'Password must be at least 6 characters.' }); return true; }
     const existing = await getAccount(username);
     if (existing) { sendJson(res, 200, { error: 'taken', message: 'That username is taken.' }); return true; }
-    await loadDevBans(); { const db = deviceBanned(req); if (db) { sendJson(res, 200, { error: 'banned', message: bannedMsg(db) }); return true; } }
+    await loadDevBans(); { const db = deviceBanned(req, true); if (db) { sendJson(res, 200, { error: 'banned', message: bannedMsg(db) }); return true; } }
     const acct = makeAccount(username, password);
     const recoveryCode = issueRecovery(acct);
     await putAccount(acct); indexName(acct.username);
@@ -512,6 +516,7 @@ export async function handleAuth(url, req, res) {
       return true;
     }
     if (password.length < 6 || password.length > 100) { sendJson(res, 200, { error: 'bad-password', message: 'This is a new account. Pick a password with at least 6 characters.' }); return true; }
+    { const db = deviceBanned(req, true); if (db && !(await roleForName(username))) { sendJson(res, 200, { error: 'banned', message: bannedMsg(db) }); return true; } }
     const made = makeAccount(username, password);
     const recoveryCode = issueRecovery(made);
     let fresh = false; try { fresh = await createAccountOnce(made); } catch (e) { fresh = false; }

@@ -234,15 +234,43 @@
   // answers on this network and load it again. Each server gets one try per page, so it never loops.
   var srvBad = {};
   async function srvFailed(t) {
-    var url = t && t.url; if (!url) return;
+    var url = t && t.url; if (!url || t.gaveUp === url) return;
     t.tried = t.tried && t.tried.url === url ? t.tried : { url: url, list: {} };
     t.tried.list[SRV.url] = 1; srvBad[SRV.url] = (srvBad[SRV.url] || 0) + 1;
-    var left = SERVERS.filter(function (x) { return !t.tried.list[x.url]; });
-    var pings = await Promise.all(left.map(function (x) { return probe(x.url, 3500); }));
-    var ok = left.map(function (x, i) { return { x: x, ms: pings[i] }; }).filter(function (o) { return o.ms >= 0; })
-      .sort(function (a, b) { return (srvBad[a.x.url] || 0) - (srvBad[b.x.url] || 0) || (b.x.yt - a.x.yt) || a.ms - b.ms; });
-    if (!ok.length) { flash('That page couldn’t be reached through any proxy server on this network. Try another site, or try again in a minute.'); t.tried = null; return; }
-    useServer(ok[0].x, 'That server couldn’t load the page here, so Browse switched to ' + ok[0].x.name + '.');
+    var x = await findWorking(t.tried.list);
+    if (!x) { flash('That page couldn’t be reached through any proxy server on this network. Try another site, or try again in a minute.'); t.tried = null; t.gaveUp = url; return; }
+    t.tried.list[x.url] = 1;
+    flash('That server couldn’t load the page here, so Browse switched to ' + x.name + '.');
+    if (cur && cur.url) go(cur, cur.url);
+  }
+  // A server can answer the quick check above and still not pass any traffic (a school filter can cut it off
+  // once it starts, or the free server is overloaded). This loads a tiny real page through it to be sure.
+  function tunnelWorks(ms) {
+    return new Promise(function (ok) {
+      var to = setTimeout(function () { ok(false); }, ms || 7000);
+      try { new BareMux.BareClient().fetch('https://example.com/?sh=' + Date.now()).then(function (r) { clearTimeout(to); ok(!!r && r.status > 0 && r.status < 500); }, function () { clearTimeout(to); ok(false); }); }
+      catch (e) { clearTimeout(to); ok(false); }
+    });
+  }
+  // Try each server that answers on this network, best first, until one really loads pages. Stays put if none do.
+  var switching = null;
+  function findWorking(skip, why) {
+    if (switching) return switching;
+    switching = (async function () {
+      var was = SRV, left = SERVERS.filter(function (x) { return !(skip && skip[x.url]); });
+      var pings = await Promise.all(left.map(function (x) { return probe(x.url, 3500); }));
+      var ok = left.map(function (x, i) { return { x: x, ms: pings[i] }; }).filter(function (o) { return o.ms >= 0; })
+        .sort(function (a, b) { return (srvBad[a.x.url] || 0) - (srvBad[b.x.url] || 0) || (b.x.yt - a.x.yt) || a.ms - b.ms; });
+      for (var i = 0; i < ok.length; i++) {
+        var x = ok[i].x; WISP = x.url;
+        try { await conn.setTransport(BASE + 'libcurl/index.mjs', [{ websocket: WISP }]); } catch (e) { continue; }
+        if (await tunnelWorks(6000)) { SRV = x; store('sh_browse_srv', x.url); paintChip(); if (why && x !== was) flash(why + x.name + '.'); return x; }
+        srvBad[x.url] = (srvBad[x.url] || 0) + 1;
+      }
+      SRV = was; WISP = was.url; try { await conn.setTransport(BASE + 'libcurl/index.mjs', [{ websocket: WISP }]); } catch (e) {}
+      return null;
+    })().finally(function () { switching = null; });
+    return switching;
   }
   function ytBlocked() {
     ytBad[SRV.url] = 1;
@@ -299,11 +327,13 @@
       await pickServer();
       conn = new BareMux.BareMuxConnection(BASE + 'baremux/worker.js');
       await conn.setTransport(BASE + 'libcurl/index.mjs', [{ websocket: WISP }]);
-      var client = new BareMux.BareClient();   // wait until the tunnel answers the first time
+      var client = new BareMux.BareClient(), works = false;   // wait until the tunnel answers the first time
       for (var i = 0; i < 40; i++) {
-        try { await client.fetch('https://example.com/'); break; }
+        try { await client.fetch('https://example.com/'); works = true; break; }
         catch (e) { if (!/wasm not loaded/i.test(String(e && e.message || e))) break; await new Promise(function (r) { setTimeout(r, 300); }); }
       }
+      // The picked server connected but couldn't load a page on this network: find one that can, before the visitor sees an error.
+      if (!works) { var bad = {}; bad[SRV.url] = 1; srvBad[SRV.url] = (srvBad[SRV.url] || 0) + 1; await findWorking(bad); }
     })();
     sjReady.catch(function () { sjReady = null; });
     return sjReady;
@@ -422,7 +452,7 @@
 
   // ---------- open a page in a tab ----------
   function go(t, url) {
-    var me = ++t.run, t0 = performance.now(), loaded = false, stage = 0;
+    var me = ++t.run, t0 = performance.now(), loaded = false, stage = 0; t.gaveUp = null;
     t.url = url; t.title = ''; t.loading = true; remember(url);
     t.home.hidden = true; t.frame.hidden = false;
     startWarp(t); paintTab(t); if (t === cur) syncBar(); tunnel('LINKING');
@@ -449,6 +479,8 @@
     var ddg = /^https:\/\/(www\.)?duckduckgo\.com\/\?(.*&)?q=/.test(url) ? new URL(url).searchParams.get('q') : null;
     if (ddg) setTimeout(function () { if (me === t.run && !loaded) { go(t, 'https://search.brave.com/search?q=' + encodeURIComponent(ddg)); } }, 8000);
     var big = heavyName(url);
+    // Stuck with no error page: if the tunnel itself has stopped passing traffic, move to a server that works.
+    setTimeout(function () { if (me === t.run && !loaded && stage >= 1 && !switching) tunnelWorks(6000).then(function (ok) { if (!ok && me === t.run && !loaded) srvFailed(t); }); }, big ? 25000 : 14000);
     setTimeout(function () { if (me === t.run && !loaded) warpNote(t, 'Still loading. Big sites can take a while, so this is normal.', 'Reload', function () { go(t, url); }); }, 30000);
     setTimeout(function () { if (me === t.run && !loaded && stage >= 1) { loaded = true; t.loading = false; endWarp(t, t0); paintTab(t); if (t === cur) syncBar(); } }, 90000);   // never leave anyone stuck on the loader   // never leave anyone stuck on the loader
     if (t === cur) try { history.replaceState(null, '', '?u=' + encodeURIComponent(url)); } catch (e) {}

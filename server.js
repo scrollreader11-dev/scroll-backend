@@ -416,7 +416,7 @@ async function handlePresence(req, res) {
   if (!id) return sendJson(res, 400, { error: 'no id' });
   const nickname = a ? a.username : uniqueNick(cleanNick(String(body.nickname || 'Guest').slice(0, 40)), id);
 
-  const ban = banActive(ip);
+  const ban = a ? null : banActive(ip);
   if (ban) {
     players.delete(id);
     return sendJson(res, 200, { banned: true, reason: ban.reason || '', nickname });
@@ -2482,7 +2482,7 @@ async function chatSend(req, res) {
   if (!chat.messages[ch]) return sendJson(res, 400, { error: 'Unknown channel' });
   if (!content) return sendJson(res, 400, { error: 'Empty message' });
   const v = chatViewer(req);
-  if (banActive(clientIp(req))) return sendJson(res, 403, { error: 'You are banned.' });
+  if (!req._auth && banActive(clientIp(req))) return sendJson(res, 403, { error: 'You are banned.' });
   if (frozenActive(v.id)) return sendJson(res, 403, { error: 'You are timed out.' });
   const senderIp = clientIp(req);
   if (muted[senderIp] && (muted[senderIp].until === 0 || muted[senderIp].until > Date.now())) {
@@ -3179,11 +3179,15 @@ const httpServer = createServer(async (req, res) => {
  }
 });
 
+// Address bans only stop guests who aren't signed in. A whole school shares one address, so cutting off
+// every connection from it knocked everyone there out of Games, the casino and Discord. Signed-in
+// accounts are handled by account and device bans instead.
 httpServer.on('upgrade', (req, socket, head) => {
+  if (!banActive(clientIp(req))) return routeUpgrade(req, socket, head);
+  resolveSession(req).then((a) => a, () => null).then((a) => { if (a) routeUpgrade(req, socket, head); else { try { socket.destroy(); } catch {} } });
+});
+function routeUpgrade(req, socket, head) {
  try {
-  // Banned IPs can't use the proxy tunnel (respects timed-ban expiry).
-  const ip = clientIp(req);
-  if (banActive(ip)) { try { socket.destroy(); } catch {} return; }
   try { trackSocket((req.url || '').split('?')[0] || '/', socket); } catch {}
   // Skribbl draw & guess has its own WebSocket channel.
   if ((req.url || '').split('?')[0] === '/skribbl-ws') return handleSkribblUpgrade(req, socket, head);
@@ -3205,7 +3209,7 @@ httpServer.on('upgrade', (req, socket, head) => {
   if ((req.url || '').split('?')[0] === '/watch-ws') return handleWatchUpgrade(req, socket, head);
   wisp.routeRequest(req, socket, head);
  } catch (err) { try { console.error('upgrade error:', err && err.message); socket.destroy(); } catch (e) {} }
-});
+}
 httpServer.on('clientError', (err, socket) => { try { socket.destroy(); } catch (e) {} });
 
 const PORT = process.env.PORT || 8080;
