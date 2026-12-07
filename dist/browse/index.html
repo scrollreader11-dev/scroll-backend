@@ -230,6 +230,20 @@
   }
   function paintChip() { var b = $('chip').querySelector('b'); if (b) b.textContent = (SRV.name || 'Tunnel').toUpperCase(); $('chip').title = 'Proxy server: ' + SRV.name + '. Click to switch.'; }
   // YouTube said "confirm you're not a bot": go to the next server YouTube hasn't blocked yet.
+  // A page couldn't load through this server (school filters block some of them): move to the next one that
+  // answers on this network and load it again. Each server gets one try per page, so it never loops.
+  var srvBad = {};
+  async function srvFailed(t) {
+    var url = t && t.url; if (!url) return;
+    t.tried = t.tried && t.tried.url === url ? t.tried : { url: url, list: {} };
+    t.tried.list[SRV.url] = 1; srvBad[SRV.url] = (srvBad[SRV.url] || 0) + 1;
+    var left = SERVERS.filter(function (x) { return !t.tried.list[x.url]; });
+    var pings = await Promise.all(left.map(function (x) { return probe(x.url, 3500); }));
+    var ok = left.map(function (x, i) { return { x: x, ms: pings[i] }; }).filter(function (o) { return o.ms >= 0; })
+      .sort(function (a, b) { return (srvBad[a.x.url] || 0) - (srvBad[b.x.url] || 0) || (b.x.yt - a.x.yt) || a.ms - b.ms; });
+    if (!ok.length) { flash('That page couldn’t be reached through any proxy server on this network. Try another site, or try again in a minute.'); t.tried = null; return; }
+    useServer(ok[0].x, 'That server couldn’t load the page here, so Browse switched to ' + ok[0].x.name + '.');
+  }
   function ytBlocked() {
     ytBad[SRV.url] = 1;
     var next = SERVERS.filter(function (x) { return !ytBad[x.url] && x.yt; })[0] || SERVERS.filter(function (x) { return !ytBad[x.url]; })[0];
@@ -447,6 +461,8 @@
       var ti = t.frame.contentDocument && t.frame.contentDocument.title; if (ti) t.title = ti.slice(0, 80);
       if (real && /^https?:/.test(real)) logPage(real, t.title);
       var d = t.frame.contentDocument, fr = d ? [d].concat([].slice.call(d.querySelectorAll('iframe')).map(function (f) { try { return f.contentDocument; } catch (e) { return null; } })) : [];
+      if (d && d.getElementById && d.getElementById('errorTrace') && !t.errSeen) { t.errSeen = true; setTimeout(function () { t.errSeen = false; }, 4000); srvFailed(t); }
+      else if (d && !d.getElementById('errorTrace') && t.tried && t.tried.url !== t.url) t.tried = null;
       if (!t.botSeen && fr.some(function (x) { return x && botCheck(x); })) { t.botSeen = true; setTimeout(function () { t.botSeen = false; }, 15000); ytBlocked(); }
     } catch (e) {}
     paintTab(t); if (t === cur) syncBar();
@@ -510,7 +526,7 @@
         var b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); if (x === SRV) b.className = 'on';
         b.innerHTML = '<span class="nm"></span>' + (x.yt ? '<span class="yt">YouTube</span>' : '') + '<span class="ms">…</span>';
         b.querySelector('.nm').textContent = x.name + (x === SRV ? ' (in use)' : '');
-        probe(x.url, 4000).then(function (ms) { b.querySelector('.ms').textContent = ms >= 0 ? ms + 'ms' : 'down'; if (ms < 0) b.style.opacity = '.5'; });
+        probe(x.url, 4000).then(function (ms) { b.querySelector('.ms').textContent = ms >= 0 ? ms + 'ms' : 'blocked here'; if (ms < 0) { b.style.opacity = '.5'; b.disabled = true; } });
         b.addEventListener('click', function () { closeMenu(); if (x !== SRV) useServer(x, 'Now using ' + x.name + '.'); });
         menu.appendChild(b);
       });
