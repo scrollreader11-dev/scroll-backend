@@ -35,6 +35,63 @@
     load(); var t = setInterval(function () { if (!alive(host)) { clearInterval(t); return; } if (!document.hidden) load(); }, 4000);
   };
 
+  // ---------- Browse history (owners and co-owners) ----------
+  P.browse = function (host) {
+    var list = h('div'), q = inp('Search a username, word or site (example: minecraft)'), head = h('div', { class: 'hint', style: 'margin:6px 0 10px' });
+    var flagBtn = btn('Flagged only', function () { showFlagged(); }), allBtn = btn('Everyone', function () { q.value = ''; showPlayers(); });
+    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') showPlayers(); });
+    host.appendChild(card('Browse history', 'What players searched for and the sites they opened in Browse, for the last 14 days. Only owners and co-owners can see this. Players are told on the Browse page that it is saved.', [
+      h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:200px' }, q), btn('Search', function () { showPlayers(); }), allBtn, flagBtn]), head, list]));
+    function when(ms) { return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+    function host_(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
+    function entryRow(e, who) {
+      var red = e.f ? 'background:rgba(255,80,80,.12);border-color:rgba(255,80,80,.45)' : '';
+      return h('div', { style: 'display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:9px 12px;border:1px solid var(--line,rgba(255,255,255,.08));border-radius:10px;margin-bottom:6px;' + red }, [
+        h('div', { class: 'ss', text: when(e.at) }),
+        h('div', { style: 'min-width:0' }, [
+          h('div', { style: 'font-weight:600;overflow-wrap:anywhere' }, [e.f ? h('span', { text: '⚠ Flagged  ', style: 'color:#ff8080' }) : null, (who ? who + ' · ' : '') + (e.k === 'search' ? 'Searched: “' + e.q + '”' : (e.t || host_(e.u)))]),
+          h('div', { class: 'ss', style: 'overflow-wrap:anywhere;user-select:all', text: e.u })
+        ])
+      ]);
+    }
+    function showPlayers() {
+      Hub.clear(list); list.appendChild(K.loading()); head.textContent = '';
+      Hub.api('/api/admin/browse?q=' + encodeURIComponent(q.value.trim())).then(function (r) {
+        Hub.clear(list); if (!r || !r.ok) { list.appendChild(empty((r && r.message) || 'Could not load Browse history.')); return; }
+        head.textContent = r.rows.length ? (q.value.trim() ? r.rows.length + ' players matched.' : r.rows.length + ' players used Browse. Players with flagged searches are first.') : '';
+        if (!r.rows.length) { list.appendChild(empty(q.value.trim() ? 'Nothing matched.' : 'Nobody has used Browse yet.')); return; }
+        r.rows.forEach(function (x) {
+          var b = h('button', { type: 'button', class: 'adm-row', style: 'width:100%;justify-content:space-between;text-align:left;padding:10px 12px;border:1px solid var(--line,rgba(255,255,255,.08));border-radius:10px;margin-bottom:6px;background:transparent;color:inherit;cursor:pointer' }, [
+            h('div', {}, [h('b', { text: x.name }), h('div', { class: 'ss', text: x.count + ' pages · ' + x.searches + ' searches · last ' + when(x.last) + (x.hits ? ' · ' + x.hits + ' matches' : '') })]),
+            x.flagged ? h('span', { text: '⚠ ' + x.flagged + ' flagged', style: 'color:#ff8080;font-weight:700;white-space:nowrap' }) : h('span')
+          ]);
+          b.addEventListener('click', function () { showUser(x.name); }); list.appendChild(b);
+        });
+      });
+    }
+    function showUser(name) {
+      Hub.clear(list); list.appendChild(K.loading());
+      Hub.api('/api/admin/browse?user=' + encodeURIComponent(name)).then(function (r) {
+        Hub.clear(list); if (!r || !r.ok) { list.appendChild(empty((r && r.message) || 'Could not load.')); return; }
+        var f = q.value.trim().toLowerCase(), items = f && f !== name.toLowerCase() ? r.items.filter(function (e) { return (e.u + ' ' + e.t + ' ' + e.q).toLowerCase().indexOf(f) >= 0; }) : r.items;
+        head.textContent = name + ': ' + items.length + ' of ' + r.items.length + ' entries, newest first.';
+        list.appendChild(h('div', { style: 'margin-bottom:10px' }, btn('← All players', showPlayers)));
+        if (!items.length) list.appendChild(empty('Nothing here.'));
+        items.forEach(function (e) { list.appendChild(entryRow(e)); });
+      });
+    }
+    function showFlagged() {
+      Hub.clear(list); list.appendChild(K.loading());
+      Hub.api('/api/admin/browse?flagged=1').then(function (r) {
+        Hub.clear(list); if (!r || !r.ok) { list.appendChild(empty((r && r.message) || 'Could not load.')); return; }
+        head.textContent = r.items.length ? r.items.length + ' flagged searches and pages, newest first. A flag only means it matched a word list, so check before acting.' : '';
+        if (!r.items.length) list.appendChild(empty('Nothing flagged.'));
+        r.items.forEach(function (e) { list.appendChild(entryRow(e, e.name)); });
+      });
+    }
+    showPlayers();
+  };
+
   // ---------- Server log ----------
   P.logs = function (host) {
     var out = h('pre', { class: 'logbox', tabindex: '0', 'aria-label': 'Server log' }), head = h('div', { class: 'hint' }), since = 0, paused = false, lvl = sel([['all', 'Everything'], ['warn', 'Warnings and errors'], ['error', 'Errors only']], 'all'), lines = [];

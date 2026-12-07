@@ -36,6 +36,7 @@ import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
 import { relinkAccount, accountId, setOldAccountHook } from './auth.js';
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
+import { logBrowse, browseOverview, browseOf, browseFlagged, flushBrowseLog } from './browselog.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
@@ -2187,7 +2188,7 @@ function unreadCount(uid, friendId) {
   let n = 0; for (const m of msgs) if (m.from === friendId && m.at > last) n++;
   return n;
 }
-for (const sig of ['SIGTERM', 'SIGINT']) { try { process.on(sig, () => { socialFlush().catch(() => {}); }); } catch (e) {} }
+for (const sig of ['SIGTERM', 'SIGINT']) { try { process.on(sig, () => { socialFlush().catch(() => {}); flushBrowseLog().catch(() => {}); }); } catch (e) {} }
 
 function isOnline(id) { const p = players.get(id); return !!(p && Date.now() - p.lastSeen < PLAYER_TTL); }
 function friendBrief(x) {
@@ -2983,6 +2984,23 @@ const httpServer = createServer(async (req, res) => {
     catch (e) { return sendJson(res, 500, { error: 'backup-failed', message: e.message }); }
   }
   // Bring back old data from the RDB file Upstash lets you download (free) while the old database is locked.
+  // Browse history: the Browse page reports searches and page visits; owners and co-owners can read them.
+  if (url === '/api/browse/log' && req.method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const who = await resolveSession(req).catch(() => null);
+    const c = parseCookies(req);
+    const name = who ? who.username : 'guest-' + String(c.sh_cid || clientIp(req)).replace(/[^a-zA-Z0-9]/g, '').slice(-8);
+    logBrowse(name, body.items).catch(() => {});
+    return sendJson(res, 200, { ok: true });
+  }
+  if (url === '/api/admin/browse' && req.method === 'GET') {
+    const who = await resolveSession(req).catch(() => null);
+    if (!who || (who.role !== 'owner' && who.role !== 'coowner')) return sendJson(res, 403, { error: 'owner only', message: 'Only owners and co-owners can see Browse history.' });
+    const q = new URL(req.url, 'http://x').searchParams;
+    if (q.get('user')) return sendJson(res, 200, { ok: true, user: q.get('user'), items: await browseOf(q.get('user')) });
+    if (q.get('flagged')) return sendJson(res, 200, { ok: true, items: await browseFlagged() });
+    return sendJson(res, 200, { ok: true, rows: await browseOverview(q.get('q') || '') });
+  }
   if (url === '/api/admin/oldrdb' && req.method === 'POST') {
     const who = await resolveSession(req).catch(() => null);
     if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });

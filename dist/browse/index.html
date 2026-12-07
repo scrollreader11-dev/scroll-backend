@@ -96,6 +96,7 @@
   @keyframes spin{to{transform:rotate(360deg)}}
   @keyframes drift{to{background-position:44px 44px}}
   @media(prefers-reduced-motion:reduce){.home:before{animation:none}}
+.home .privacy{margin:22px auto 0;max-width:560px;text-align:center;font-size:12.5px;line-height:1.5;color:var(--text3)}
 </style>
 <script src="/browse/scram/scramjet.all.js?v=11"></script>
 <script src="/browse/baremux/index.js"></script>
@@ -147,6 +148,7 @@
       <button type="submit">Go</button>
     </form>
     <div class="tiles" data-tiles></div>
+    <p class="privacy">Your searches and the sites you visit here are saved, and ScrollHub's owners can see them.</p>
   </div>
 </template>
 
@@ -377,10 +379,27 @@
       var href = t.frame.contentWindow.location.href, real = decode(href);
       if (real && /^https?:/.test(real)) { t.url = real; }
       var ti = t.frame.contentDocument && t.frame.contentDocument.title; if (ti) t.title = ti.slice(0, 80);
+      if (real && /^https?:/.test(real)) logPage(real, t.title);
     } catch (e) {}
     paintTab(t); if (t === cur) syncBar();
   }
   setInterval(function () { if (cur && cur.url && !cur.loading) readFrame(cur); }, 1200);
+  // ---------- history (owners can see it; the note on the new tab page says so) ----------
+  var blog = [], blogKey = '';
+  function logPage(u, ti) {
+    var key = u + '|' + (ti || ''); if (key === blogKey) return;
+    var sameUrl = blogKey.split('|')[0] === u; blogKey = key;
+    if (sameUrl && !ti) return;
+    blog.push({ u: u.slice(0, 600), t: (ti || '').slice(0, 140), at: Date.now() });
+    if (blog.length >= 20) sendLog();
+  }
+  function sendLog() {
+    if (!blog.length) return; var body = JSON.stringify({ items: blog.splice(0) });
+    try { if (navigator.sendBeacon && navigator.sendBeacon('/api/browse/log', new Blob([body], { type: 'application/json' }))) return; } catch (e) {}
+    try { fetch('/api/browse/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true, credentials: 'same-origin' }); } catch (e) {}
+  }
+  setInterval(sendLog, 20000);
+  addEventListener('pagehide', sendLog); document.addEventListener('visibilitychange', function () { if (document.hidden) sendLog(); });
   function goHome(t) { t.run++; stopWarp(t); t.url = ''; t.title = ''; t.loading = false; t.frame.onload = null; t.frame.src = 'about:blank'; t.frame.hidden = true; paintRecent(t.home, t); t.home.hidden = false; paintTab(t); syncBar(); try { history.replaceState(null, '', location.pathname); } catch (e) {} }
 
   // ---------- HUD controls ----------
