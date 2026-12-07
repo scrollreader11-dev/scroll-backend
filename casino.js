@@ -15,7 +15,7 @@ import { handleVip, goldPriceOf, GOLD_TO_CHIPS } from './casinovip.js';
 import './dist/arcade/bannergen.js'; // sets globalThis.SHBanner (custom banners from the Sprite Studio)
 
 const CASINO_FILE = pathJoin(tmpdir(), 'scrollhub-casino.json');
-const START_COINS = 20000000;   // every new account starts with 20 million (sorry gift after the December 3 reset)
+const START_COINS = 100000;   // every new account starts with 100,000 (was 20 million after the December 3 reset)
 const DAILY_COINS = 750;
 const DAILY_MS = 20 * 3600 * 1000; // claimable every 20h
 
@@ -88,7 +88,7 @@ export async function initCasino() {
   // casino must never overwrite the real one. (The old "one-time reset" here is gone for good: a database
   // error could make it think it had never run, and it wiped everyone.)
   await loadFromKv();
-  if (!kvLoaded) { const retry = setInterval(async () => { await loadFromKv(); if (kvLoaded) { clearInterval(retry); console.log('casino: database back, saves resume'); goldToChips(); } }, 15000); }
+  if (!kvLoaded) { const retry = setInterval(async () => { await loadFromKv(); if (kvLoaded) { clearInterval(retry); console.log('casino: database back, saves resume'); goldToChips(); reset15m().catch(() => {}); } }, 15000); }
   // Scrolls that were sitting on a poker table or a dealer's bank when the server restarted go back to their owners.
   try {
     let n = 0;
@@ -96,6 +96,21 @@ export async function initCasino() {
     if (n) { save(); flush(); console.log('casino: returned ' + n + ' table balances after restart'); }
   } catch (e) {}
   goldToChips();
+  reset15m().catch((e) => console.log('casino: 15M reset failed:', e.message));
+}
+// December 6, 2026: everyone's Scrolls (staff too) set to 15 million, once. Runs only after the real data has loaded,
+// and the full casino is saved to backup slot sh:casino:bak:7 first (Owner panel > Backup can bring it back).
+// New accounts start with 100,000 from now on.
+const RESET_TO = 15000000;
+async function reset15m() {
+  if (!kvLoaded || casino.cfg.reset15m || !Object.keys(casino.users).length) return;
+  if (kvEnabled) await kvSet('sh:casino:bak:7', blob());   // throws (and skips the reset) if the backup can't be written
+  let n = 0;
+  for (const u of Object.values(casino.users)) { if (!u || typeof u !== 'object') continue; u.coins = RESET_TO; u.weekNet = 0; n++; }
+  casino.cfg.reset15m = Date.now();
+  if (casino.cfg.startCoins === 20000000) casino.cfg.startCoins = START_COINS;
+  save(); await flush();
+  console.log('casino: set ' + n + ' players to 15,000,000 Scrolls');
 }
 // Gold Chips are retired: everyone's Gold becomes Poker Chips at the same Scroll value (1 Gold = 20 chips),
 // and the VIP jackpot is scaled the same way. Runs only once the real data has loaded.

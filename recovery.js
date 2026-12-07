@@ -108,7 +108,7 @@ function planKey(k, type, oldV, newV, ctx) {
       if (Array.isArray(ng.members) && Array.isArray(og.members)) ng.members = [...new Set([...ng.members, ...og.members].map((x) => (typeof x === 'string' ? x : JSON.stringify(x))))].map((x) => (x[0] === '{' ? J(x) : x));
     }
     n.messages = n.messages || {}; ctx.stats.messages += mergeMsgMap(n.messages, o.messages, 400);
-    n.dms = n.dms || {}; ctx.stats.messages += mergeMsgMap(n.dms, o.dms, 400);
+    n.dms = n.dms || {}; for (const [id, d] of Object.entries(o.dms || {})) if (!n.dms[id] || Array.isArray(n.dms[id])) n.dms[id] = d;   // DM records (who is in it), not messages
     n.channelIndex = n.channelIndex || {}; addMissing(n.channelIndex, o.channelIndex);
     n.userGuilds = n.userGuilds || {}; for (const [u, ids] of Object.entries(o.userGuilds || {})) n.userGuilds[u] = [...new Set([...(n.userGuilds[u] || []), ...(ids || [])])];
     n.rev = n.rev || {}; addMissing(n.rev, o.rev); n.mutes = n.mutes || {}; addMissing(n.mutes, o.mutes);

@@ -61,10 +61,45 @@ export async function initDiscord(deps) {
       });
     }
   } catch (e) { console.log('discord load failed:', e.message); }
+  try { repairData(); } catch (e) { console.log('discord repair failed:', e.message); }
   ensureGlobal();
   ensureModHQ();
   ensureVoiceChannels();
   setInterval(flush, 60000);
+}
+// Old data merged back after the reset could arrive in other shapes (DMs became empty lists, servers missing
+// fields). Put everything back into the shape the rest of this file expects, so one bad record can't break Discord.
+function repairData() {
+  let fixed = 0;
+  for (const [id, g] of Object.entries(dc.guilds)) {
+    if (!g || typeof g !== 'object' || Array.isArray(g)) { delete dc.guilds[id]; fixed++; continue; }
+    g.id = g.id || id;
+    if (!Array.isArray(g.memberIds)) { g.memberIds = (Array.isArray(g.members) ? g.members : []).map((m) => (typeof m === 'string' ? m : m && (m.id || m.uid))).filter(Boolean); fixed++; }
+    g.memberIds = [...new Set(g.memberIds.filter((u) => typeof u === 'string'))];
+    if (!Array.isArray(g.channels)) { g.channels = []; fixed++; }
+    g.channels = g.channels.filter((c) => c && c.id);
+    if (!g.channels.some((c) => c.type === 'text')) { const cid = g.id + '_general'; g.channels.unshift({ id: cid, name: 'general', type: 'text', topic: '' }); fixed++; }
+    for (const c of g.channels) { c.type = c.type || 'text'; c.name = c.name || 'channel'; if (!dc.channelIndex[c.id]) { dc.channelIndex[c.id] = { guildId: g.id, type: c.type }; fixed++; } if (c.type === 'text' && !Array.isArray(dc.messages[c.id])) dc.messages[c.id] = []; }
+    if (!g.invites || typeof g.invites !== 'object') g.invites = {};
+    if (!g.names || typeof g.names !== 'object') g.names = {};
+    g.name = g.name || 'Server';
+    for (const u of g.memberIds) { const l = dc.userGuilds[u] = Array.isArray(dc.userGuilds[u]) ? dc.userGuilds[u] : []; if (!l.includes(g.id)) { l.push(g.id); fixed++; } }
+  }
+  for (const u of Object.keys(dc.userGuilds)) { if (!Array.isArray(dc.userGuilds[u])) dc.userGuilds[u] = []; dc.userGuilds[u] = dc.userGuilds[u].filter((gid) => dc.guilds[gid]); }
+  // DMs: the id is 'dm:<user>:<user>', so the two people can always be rebuilt from it; names come from their messages.
+  for (const [id, d] of Object.entries(dc.dms)) {
+    if (d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.userIds) && d.userIds.length === 2) continue;
+    const ids = String(id).startsWith('dm:') ? String(id).slice(3).split(':') : [];
+    if (ids.length !== 2) { delete dc.dms[id]; fixed++; continue; }
+    const msgs = Array.isArray(dc.messages[id]) ? dc.messages[id] : [], otherName = {};
+    for (const m of msgs) if (m && m.uid && m.name) otherName[m.uid] = m.name;
+    const last = msgs.length ? msgs[msgs.length - 1].ts : Date.now();
+    dc.dms[id] = { id, userIds: ids, ts: (d && d.ts) || last, otherName: Object.assign({}, d && d.otherName, otherName) };
+    fixed++;
+  }
+  for (const k of Object.keys(dc.messages)) if (!Array.isArray(dc.messages[k])) { dc.messages[k] = []; fixed++; }
+  if (!dc.settings || typeof dc.settings !== 'object') dc.settings = { defaultGuild: '' };
+  if (fixed) { console.log('discord: repaired ' + fixed + ' records'); markDirty(); }
 }
 // Every server should have somewhere to talk. Servers that lost (or never had) a voice channel get one.
 function ensureVoiceChannels() {
@@ -364,7 +399,7 @@ export async function handleDiscord(url, req, res) {
     syncModHQ(me);
     const gids = dc.userGuilds[me.id] || [];
     const guilds = gids.map((id) => dc.guilds[id]).filter(Boolean).map(guildPublic);
-    const dms = Object.values(dc.dms).filter((d) => d.userIds.includes(me.id)).map((d) => {
+    const dms = Object.values(dc.dms).filter((d) => d && Array.isArray(d.userIds) && d.userIds.includes(me.id)).map((d) => {
       const other = d.userIds.find((u) => u !== me.id) || me.id;
       const msgs = dc.messages[d.id] || [];
       const oc = cosFull(other);
