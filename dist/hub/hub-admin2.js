@@ -295,7 +295,7 @@
   // ---------- Submissions: things players made in the Sprite Studio and the map builder ----------
   P.subs = function (host) {
     var CH = '0123456789abcdefghijklmnopqrstuv', RAR = [['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['epic', 'Epic'], ['legendary', 'Legendary'], ['mythic', 'Mythic']];
-    var KIND = { sprite: 'Sprite Studio', map: 'Map builder' }, TYPE = { skin: 'Gim', hat: 'Hat', acc: 'Accessory', banner: 'Banner', tag: 'Name tag' };
+    var KIND = { sprite: 'Sprite Studio', map: 'Map builder' }, TYPE = { skin: 'Gim', hat: 'Hat', acc: 'Accessory', pet: 'Pet', banner: 'Banner', tag: 'Name tag' };
     var pend = h('div'), hist = h('div'), bulk = h('div', { class: 'adm-row wrap', style: 'margin-bottom:10px' }), blockBox = h('div'), trustBox = h('div'), cur = { pending: [], blocked: [], trusted: [] };
     host.appendChild(card('Waiting for you', 'Everything players send from the Sprite Studio and the map builder lands here first. Nothing reaches the shop or the game until you approve it. Approved gims, hats and tags go straight onto the maker\u2019s profile.', [bulk, pend]));
     host.appendChild(card('Trusted makers', 'What these players send goes live right away, with no waiting. You still see it under Recent decisions and can remove it any time. Blocking a player removes their trust.', trustBox));

@@ -105,7 +105,46 @@
         '<button class="btn gold" data-case="' + id + '">Open — 📜 ' + fmt(c.price) + '</button>';
       row.appendChild(d);
     });
+    var pc = state.petCase;
+    if (pc) {
+      var d2 = document.createElement('div'); d2.className = 'casebox';
+      d2.innerHTML = '<div class="ic">🐾</div><h3>' + esc(pc.name) + '</h3><div class="hint" style="margin:4px 0">Always a pet. Dragons, Unicorns and Phoenixes live here.</div>' +
+        '<div class="hint" style="margin:0 0 8px;font-size:12px">' + pc.odds.map(function (o) { return '<span style="color:' + (RAR[o[0]] || '#fff') + '">' + o[0] + ' ' + o[1] + '%</span>'; }).join(' · ') + '<br>Already have it? You get Scrolls back instead.</div>' +
+        '<button class="btn gold" data-petcase="1">Open — 📜 ' + fmt(pc.price) + '</button>';
+      row.appendChild(d2);
+      d2.querySelector('[data-petcase]').onclick = openPetCase;
+    }
     row.querySelectorAll('[data-case]').forEach(function (b) { b.onclick = function () { openCase(b.dataset.case); }; });
+  }
+  // A strip of pets spins past and stops on the one you got.
+  function petsOf(r) { return state.store.filter(function (it) { return it.type === 'pet' && !it.custom && (!r || it.rarity === r); }); }
+  function openPetCase() {
+    var pc = state.petCase; if (opening || !pc) return;
+    if (state.profile.coins < pc.price) { toast('Not enough Scrolls'); return; }
+    opening = true; $('caseMsg').textContent = '';
+    api('petcase', {}).then(function (d) {
+      if (d.error) { opening = false; toast(errMsg(d.error)); return; }
+      if (state.profile) { state.profile.coins = Math.max(0, state.profile.coins - pc.price); setProfile(state.profile); }
+      var strip = $('strip'), reveal = $('reveal'); reveal.style.display = 'block';
+      var all = petsOf(), items = [];
+      for (var i = 0; i < 40; i++) { var rr = Math.random() * 100, tier = rr < 50 ? 'common' : rr < 78 ? 'uncommon' : rr < 92 ? 'rare' : rr < 98 ? 'epic' : 'legendary', pool = petsOf(tier); items.push(pool[(Math.random() * pool.length) | 0] || all[0]); }
+      items[36] = { value: d.item.value, label: d.item.label, rarity: d.item.r };
+      strip.style.transition = 'none'; strip.style.transform = 'translateX(0)';
+      strip.innerHTML = items.map(function (it) { return '<div class="slot" style="color:' + (RAR[it.rarity] || '#fff') + ';flex-direction:column;font-size:10px"><canvas width="64" height="56" style="width:64px;height:56px"></canvas>' + esc(it.label.replace(/ \(.*\)$/, '')) + '</div>'; }).join('');
+      var A = SC.art, cvs = strip.querySelectorAll('canvas');
+      function paint(t) { for (var j = 0; j < cvs.length; j++) { var c = cvs[j].getContext('2d'); c.clearRect(0, 0, 64, 56); if (A && A.drawPet) { c.save(); c.translate(32, 48); c.scale(1.3, 1.3); A.drawPet(c, 0, 0, items[j].value, { t: t + j, dir: 1, noShadow: true }); c.restore(); } } }
+      var t0 = performance.now(), spin = true; (function loop() { if (!spin) return; paint((performance.now() - t0) / 1000); requestAnimationFrame(loop); })();
+      var slotW = 88, target = 36 * slotW - (reveal.clientWidth / 2) + slotW / 2;
+      requestAnimationFrame(function () { requestAnimationFrame(function () { strip.style.transition = 'transform 4s cubic-bezier(.12,.8,.2,1)'; strip.style.transform = 'translateX(' + (-target) + 'px)'; }); });
+      setTimeout(function () {
+        opening = false; setTimeout(function () { spin = false; }, 6000);
+        api('me').then(function (mm) { if (mm && mm.profile) setProfile(mm.profile); });
+        var m = $('caseMsg'); m.className = 'msg';
+        var tag = '<span style="color:' + (RAR[d.item.r] || '#fff') + '">' + d.item.r.toUpperCase() + '</span> ';
+        if (d.dup) { m.innerHTML = tag + esc(d.item.label) + ' again! You already have one, so you got 📜 ' + fmt(d.back) + ' back.'; m.classList.add('lose'); }
+        else { m.innerHTML = tag + 'New pet: ' + esc(d.item.label) + '! Put it on in the Wardrobe 👕'; m.classList.add('win'); if (SC.fx) SC.fx(['legendary', 'mythic'].indexOf(d.item.r) >= 0 ? 'confetti' : 'money'); }
+      }, 4200);
+    });
   }
   var opening = false;
   function openCase(id) {

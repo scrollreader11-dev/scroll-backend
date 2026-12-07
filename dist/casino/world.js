@@ -310,7 +310,7 @@
 
   function lookFromProfile(p) {
     var L = p.look || {}, out = {};
-    ['skin', 'body', 'hat', 'acc', 'trail'].forEach(function (k) { var it = L[k] && storeById[L[k]]; out[k] = it ? it.value : (k === 'skin' ? 'gim' : k === 'body' ? '#3fa9ff' : ''); });
+    ['skin', 'body', 'hat', 'acc', 'trail', 'pet'].forEach(function (k) { var it = L[k] && storeById[L[k]]; out[k] = it ? it.value : (k === 'skin' ? 'gim' : k === 'body' ? '#3fa9ff' : ''); });
     return out;
   }
   function onDance(x, y) { return tileAt(Math.floor(x / T), Math.floor((y - 4) / T)) === 'd'; }
@@ -653,11 +653,14 @@
 
   // ================================================================ PREVIEWS (shop / wardrobe cards)
   var previews = [];
-  function lookWith(it) { var L = Object.assign({}, me.look); if (it && ['skin', 'body', 'hat', 'acc', 'trail'].indexOf(it.type) >= 0) L[it.type] = it.value; return L; }
+  function lookWith(it) { var L = Object.assign({}, me.look); if (it && ['skin', 'body', 'hat', 'acc', 'trail', 'pet'].indexOf(it.type) >= 0) L[it.type] = it.value; return L; }
   function drawItemPreview(c, it, W, H, t, pp) {
     c.clearRect(0, 0, W, H);
     var k = W / 96; c.save(); c.scale(k, k);
     if (!it) { A.label(c, '∅', 48, 48, { size: 30, color: '#a9a3d6', stroke: false }); A.label(c, 'None', 48, 76, { size: 12, color: '#a9a3d6', stroke: false }); }
+    else if (it.type === 'pet') {
+      c.save(); c.translate(48, 88); c.scale(1.5, 1.5); if (A.drawPet) A.drawPet(c, 0, 0, it.value, { t: t, dir: 1, moving: (t % 4) < 1.2, seed: 1 }); c.restore();
+    }
     else if (['skin', 'body', 'hat', 'acc', 'trail'].indexOf(it.type) >= 0) {
       var L = lookWith(it);
       if (it.type === 'trail') { if (Math.random() < 0.5) A.spawnTrail(pp, it.value, 30 + Math.random() * 12, 86, t); A.drawParticles(c, pp, 1 / 30); }
@@ -690,18 +693,18 @@
   function addPreview(cv2, it) { var pp = [], c = cv2.getContext('2d'); var o = { cv: cv2, draw: function (t) { drawItemPreview(c, it, cv2.width, cv2.height, t, pp); } }; previews.push(o); o.draw(tnow); }
 
   // ================================================================ SHOP
-  var SHOP_TABS = [['skin', 'Characters'], ['body', 'Colors'], ['hat', 'Hats'], ['acc', 'Accessories'], ['trail', 'Trails'], ['emote', 'Emotes'], ['tag', 'Name Tags'], ['color', 'Name Colors'], ['profile', 'Profile FX']];
-  var SHOP_HINT = { skin: 'Your character. Free ones are ready to wear — rarer ones are fancier.', body: 'Paint your character. Gold, Chrome, Lava, Galaxy and Rainbow are animated.', hat: 'Hats show up on your character for everyone to see.', acc: 'Glasses, chains, capes, wings and more.', trail: 'Leave something behind wherever you walk.', emote: 'Pop an emote over your head with T or the number keys.', tag: 'A title shown above your name — in the casino and in chat.', color: 'Color your name — in the casino and in chat.', profile: 'Profile banners, avatar rings and title effects for your ScrollHub profile.' };
+  var SHOP_TABS = [['skin', 'Characters'], ['body', 'Colors'], ['hat', 'Hats'], ['acc', 'Accessories'], ['trail', 'Trails'], ['pet', 'Pets'], ['emote', 'Emotes'], ['tag', 'Name Tags'], ['color', 'Name Colors'], ['profile', 'Profile FX']];
+  var SHOP_HINT = { pet: 'Pets follow you around the casino. Dragons, Unicorns and the mythic pets only come from the Pet Case at the case counter.', skin: 'Your character. Free ones are ready to wear — rarer ones are fancier.', body: 'Paint your character. Gold, Chrome, Lava, Galaxy and Rainbow are animated.', hat: 'Hats show up on your character for everyone to see.', acc: 'Glasses, chains, capes, wings and more.', trail: 'Leave something behind wherever you walk.', emote: 'Pop an emote over your head with T or the number keys.', tag: 'A title shown above your name — in the casino and in chat.', color: 'Color your name — in the casino and in chat.', profile: 'Profile banners, avatar rings and title effects for your ScrollHub profile.' };
   var shopTab = 'skin';
-  function owns(it) { var p = state.profile; return !!p && ((it.price === 0 && !it.staff && !it.gold) || p.inventory.indexOf(it.id) >= 0); }
+  function owns(it) { var p = state.profile; return !!p && ((it.price === 0 && !it.staff && !it.gold && !it.caseOnly) || p.inventory.indexOf(it.id) >= 0); }
   function isEquipped(it) {
     var p = state.profile; if (!p) return false; var L = p.look || {};
-    if (['skin', 'body', 'hat', 'acc', 'trail'].indexOf(it.type) >= 0) return L[it.type] === it.id;
+    if (['skin', 'body', 'hat', 'acc', 'trail', 'pet'].indexOf(it.type) >= 0) return L[it.type] === it.id;
     if (it.type === 'tag') return p.tag === it.label; if (it.type === 'color') return p.color === it.value;
     if (it.type === 'banner') return p.banner === it.value; if (it.type === 'avatar') return p.avatarFx === it.value; if (it.type === 'titlefx') return p.titleFx === it.value;
     return false;
   }
-  function tabItems(tab) { return state.store.filter(function (it) { return tab === 'profile' ? (it.type === 'banner' || it.type === 'avatar' || it.type === 'titlefx') : it.type === tab; }).slice().sort(function (a, b) { return a.price - b.price; }); }
+  function tabItems(tab) { return state.store.filter(function (it) { return tab === 'profile' ? (it.type === 'banner' || it.type === 'avatar' || it.type === 'titlefx') : it.type === tab; }).slice().sort(function (a, b) { return (a.caseOnly ? 1e12 : a.price) - (b.caseOnly ? 1e12 : b.price); }); }
   function renderShop() {
     $('shopTabs').innerHTML = SHOP_TABS.map(function (t) { return '<button class="tab' + (t[0] === shopTab ? ' on' : '') + '" data-st="' + t[0] + '">' + t[1] + '</button>'; }).join('');
     $('shopTabs').querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { shopTab = b.dataset.st; renderShop(); sfx('click'); }; });
@@ -714,10 +717,11 @@
       if (it.type === 'emote') btn = own ? '<button class="own" disabled>✓ Owned</button>' : '<button data-buy="' + it.id + '"' + (coins < it.price ? ' disabled' : '') + '>Buy</button>';
       else if (eq) btn = '<button class="eq" data-eq="' + it.id + '">✓ Wearing</button>';
       else if (own) btn = '<button class="own" data-eq="' + it.id + '">Equip</button>';
+      else if (it.caseOnly) btn = '<button disabled>Pet Case only</button>';
       else btn = '<button data-buy="' + it.id + '"' + (coins < it.price ? ' disabled' : '') + '>Buy</button>';
       d.innerHTML = '<canvas width="' + Math.round(96 * DPR) + '" height="' + Math.round(96 * DPR) + '"></canvas>' +
         '<div class="nm">' + esc(it.label) + '</div><div class="rar" style="color:' + (SC.RAR[it.rarity] || '#fff') + '">' + it.rarity + '</div>' +
-        '<div class="price">' + (it.price === 0 ? 'FREE' : '📜 ' + fmt(it.price)) + '</div>' + btn;
+        '<div class="price">' + (it.caseOnly ? '📦 Pet Case' : it.price === 0 ? 'FREE' : '📜 ' + fmt(it.price)) + '</div>' + btn;
       g.appendChild(d); addPreview(d.querySelector('canvas'), it);
     });
     g.querySelectorAll('[data-buy]').forEach(function (b) { b.onclick = function () { buy(b.dataset.buy); }; });
@@ -733,11 +737,11 @@
     });
   }
   function equip(id) { api('equip', { itemId: id }).then(function (d) { if (d.error) { toast(SC.errMsg(d.error)); return; } SC.setProfile(d.profile); netSend({ t: 'look' }); sfx('pop'); }); }
-  var UNEQ = { hat: 'none-hat', acc: 'none-acc', trail: 'none-trail', tag: 'none-tag', color: 'none-color', banner: 'none-banner', avatar: 'none-avatarFx', titlefx: 'none-titlefx' };
+  var UNEQ = { hat: 'none-hat', acc: 'none-acc', trail: 'none-trail', pet: 'none-pet', tag: 'none-tag', color: 'none-color', banner: 'none-banner', avatar: 'none-avatarFx', titlefx: 'none-titlefx' };
   function unequip(it) { var k = UNEQ[it.type]; if (k) equip(k); }
 
   // ================================================================ WARDROBE
-  var WD_TABS = [['skin', 'Character'], ['body', 'Color'], ['hat', 'Hat'], ['acc', 'Accessory'], ['trail', 'Trail'], ['tag', 'Name Tag'], ['color', 'Name Color']];
+  var WD_TABS = [['skin', 'Character'], ['body', 'Color'], ['hat', 'Hat'], ['acc', 'Accessory'], ['trail', 'Trail'], ['pet', 'Pet'], ['tag', 'Name Tag'], ['color', 'Name Color']];
   var wdTab = 'skin', wdDir = 0, wdWalk = false, wdParts = [];
   $('wdRotL').onclick = function () { wdDir = [1, 3, 2, 0][wdDir]; };
   $('wdRotR').onclick = function () { wdDir = [2, 0, 3, 1][wdDir]; };
@@ -753,19 +757,20 @@
         if (wdWalk && me.look.trail && Math.random() < 0.6) A.spawnTrail(wdParts, me.look.trail, 110 - (wdDir === 2 ? 24 : wdDir === 1 ? -24 : 0), 200, t);
         if (wdWalk) wdParts.forEach(function (p) { p.x += (wdDir === 2 ? -1 : wdDir === 1 ? 1 : 0) * 2; p.y += (wdDir === 0 ? -1 : wdDir === 3 ? 1 : 0) * 2; });
         A.drawParticles(c, wdParts, 1 / 30);
+        if (me.look.pet && A.drawPet) { c.save(); c.translate(178, 218); c.scale(1.5, 1.5); A.drawPet(c, 0, 0, me.look.pet, { t: t, dir: -1, moving: wdWalk, seed: 2 }); c.restore(); }
         A.drawGim(c, 110, 205, me.look, { t: t, scale: 2.6, dir: wdDir, moving: wdWalk, walk: t * 12, blink: ((t % 4) < 0.12), noSeason: true });
         drawNameTag(c, 110, 205 - 2.6 * (me.look.hat ? 70 : 58), me.nick || 'You', me.cos, t, 1.1);
         c.restore();
       } });
     }
     var g = $('wdGrid'); g.innerHTML = '';
-    var items = tabItems(wdTab), canNone = ['hat', 'acc', 'trail', 'tag', 'color'].indexOf(wdTab) >= 0;
+    var items = tabItems(wdTab), canNone = ['hat', 'acc', 'trail', 'pet', 'tag', 'color'].indexOf(wdTab) >= 0;
     var list = (canNone ? [null] : []).concat(items.filter(owns), items.filter(function (it) { return !owns(it); }));
     list.forEach(function (it) {
       var d = document.createElement('div'), own = !it || owns(it), eq = it ? isEquipped(it) : !anyEquipped(wdTab);
       d.className = 'icard' + (own ? '' : ' locked') + (eq ? ' sel' : '');
       d.innerHTML = '<canvas width="' + Math.round(76 * DPR) + '" height="' + Math.round(76 * DPR) + '"></canvas><div class="nm" style="font-size:13px;min-height:28px">' + (it ? esc(it.label) : 'None') + '</div>' + (own ? '' : '<span class="lock">🔒</span><div class="price" style="font-size:12px">📜 ' + fmt(it.price) + '</div>');
-      d.onclick = function () { if (!it) { equip(UNEQ[wdTab]); return; } if (!own) { toast('Buy it at the Shop counter 🛍️'); return; } if (!isEquipped(it)) equip(it.id); };
+      d.onclick = function () { if (!it) { equip(UNEQ[wdTab]); return; } if (!own) { toast(it.caseOnly ? 'Win it from the Pet Case 📦' : 'Buy it at the Shop counter 🛍️'); return; } if (!isEquipped(it)) equip(it.id); };
       g.appendChild(d); addPreview(d.querySelector('canvas'), it);
     });
   }
@@ -777,7 +782,7 @@
     $('plInfo').innerHTML = p.cos && p.cos.tag ? '<span class="pill" style="display:inline-flex">' + esc(p.cos.tag) + '</span>' : '';
     var pc = $('plPrev'), c = pc.getContext('2d');
     previews = previews.filter(function (x) { return x.cv !== pc; });
-    previews.push({ cv: pc, draw: function (t) { c.clearRect(0, 0, pc.width, pc.height); c.save(); c.scale(pc.width / 180, pc.height / 200); A.drawGim(c, 90, 170, p.look, { t: t, scale: 2.1, dir: 0, blink: ((t % 4) < 0.12) }); c.restore(); } });
+    previews.push({ cv: pc, draw: function (t) { c.clearRect(0, 0, pc.width, pc.height); c.save(); c.scale(pc.width / 180, pc.height / 200); if (p.look && p.look.pet && A.drawPet) { c.save(); c.translate(150, 182); c.scale(1.3, 1.3); A.drawPet(c, 0, 0, p.look.pet, { t: t, dir: -1, seed: 3 }); c.restore(); } A.drawGim(c, 90, 170, p.look, { t: t, scale: 2.1, dir: 0, blink: ((t % 4) < 0.12) }); c.restore(); } });
     $('plTip').onclick = function () { SC.tipPlayer(p.cid, p.nick); };
     $('plWave').onclick = function () { sendEmote('emo_wave'); closePanel(); };
     $('plFlip').onclick = function () { SC.challenge(p.id, p.nick, 'flip'); };
@@ -1341,8 +1346,11 @@
       return;
     }
     var isMe = p === me, blink = ((tnow + (p.blinkSeed || 0)) % 4.2) < 0.12;
+    var pet = A.petFollow ? A.petFollow(p, performance.now()) : null, petO = pet && { t: tnow + pet.seed, dir: pet.face, moving: pet.moving, seed: pet.seed };
+    if (pet && pet.y <= p.y) A.drawPet(ctx, pet.x, pet.y, p.look.pet, petO);
     A.drawGim(ctx, p.x, p.y, p.look, { t: tnow + (p.blinkSeed || 0), dir: p.dir, moving: isMe ? p.mv : p.moving, walk: p.walk, blink: blink, dance: p.dance && !p.frozen, scale: p.scale > 1.01 || p.scale < 0.99 ? p.scale : null, alpha: p.leaving ? Math.max(0.15, 1 - (performance.now() - p.leaving) / 2500) : null });
     if (p.hammer || p.drink || p.frozen) A.playerProps(ctx, p, tnow, p.scale);
+    if (pet && pet.y > p.y) A.drawPet(ctx, pet.x, pet.y, p.look.pet, petO);
   }
   function drawOverlay(p) {
     if (p.vent) { var vp = ventPose(p); if (!vp || vp.hide || vp.clip != null) return; p = Object.assign({}, p, { x: vp.x, y: vp.y }); }
@@ -1688,7 +1696,7 @@
         if (d.error === 'no-id') nickGate();
         return;
       }
-      state.store = d.store || []; A.season = d.season == null ? 'xmas' : d.season; if (window.SHMusic) SHMusic.season(A.season); state.season = A.season; state.cases = d.cases || {}; state.dailyMs = d.dailyMs; state.nick = d.nick;
+      state.store = d.store || []; A.season = d.season == null ? 'xmas' : d.season; if (window.SHMusic) SHMusic.season(A.season); state.season = A.season; state.cases = d.cases || {}; state.petCase = d.petCase || null; state.dailyMs = d.dailyMs; state.nick = d.nick;
       state.store.forEach(function (it) { storeById[it.id] = it; });
       me.nick = d.nick || 'You';
       SC.setProfile(d.profile);

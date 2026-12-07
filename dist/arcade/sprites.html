@@ -133,7 +133,7 @@
 <header>
   <a class="b ghost" href="/arcade">⬅ Hub</a>
   <h1>🎨 Sprite Studio</h1>
-  <div class="seg" id="types"><button data-t="skin" class="on">🐾 Gim</button><button data-t="hat">🎩 Hat</button><button data-t="acc">✨ Accessory</button><button data-t="banner">🏳️ Banner</button><button data-t="tag">🏷️ Name Tag</button></div>
+  <div class="seg" id="types"><button data-t="skin" class="on">🐾 Gim</button><button data-t="hat">🎩 Hat</button><button data-t="acc">✨ Accessory</button><button data-t="pet">🐶 Pet</button><button data-t="banner">🏳️ Banner</button><button data-t="tag">🏷️ Name Tag</button></div>
   <button class="b gold" id="copyBtn" title="Start from any gim, hat or accessory in the game">📥 Copy any item</button>
   <div class="grow"></div>
 </header>
@@ -282,6 +282,7 @@
 </div></div>
 <div id="msg"></div>
 <script src="/casino/art.js?v=22"></script>
+<script src="/casino/pets.js?v=2"></script>
 <script src="/arcade/bannergen.js?v=1"></script>
 <script>
 (function () {
@@ -294,7 +295,7 @@
   var S = { type: 'skin', frame: 'front', tool: 'pen', color: '#3fa9ff', mirror: true, size: 1, guide: true, eyes: true, feet: true, smooth: false, editId: null, editType: null,
     data: null, layers: null, fi: 0, li: 0, fps: 6, fx: 'none', onion: true, undo: [], redo: [], recent: [], canEdit: false, items: [], sprites: {}, pdir: 'auto', hidden: [], makerMax: 100000,
     ban: { c1: '#ff6ec7', c2: '#7b5cff', c3: '#3fa9ff', angle: 135, style: 'stars', anim: 'shimmer', speed: 2, emoji: '', text: '', textColor: '#ffffff' }, tag: { text: '', fx: 'rainbow' } };
-  function isPix() { return S.type === 'skin' || S.type === 'hat' || S.type === 'acc'; }
+  function isPix() { return S.type === 'skin' || S.type === 'hat' || S.type === 'acc' || S.type === 'pet'; }
   function blank() { return new Array(N * N).fill(''); }
   function emptyArt() { S.layers = [{ name: 'Layer 1', vis: true }]; S.data = { front: [[blank()]], back: [[blank()]] }; S.fi = 0; S.li = 0; }
   emptyArt();
@@ -324,6 +325,7 @@
       gx.save(); gx.globalAlpha = 0.22; gx.fillStyle = '#c8b6ff';
       if (S.type === 'skin' || S.type === 'acc') { rrect(gx, 2 * cell, (S.type === 'acc' ? 3 : 2) * cell, 28 * cell, 29 * cell, 6 * cell); gx.fill();
         gx.globalAlpha = 0.35; gx.fillStyle = '#ffffff'; [[11, 13], [21, 13]].forEach(function (e) { if (S.type === 'acc' || !S.eyes) { gx.beginPath(); gx.ellipse((e[0] - 0.5) * cell, (e[1] + (S.type === 'acc' ? 1 : 0)) * cell, 3.6 * cell, 4.4 * cell, 0, 0, Math.PI * 2); gx.fill(); } }); }
+      if (S.type === 'pet') { gx.beginPath(); gx.ellipse(16 * cell, 20 * cell, 11 * cell, 10 * cell, 0, 0, Math.PI * 2); gx.fill(); gx.globalAlpha = 0.7; gx.fillStyle = '#fff'; gx.font = '700 ' + Math.max(10, cell * 0.9) + 'px Fredoka'; gx.textAlign = 'center'; gx.fillText('feet on the bottom row', 16 * cell, 31.4 * cell); }
       if (S.type === 'hat') { rrect(gx, 3 * cell, 27 * cell, 26 * cell, 10 * cell, 6 * cell); gx.fill(); gx.globalAlpha = 0.7; gx.fillStyle = '#fff'; gx.font = '700 ' + Math.max(10, cell * 0.9) + 'px Fredoka'; gx.textAlign = 'center'; gx.fillText('head goes here ↓', px / 2, 26 * cell); }
       gx.restore();
     }
@@ -400,7 +402,7 @@
   function shadeAt(j, dark) { var d = cur(), v = d[j]; if (!v || shadeAt.done[j]) return; shadeAt.done[j] = 1; d[j] = shadeHex(v, dark ? -0.16 : 0.16); }
   shadeAt.done = {};
   // every layer of every frame on both sides
-  function eachLayer(fn) { ['front', 'back'].forEach(function (side) { if (side === 'back' && S.type === 'acc') return; S.data[side].forEach(function (fr) { fr.forEach(function (d, li) { fn(d, li); }); }); }); }
+  function eachLayer(fn) { ['front', 'back'].forEach(function (side) { if (side === 'back' && (S.type === 'acc' || S.type === 'pet')) return; S.data[side].forEach(function (fr) { fr.forEach(function (d, li) { fn(d, li); }); }); }); }
   function mapAll(fn) { eachLayer(function (d) { for (var k = 0; k < d.length; k++) if (d[k]) d[k] = fn(d[k]); }); }
   function cellAt(e) { var r = gc.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / (r.width / N)), y = Math.floor((e.clientY - r.top) / (r.height / N)); return x < 0 || y < 0 || x >= N || y >= N ? -1 : y * N + x; }
   var down = false, last = -1, moveFrom = null;
@@ -500,6 +502,7 @@
   function shadeHex(h, a) { var n = parseInt(h.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, f = function (v) { return Math.round(a < 0 ? v * (1 + a) : v + (255 - v) * a); }; return '#' + [f(r), f(g), f(b)].map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); }
   function renderTpl() {
     var t = S.type === 'skin' ? [['🟦 Gim body', function () { tplBody(S.color, false); }], ['⚪ Round body', function () { tplBody(S.color, true); }]]
+      : S.type === 'pet' ? [['⚪ Round pet', function () { tplBody(S.color, true); }], ['🟦 Square pet', function () { tplBody(S.color, false); }]]
       : S.type === 'hat' ? [['🎩 Hat brim', function () { snap(); var d = cur(); for (var x = 4; x < 28; x++) { d[29 * N + x] = '#1b1636'; d[28 * N + x] = S.color; d[30 * N + x] = '#1b1636'; } changed(); }]]
       : [['😎 Glasses', function () { snap(); var d = cur(), OL = '#1b1636'; [[7, 12], [17, 12]].forEach(function (p) { for (var y = 0; y < 6; y++) for (var x = 0; x < 8; x++) d[(p[1] + y) * N + p[0] + x] = (x === 0 || y === 0 || x === 7 || y === 5) ? OL : S.color; }); for (var x = 15; x < 17; x++) d[13 * N + x] = OL; changed(); }]];
     $('tpl').innerHTML = '<span class="hint" style="margin:0">Quick start:</span>' + t.map(function (x, i) { return '<button class="b ghost sm" data-tpl="' + i + '">' + x[0] + '</button>'; }).join('') + '<span class="hint" style="margin:0">(uses your color)</span>';
@@ -514,10 +517,11 @@
     [].forEach.call(document.querySelectorAll('.pixonly'), function (el) { el.classList.toggle('hidden', !pix); });
     $('name').parentNode.classList.toggle('hidden', t === 'tag');
     if (t === 'banner') renderBanner(); if (t === 'tag') renderTag();
-    $('whereHint').textContent = pix ? 'Saved items appear in the Skin Shop (games hub) and the casino store right away.' : 'Saved ' + (t === 'banner' ? 'banners' : 'name tags') + ' appear in the casino store (' + (t === 'banner' ? 'Profile FX' : 'Name Tags') + ' tab) right away, and show next to your name in chat.';
+    $('whereHint').textContent = t === 'pet' ? 'Pets follow their owner around the casino. Approved pets go in the casino store (Pets tab).' : pix ? 'Saved items appear in the Skin Shop (games hub) and the casino store right away.' : 'Saved ' + (t === 'banner' ? 'banners' : 'name tags') + ' appear in the casino store (' + (t === 'banner' ? 'Profile FX' : 'Name Tags') + ' tab) right away, and show next to your name in chat.';
     $('skinOpts').classList.toggle('hidden', t !== 'skin'); if ($('repBox')) { $('repBox').classList.toggle('hidden', !pix || !S.canEdit); if (S.store) fillRep(); }
-    $('frames').querySelector('[data-f="back"]').classList.toggle('hidden', t === 'acc'); $('copyBack').classList.toggle('hidden', t === 'acc');
-    if (t === 'acc' && S.frame === 'back') setFrame('front', true);
+    var noBack = t === 'acc' || t === 'pet';
+    $('frames').querySelector('[data-f="back"]').classList.toggle('hidden', noBack); $('copyBack').classList.toggle('hidden', noBack);
+    if (noBack && S.frame === 'back') setFrame('front', true);
     renderTpl(); changed();
   }
   function setFrame(f, keepFi) { S.frame = f; if (!keepFi) S.fi = 0; S.fi = Math.min(S.fi, frames(f).length - 1); [].forEach.call(document.querySelectorAll('#frames button'), function (b) { b.classList.toggle('on', b.dataset.f === f); }); drawGrid(); renderFrames(); renderLayers(); }
@@ -544,7 +548,7 @@
     var front = S.data.front.map(function (f, i) { return flat('front', i); }), px = enc(front[0]);
     var frs = front.slice(1).filter(hasPx).map(enc);
     var back = '', backFrames = [];
-    if (S.type !== 'acc') { var bk = S.data.back.map(function (f, i) { return flat('back', i); }); if (hasPx(bk[0])) { back = enc(bk[0]); backFrames = bk.slice(1).filter(hasPx).map(enc); } }
+    if (S.type !== 'acc' && S.type !== 'pet') { var bk = S.data.back.map(function (f, i) { return flat('back', i); }); if (hasPx(bk[0])) { back = enc(bk[0]); backFrames = bk.slice(1).filter(hasPx).map(enc); } }
     var sp = { w: N, h: N, pal: pal, px: px, back: back, eyes: S.type === 'skin' && S.eyes, feet: S.feet, frames: frs, fps: S.fps, fx: S.fx };
     if (backFrames.length) sp.backFrames = backFrames; if (S.smooth) sp.smooth = true;
     return { err: err, sprite: sp };
@@ -580,6 +584,14 @@
     var th = $('tryHat').value, ta = $('tryAcc').value;
     var look = S.type === 'skin' ? { skin: 'c:__prev', body: '#3fa9ff', hat: th, acc: ta } : S.type === 'hat' ? { skin: S.trySkin || 'gim', body: '#3fa9ff', hat: 'c:__prev', acc: ta } : { skin: S.trySkin || 'gim', body: '#3fa9ff', acc: 'c:__prev', hat: th };
     drawScene(px2, w, h, t);
+    if (S.type === 'pet') {
+      var pl = { skin: S.trySkin || 'gim', body: '#3fa9ff', hat: th, acc: ta }, pmv = Math.floor(t / 1.6) % 2 === 1, pface = S.pdir === '1' ? -1 : S.pdir === '2' ? 1 : (Math.floor(t / 3.2) % 2 ? -1 : 1);
+      try { A.drawGim(px2, w * 0.33, h * 0.86, pl, { t: t, scale: 3.2, dir: 0, noSeason: true }); } catch (er) {}
+      if (A.drawPet) { px2.save(); px2.translate(w * 0.68, h * 0.86); px2.scale(4.2, 4.2); A.drawPet(px2, 0, 0, 'c:__prev', { t: t, dir: pface, moving: pmv }); px2.restore(); px2.save(); px2.translate(w - 40, h - 22); A.drawPet(px2, 0, 0, 'c:__prev', { t: t, dir: 1 }); px2.restore(); }
+      try { A.drawGim(px2, w - 80, h - 22, pl, { t: t + 1, scale: 1, dir: 0, noSeason: true }); } catch (er) {}
+      px2.fillStyle = S.scene === 'dark' || S.scene === 'casino' ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.45)'; px2.font = '600 18px Fredoka'; px2.textAlign = 'right'; px2.fillText('real size', w - 18, h - 80 + 4);
+      requestAnimationFrame(previewLoop); return;
+    }
     try { A.drawGim(px2, w / 2, h * 0.86, look, { t: t, scale: 4.2, dir: dir, moving: moving, walk: t * 9, noSeason: true, side: dir === 1 ? -1 : dir === 2 ? 1 : null }); } catch (er) {}
     try { A.drawGim(px2, w - 60, h - 22, look, { t: t + 1, scale: 1, dir: 0, noSeason: true }); } catch (er) {}
     px2.fillStyle = S.scene === 'dark' || S.scene === 'casino' ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.45)'; px2.font = '600 18px Fredoka'; px2.textAlign = 'right'; px2.fillText('real size', w - 18, h - 80 + 4);
@@ -626,7 +638,7 @@
   function renderMine() {
     $('mineTitle').textContent = S.canEdit ? 'SHOP CREATIONS' : 'SHOP CREATIONS (yours are marked)';
     if (!S.items.length) { $('mine').innerHTML = '<div class="hint">Nothing yet. Draw something and save it!</div>'; return; }
-    var icon = { skin: '🐾', hat: '🎩', acc: '✨', banner: '🏳️', tag: '🏷️' };
+    var icon = { skin: '🐾', hat: '🎩', acc: '✨', pet: '🐶', banner: '🏳️', tag: '🏷️' };
     var mf = S.mineF || 'all', mq = ($('mineQ').value || '').toLowerCase();
     var list = S.items.slice().reverse().filter(function (it) { return (mf === 'all' || (mf === 'yours' ? it.yours : it.type === mf)) && (!mq || it.label.toLowerCase().indexOf(mq) >= 0); });
     if (!S.canEdit) list.sort(function (a, b) { return (b.yours ? 1 : 0) - (a.yours ? 1 : 0); });
@@ -735,7 +747,7 @@
   function setRep(v) { $('repOn').checked = !!v; $('repRow').classList.toggle('hidden', !v); fillRep(); $('repSel').value = v || ''; }
   $('repOn').onchange = function () { $('repRow').classList.toggle('hidden', !this.checked); fillRep(); };
   $('mineQ').addEventListener('input', renderMine);
-  $('mineF').innerHTML = [['all', 'All'], ['yours', '⭐ Mine'], ['skin', '🐾'], ['hat', '🎩'], ['acc', '✨'], ['banner', '🏳️'], ['tag', '🏷️']].map(function (f) { return '<button data-mf="' + f[0] + '"' + (f[0] === 'all' ? ' class="on"' : '') + '>' + f[1] + '</button>'; }).join('');
+  $('mineF').innerHTML = [['all', 'All'], ['yours', '⭐ Mine'], ['skin', '🐾'], ['hat', '🎩'], ['acc', '✨'], ['pet', '🐶'], ['banner', '🏳️'], ['tag', '🏷️']].map(function (f) { return '<button data-mf="' + f[0] + '"' + (f[0] === 'all' ? ' class="on"' : '') + '>' + f[1] + '</button>'; }).join('');
   $('mineF').addEventListener('click', function (e) { var b = e.target.closest('[data-mf]'); if (!b) return; S.mineF = b.dataset.mf; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); renderMine(); });
   $('pbg').innerHTML = SCENES.map(function (x) { return '<button data-sc="' + x[0] + '"' + (x[0] === S.scene ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('');
   $('pbg').addEventListener('click', function (e) { var b = e.target.closest('[data-sc]'); if (!b) return; S.scene = b.dataset.sc; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); });

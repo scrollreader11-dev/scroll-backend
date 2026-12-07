@@ -765,6 +765,25 @@ export const STORE = [
   { id: 'acc_aura', type: 'acc', label: 'Power Aura (animated)', value: 'aura', price: 32000, rarity: 'legendary' },
   { id: 'acc_pet', type: 'acc', label: 'Ghost Buddy (animated)', value: 'pet', price: 20000, rarity: 'epic' },
   { id: 'acc_orbs', type: 'acc', label: 'Spinning Orbs (animated)', value: 'orbs', price: 28000, rarity: 'legendary' },
+  // Pets: follow your character around. Legendary and mythic pets only come from the Pet Case.
+  { id: 'pet_pup', type: 'pet', label: 'Pup', value: 'pup', price: 25000, rarity: 'common' },
+  { id: 'pet_kitty', type: 'pet', label: 'Kitty', value: 'kitty', price: 25000, rarity: 'common' },
+  { id: 'pet_bunny', type: 'pet', label: 'Bunny', value: 'bunny', price: 30000, rarity: 'common' },
+  { id: 'pet_ducky', type: 'pet', label: 'Ducky', value: 'ducky', price: 30000, rarity: 'common' },
+  { id: 'pet_fox', type: 'pet', label: 'Fox', value: 'fox', price: 75000, rarity: 'uncommon' },
+  { id: 'pet_frog', type: 'pet', label: 'Frog', value: 'frog', price: 70000, rarity: 'uncommon' },
+  { id: 'pet_penguin', type: 'pet', label: 'Penguin', value: 'penguin', price: 80000, rarity: 'uncommon' },
+  { id: 'pet_panda', type: 'pet', label: 'Panda', value: 'panda', price: 250000, rarity: 'rare' },
+  { id: 'pet_owl', type: 'pet', label: 'Owl (flies)', value: 'owl', price: 250000, rarity: 'rare' },
+  { id: 'pet_axolotl', type: 'pet', label: 'Axolotl', value: 'axolotl', price: 300000, rarity: 'rare' },
+  { id: 'pet_slime', type: 'pet', label: 'Slime', value: 'slime', price: 600000, rarity: 'epic' },
+  { id: 'pet_ghost', type: 'pet', label: 'Ghost (flies)', value: 'ghost', price: 700000, rarity: 'epic' },
+  { id: 'pet_robot', type: 'pet', label: 'Robot', value: 'robot', price: 800000, rarity: 'epic' },
+  { id: 'pet_dragon', type: 'pet', label: 'Dragon (flies)', value: 'dragon', price: 0, rarity: 'legendary', caseOnly: true },
+  { id: 'pet_unicorn', type: 'pet', label: 'Unicorn', value: 'unicorn', price: 0, rarity: 'legendary', caseOnly: true },
+  { id: 'pet_phoenix', type: 'pet', label: 'Phoenix (flies)', value: 'phoenix', price: 0, rarity: 'mythic', caseOnly: true },
+  { id: 'pet_scarab', type: 'pet', label: 'Golden Scarab (flies)', value: 'scarab', price: 0, rarity: 'mythic', caseOnly: true },
+  { id: 'pet_blackhole', type: 'pet', label: 'Black Hole (flies)', value: 'blackhole', price: 0, rarity: 'mythic', caseOnly: true },
   // Walking trails
   { id: 'trail_sparkle', type: 'trail', label: 'Sparkles', value: 'sparkle', price: 5000, rarity: 'uncommon' },
   { id: 'trail_hearts', type: 'trail', label: 'Hearts', value: 'hearts', price: 6000, rarity: 'uncommon' },
@@ -847,7 +866,7 @@ function authName(req) { const a = req._auth; return String((a && (a.username ||
 function isSpriteOwner(req) { const a = req._auth; const n = a && (a.username || (a.account && a.account.username) || a.name); return String(n || '').toLowerCase() === SPRITE_OWNER; }
 // Checks and cleans what the Sprite Studio sends. Returns { err } or the cleaned creation.
 function buildSprite(b, owner) {
-  const type = ['skin', 'hat', 'acc', 'banner', 'tag'].includes(b.type) ? b.type : null;
+  const type = ['skin', 'hat', 'acc', 'pet', 'banner', 'tag'].includes(b.type) ? b.type : null;
   if (!type) return { err: 'Pick what you are making first.' };
   let sprite = null, params = null, value = null, fx = '';
   let label = String(b.label || '').replace(/[<>]/g, '').trim().slice(0, 28) || 'My creation';
@@ -1167,14 +1186,14 @@ function storeList(p) {
   return base.map((it) => { const pr = priceOf(it); return pr !== it.price ? { ...it, was: it.price, price: pr } : it; });
 }
 // Character look (2D casino world). Slots hold item ids.
-const LOOK_SLOTS = ['skin', 'body', 'hat', 'acc', 'trail'];
-const LOOK_DEFAULT = { skin: 'skin_gim', body: 'body_sky', hat: '', acc: '', trail: '' };
+const LOOK_SLOTS = ['skin', 'body', 'hat', 'acc', 'trail', 'pet'];
+const LOOK_DEFAULT = { skin: 'skin_gim', body: 'body_sky', hat: '', acc: '', trail: '', pet: '' };
 function ensureLook(p) {
   if (!p.look || typeof p.look !== 'object') p.look = { ...LOOK_DEFAULT };
   for (const k of LOOK_SLOTS) if (typeof p.look[k] !== 'string') p.look[k] = LOOK_DEFAULT[k];
   return p.look;
 }
-function ownsItem(p, it) { return !!it && ((it.price === 0 && !it.staff && !it.quest && !it.gold) || p.inventory.includes(it.id)); }
+function ownsItem(p, it) { return !!it && ((it.price === 0 && !it.staff && !it.quest && !it.gold && !it.caseOnly) || p.inventory.includes(it.id)); }
 // Resolved look values the renderer needs (ids -> draw keys).
 function lookValues(p) {
   const l = ensureLook(p); const out = {};
@@ -1185,7 +1204,7 @@ export function worldIdentity(req) { return who(req); }
 export function worldProfile(cid) { return cid ? profileOf(cid) : null; }
 export function worldLook(cid) {
   const p = casino.users[cid];
-  if (!p) return { skin: 'gim', body: '#3fa9ff', hat: '', acc: '', trail: '' };
+  if (!p) return { skin: 'gim', body: '#3fa9ff', hat: '', acc: '', trail: '', pet: '' };
   return lookValues(p);
 }
 export function worldOwnsEmote(cid, emoteId) {
@@ -1265,6 +1284,17 @@ export const CASES = {
     { v: 20000, w: 3.6, r: 'legendary' }, { v: 25000, w: 2, r: 'mythic' },
   ] },
 };
+// Pet Case: always a pet. A pet you already have turns into Scrolls instead.
+export const PET_CASE = { name: 'Pet Case', price: 100000, odds: [['common', 45], ['uncommon', 28], ['rare', 15], ['epic', 8], ['legendary', 3.2], ['mythic', 0.8]],
+  dupe: { common: 10000, uncommon: 25000, rare: 60000, epic: 150000, legendary: 600000, mythic: 2000000 } };
+function petCasePool() { return STORE.filter((it) => it.type === 'pet' && !it.custom && !it.staff && !it.quest); }
+function openPetCase(p) {
+  const total = PET_CASE.odds.reduce((a, x) => a + x[1], 0); let roll = Math.random() * total, r = 'common';
+  for (const [rr, w] of PET_CASE.odds) { roll -= w; if (roll <= 0) { r = rr; break; } }
+  const pool = petCasePool().filter((it) => it.rarity === r), it = pool[Math.floor(Math.random() * pool.length)];
+  const dup = p.inventory.includes(it.id);
+  return { it, r, dup };
+}
 function openCase(def) {
   const total = def.pool.reduce((s, i) => s + i.w, 0);
   let roll = Math.random() * total;
@@ -1550,7 +1580,7 @@ export async function handleCasino(url, req, res) {
     sendJson(res, 200, tstat()); return true;
   }
 
-  if (path === '/api/casino/me') { sendJson(res, 200, { profile: publicProfile(cid), store: storeList(p), school: schoolOn(), season: (globalThis.SH_SEASON ? globalThis.SH_SEASON() : 'xmas'), cases: CASES, nick, dailyMs: DAILY_MS, dailyCoins: DAILY_COINS }); return true; }
+  if (path === '/api/casino/me') { sendJson(res, 200, { profile: publicProfile(cid), store: storeList(p), school: schoolOn(), season: (globalThis.SH_SEASON ? globalThis.SH_SEASON() : 'xmas'), cases: CASES, petCase: { name: PET_CASE.name, price: PET_CASE.price, odds: PET_CASE.odds, dupe: PET_CASE.dupe }, nick, dailyMs: DAILY_MS, dailyCoins: DAILY_COINS }); return true; }
 
   if (path === '/api/casino/daily' && req.method === 'POST') {
     const now = Date.now();
@@ -1672,10 +1702,21 @@ export async function handleCasino(url, req, res) {
     sendJson(res, 200, { item, caseName: def.name, net: item.v - def.price, profile: publicProfile(cid) }); return true;
   }
 
+  if (path === '/api/casino/petcase' && req.method === 'POST') {
+    if (PET_CASE.price > p.coins) return (sendJson(res, 200, { error: 'broke', profile: publicProfile(cid) }), true);
+    p.coins -= PET_CASE.price;
+    const { it, r, dup } = openPetCase(p);
+    const back = dup ? capWin(PET_CASE.dupe[r] || 0) : 0;
+    if (dup) p.coins += back; else p.inventory.push(it.id);
+    p.stats.casesOpened = (p.stats.casesOpened || 0) + 1; recordPlay(p, PET_CASE.price, back); save(); flush();
+    sendJson(res, 200, { item: { id: it.id, label: it.label, value: it.value, r }, dup, back, profile: publicProfile(cid) }); return true;
+  }
+
   if (path === '/api/casino/buy' && req.method === 'POST') {
     const body = await readBody(req); const it = storeItem(String(body.itemId || ''));
     if (!it) return (sendJson(res, 200, { error: 'bad-item' }), true);
     if (it.staff || it.quest) return (sendJson(res, 200, { error: 'not-for-sale', message: 'You can only earn that one.' }), true);
+    if (it.caseOnly) return (sendJson(res, 200, { error: 'not-for-sale', message: 'That pet only comes from the Pet Case.' }), true);
     if ((itemCfg(it) || {}).off) return (sendJson(res, 200, { error: 'unavailable', message: 'That item is not for sale right now.' }), true);
     if (it.gold) return (sendJson(res, 200, { error: 'gold-only', message: 'That one is sold in the VIP Lounge for Poker Chips.' }), true);
     if (p.inventory.includes(it.id) || it.price === 0) return (sendJson(res, 200, { error: 'owned', profile: publicProfile(cid) }), true);
@@ -1691,7 +1732,7 @@ export async function handleCasino(url, req, res) {
     if (id === 'none-banner') { p.banner = ''; save(); return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); }
     if (id === 'none-avatarFx') { p.avatarFx = ''; save(); return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); }
     if (id === 'none-titlefx') { p.titleFx = ''; save(); return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); }
-    if (id === 'none-hat' || id === 'none-acc' || id === 'none-trail') { ensureLook(p)[id.slice(5)] = ''; save(); flush(); return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); }
+    if (id === 'none-hat' || id === 'none-acc' || id === 'none-trail' || id === 'none-pet') { ensureLook(p)[id.slice(5)] = ''; save(); flush(); return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); }
     const it = storeItem(id);
     if (!it || !ownsItem(p, it)) return (sendJson(res, 200, { error: 'not-owned' }), true);
     if (it.type === 'emote') return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); // emotes are used, not equipped

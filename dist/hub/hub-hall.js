@@ -3,7 +3,7 @@
   'use strict';
   var Hub = window.Hub; if (!Hub) return;
   var h = Hub.h, icon = Hub.icon, CH = '0123456789abcdefghijklmnopqrstuv';
-  var TYPE = { skin: 'Gim', hat: 'Hat', acc: 'Accessory', banner: 'Banner', tag: 'Name tag' }, GAME = { bw: 'Bedwars', ctf: 'Capture the Flag', spleef: 'TNT Spleef', hide: 'Prop Hunt' };
+  var TYPE = { skin: 'Gim', hat: 'Hat', acc: 'Accessory', pet: 'Pet', banner: 'Banner', tag: 'Name tag' }, GAME = { bw: 'Bedwars', ctf: 'Capture the Flag', spleef: 'TNT Spleef', hide: 'Prop Hunt' };
 
   function pic(it) {
     if (it.type === 'banner') { var b = h('div', { class: 'hl-pic wide' }); b.style.background = String(it.value || ''); return b; }
