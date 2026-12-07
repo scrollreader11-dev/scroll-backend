@@ -34,7 +34,7 @@ import { setChatCheck, setIpFn, recent as chatRecent } from './chatguard.js';
 import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trustList, isTrusted, questEvent, questsView, questClaim, surveyState, surveySubmit, surveyAdmin, surveySet, subBlockSet, subBlockList, hallSprites, hallMapSubs, subPending, subLatest, subList, subGet, subDecide, tourAdmin, rigList, rigAdd, rigDelete, rigClear, rigToggle, casinoCfgGet, casinoCfgSet, adminPlayerOp, PLAYER_OPS, handleCasino, initCasino, getCosmetics, handleBattleUpgrade, grantCoins, buildAchievements, setGotdOverride, getGotdOverride, createEventCode, listEventCodes, deleteEventCode, grantEveryone, setTourPrizes, endTournamentNow, tournamentState, publicUserCard, coinRank, setProfileImage, setProfileMeta, getProfileMeta, adminStoreList, adminProfile, adminSetCoins, adminGiveItem, adminGiveAllItems, adminTakeItem, adminClearInventory, adminSetField, adminResetProfile, walletCoins, ecoAdmin, grantGold, casinoBackups, casinoRestore, profilesByNick } from './casino.js';
 import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
-import { relinkAccount, accountId, setOldAccountHook } from './auth.js';
+import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminMergeInfo } from './auth.js';
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { logBrowse, browseOverview, browseOf, browseFlagged, flushBrowseLog } from './browselog.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
@@ -1306,6 +1306,13 @@ async function handleStaff(req, res) {
     const capGb = Number(process.env.TRAFFIC_CAP_GB) || 5;
     const top = [...bootPaths.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([path, bytes]) => ({ path, bytes }));
     return sendJson(res, 200, { ok: true, month: m, bytes: mo.bytes, cats: mo.cats, days: mo.days, capBytes: capGb * 1024 ** 3, months: Object.keys(stats.traffic.months).sort().map((k) => ({ month: k, bytes: stats.traffic.months[k].bytes })), top, since: TRAFFIC_SINCE, openSockets: wsOpen.size });
+  }
+  if (action === 'account.mergeinfo') { if (!owner) return needOwner(); return sendJson(res, 200, { ok: true, into: await adminMergeInfo(body.into), from: await adminMergeInfo(body.from) }); }
+  if (action === 'account.merge') {
+    if (!owner) return needOwner();
+    const r = await adminMergeAccounts(String(body.into || ''), String(body.from || ''), String(body.which || 'auto'));
+    if (r.ok) { audit(who, 'account.merge', r.into, 'merged ' + r.merged); logEvent('coins', 'Accounts merged', r.merged + ' into ' + r.into + ' by ' + who.username); }
+    return sendJson(res, 200, r);
   }
   if (action === 'staff.list') return sendJson(res, 200, { ok: true, staff: await listStaff() });
   if (action === 'players.search') {

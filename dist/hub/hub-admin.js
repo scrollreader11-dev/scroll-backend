@@ -50,7 +50,7 @@
     ['fun', 'Raffle and rain', 'gift', 1, 'Fun and events', 'giveaway winners scroll rain free scrolls random'],
     ['toolbox', 'Toolbox', 'hammer', 0, 'Fun and events', 'effects takeover tools codes event codes'],
     ['games', 'Game switches', 'power', 1, 'Site', 'turn off bedwars racing casino royale disable enable'],
-    ['economy', 'Economy', 'coins', 1, 'Site', 'rigging casino limits bets payouts store daily'],
+    ['economy', 'Economy', 'coins', 1, 'Site', 'rigging casino limits bets payouts store daily merge accounts combine old account recovery'],
     ['site', 'Site controls', 'server', 1, 'Site', 'maintenance school mode bandwidth tour welcome look background accent theme'],
     ['brand', 'Branding', 'sparkles', 1, 'Site', 'name tagline title site name'],
     ['proxies', 'Proxy servers', 'globe', 1, 'Site', 'browse proxy wisp servers youtube bot blocked relay tunnel'],
@@ -101,7 +101,7 @@
   // ---------- the two things every panel ends with: recent activity for that panel, and shared team notes ----------
   var ACT = { subs: ['subs'], gamechat: ['gamechat', 'mute'], feedback: ['fb'], overview: [], players: ['player', 'coins', 'giveall', 'resetnicks', 'setnote'], insights: [], rooms: ['rooms'], logs: [], browse: [], proxies: ['proxy.set'],
     staff: ['staff', 'setowner'], moderation: ['ban', 'kick', 'mute', 'freeze', 'setslow', 'word', 'report', 'deletemsg'], chats: ['discord', 'dc.'], announce: ['announce', 'broadcast', 'sendall'],
-    schedule: ['sched'], live: ['live'], events: ['boost'], fun: ['fun'], toolbox: ['takeover', 'command', 'code', 'game', 'gotd'], games: ['games'], economy: ['casino.cfg', 'store'],
+    schedule: ['sched'], live: ['live'], events: ['boost'], fun: ['fun'], toolbox: ['takeover', 'command', 'code', 'game', 'gotd'], games: ['games'], economy: ['casino.cfg', 'store', 'account.merge'],
     site: ['theme', 'tour', 'settings', 'casino.cfg'], brand: ['brand'], backup: ['backup'], audit: [] };
   Hub.adminKit.ACT = ACT;
   function panelExtras(tab) {
@@ -452,6 +452,31 @@
     host.appendChild(card('Bring back old data', 'Merges the old data into the site: from the .rdb file you download from Upstash, or from the old database once it opens again. Nothing made since the switch is lost.', oldBox));
     paintOld();
     host.appendChild(card('Recovery', 'Saved copies of the casino. Restore one if players lost their Scrolls.', [rec, h('div', { class: 'adm-row', style: 'margin-top:8px' }, [btn('Check again', function () { paintBackups(); }, { ghost: true })])]));
+    // Merge two accounts without passwords (owners and co-owners)
+    var mInto = inp('Merge into (the account they keep)'), mFrom = inp('Account to merge in'), mWhich = h('select', { class: 'input', 'aria-label': 'Which account' }), mOut = h('div', { style: 'margin-top:8px' });
+    [['auto', 'Pick for me'], ['live', 'The current account with that name'], ['old', 'The one from before the reset']].forEach(function (o) { mWhich.appendChild(h('option', { value: o[0], text: o[1] })); });
+    function mDesc(label, x) {
+      if (!x) return label + ': none';
+      var p = x.profile || {}; return label + ': ' + x.username + (x.mergedInto ? ' (already merged into ' + x.mergedInto + ')' : '') + ' · ' + Hub.num(p.coins || 0) + ' Scrolls · ' + Hub.num(p.items || 0) + ' items · ' + Hub.num(p.chips || 0) + ' chips';
+    }
+    function mLook() {
+      if (!mInto.value.trim() || !mFrom.value.trim()) { Hub.toast('Type both usernames'); return; }
+      Hub.clear(mOut); mOut.appendChild(loading());
+      post({ action: 'account.mergeinfo', into: mInto.value.trim(), from: mFrom.value.trim() }).then(function (r) {
+        Hub.clear(mOut); if (!r || !r.ok) { mOut.appendChild(empty((r && r.message) || 'Could not look them up.')); return; }
+        mOut.appendChild(h('div', { class: 'ss', text: mDesc('Keeps', r.into.live) }));
+        mOut.appendChild(h('div', { class: 'ss', text: mDesc('Merging in, current account', r.from.live) }));
+        mOut.appendChild(h('div', { class: 'ss', text: mDesc('Merging in, from before the reset', r.from.old) }));
+      });
+    }
+    host.appendChild(card('Merge accounts', 'Moves one player’s Scrolls, items and Poker Chips into another account, with no password needed. They keep the higher Scroll balance and every item and chip from both. The merged account can’t be signed into afterwards. Type the same name in both boxes to bring back that name’s account from before the reset.', [
+      h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:180px' }, mInto), h('div', { style: 'flex:1;min-width:180px' }, mFrom), mWhich]),
+      h('div', { class: 'adm-row wrap', style: 'margin-top:8px' }, [btn('Look up', mLook, { ghost: true }), btn('Merge', function (b) {
+        var into = mInto.value.trim(), from = mFrom.value.trim(); if (!into || !from) { Hub.toast('Type both usernames'); return; }
+        confirmBox('Merge ' + from + ' into ' + into + '?', into.toLowerCase() === from.toLowerCase() ? into + '’s account from before the reset joins their current one. They are signed out and sign back in with their current password.' : from + '’s Scrolls, items and chips move into ' + into + ', and ' + from + ' can’t be signed into again. This cannot be undone.', 'Merge').then(function (ok) {
+          if (!ok) return; busy(b, post({ action: 'account.merge', into: into, from: from, which: mWhich.value })).then(function (r) { if (r && r.ok) { Hub.toast('Merged ' + r.merged + ' into ' + r.into); mLook(); } else toastErr(r); });
+        });
+      }, { primary: true })]), mOut]));
     host.appendChild(card('Reconnect an account', 'If a player signed in and got a brand-new empty account, their old Scrolls are still under an older profile. Look them up and point the account back at it.', [h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:160px' }, rUser), btn('Look up', function (b) { busy(b, post({ action: 'recover', op: 'lookup', username: rUser.value.trim() })).then(function (x) { Hub.clear(rOut); if (!x || !x.ok) { toastErr(x); return; } if (!x.profiles.length) { rOut.appendChild(empty('No casino profiles carry that name.')); return; } x.profiles.forEach(function (pf) { var cur = pf.id === x.current; rOut.appendChild(h('div', { class: 'adm-pr' }, [h('div', { class: 'sp' }, [h('div', { class: 'nn mono', text: pf.id + (cur ? ' (in use now)' : '') }), h('div', { class: 'ss', text: Hub.num(pf.coins) + ' Scrolls, ' + Hub.num(pf.gold) + ' Gold, ' + pf.items + ' items, ' + Hub.num(pf.plays) + ' plays' })]), cur ? null : btn('Use this one', function (bt) { busy(bt, post({ action: 'recover', op: 'relink', username: rUser.value.trim(), id: pf.id })).then(function (r) { if (r && r.ok) Hub.toast(r.username + ' is reconnected. They need to sign in again.'); else toastErr(r); }); })])); }); }); })]), rOut]));
     paintBackups();
     // Economy health + limits

@@ -124,6 +124,51 @@ export async function relinkAccount(username, id) {
 let oldAccountHook = null;
 const claimTries = new Map();
 export function setOldAccountHook(h) { oldAccountHook = h; }
+// Owner tool: merge one account into another without anyone's password.
+// from = a username. which: 'auto' (a live account with that name, else the one set aside at the reset), 'live' or 'old'.
+// Merging a name into itself brings back that name's pre-reset account.
+export async function adminMergeAccounts(intoName, fromName, which) {
+  const into = await getAccountStrict(normUser(intoName)).catch(() => null);
+  if (!into) return { error: 'no-account', message: 'There is no account named ' + intoName + '.' };
+  if (into.mergedInto) return { error: 'merged', message: into.username + ' was itself merged into ' + into.mergedInto + '. Pick that account instead.' };
+  const name = normUser(fromName); if (!USER_RE.test(name)) return { error: 'bad', message: 'Type the username to merge.' };
+  if (!oldAccountHook) return { error: 'busy', message: 'The casino is still starting. Try again in a moment.' };
+  const oldKey = 'sh:oldacct:' + name.toLowerCase();
+  let old = null; try { old = JSON.parse((await kvGet(oldKey)) || 'null'); } catch (e) { return { error: 'busy', message: 'The database did not answer. Try again.' }; }
+  const oldFree = !!(old && old.acct && !old.claimed && old.acct.id !== into.id);
+  const same = name.toLowerCase() === into.username.toLowerCase();
+  const other = same ? null : await getAccountStrict(name).catch(() => null);
+  const useOld = same || which === 'old' || (which !== 'live' && !(other && !other.mergedInto));
+  if (useOld) {
+    if (!oldFree) return { error: 'none', message: same ? 'There is no pre-reset account named ' + into.username + ' waiting to be merged.' : 'There is no pre-reset account named ' + name + ' waiting to be merged.' };
+    if (same) {   // the same name: the old account's id becomes this account's id again, so friends and creations reconnect
+      const fromId = into.id, toId = old.acct.id;
+      oldAccountHook.combine(toId, fromId);
+      into.id = toId; into.revokedBefore = Date.now(); into.claimedOld = { from: fromId, at: Date.now(), by: 'staff' };
+      await kvSet(userKey(into.username), JSON.stringify(into)); acctCache.set(into.username.toLowerCase(), into);
+      for (const [tok, ss] of sessions) if (ss.username.toLowerCase() === into.username.toLowerCase()) sessions.delete(tok);
+    } else oldAccountHook.combine(into.id, old.acct.id);
+    old.claimed = Date.now(); old.claimedBy = into.username; old.byStaff = true; await kvSet(oldKey, JSON.stringify(old));
+    return { ok: true, merged: name + ' (before the reset)', into: into.username, signedOut: same };
+  }
+  if (!other) return { error: 'no-account', message: 'There is no account named ' + name + '.' };
+  if (other.mergedInto) return { error: 'merged', message: other.username + ' was already merged into ' + other.mergedInto + '.' };
+  if (other.id === into.id) return { error: 'same', message: 'Those are the same account.' };
+  if (await roleForName(other.username)) return { error: 'staff', message: 'Take ' + other.username + '\'s staff role away first. Staff accounts can\'t be merged.' };
+  oldAccountHook.combine(into.id, other.id);
+  other.mergedInto = into.username; other.revokedBefore = Date.now();
+  await kvSet(userKey(other.username), JSON.stringify(other)); acctCache.set(other.username.toLowerCase(), other);
+  for (const [tok, ss] of sessions) if (ss.username.toLowerCase() === other.username.toLowerCase()) sessions.delete(tok);
+  return { ok: true, merged: other.username, into: into.username };
+}
+// What a name could be merged from: a live account and/or a pre-reset account waiting to be claimed.
+export async function adminMergeInfo(name) {
+  const n = normUser(name); if (!USER_RE.test(n)) return { live: null, old: null };
+  const live = await getAccountStrict(n).catch(() => null);
+  let old = null; try { old = JSON.parse((await kvGet('sh:oldacct:' + n.toLowerCase())) || 'null'); } catch (e) {}
+  const info = (id) => { try { return oldAccountHook && oldAccountHook.info(id); } catch (e) { return null; } };
+  return { live: live ? { username: live.username, mergedInto: live.mergedInto || '', profile: info(live.id) } : null, old: old && old.acct && !old.claimed ? { username: old.acct.username, profile: info(old.acct.id) } : null };
+}
 export async function accountId(username) { const a = await getAccountStrict(username); return a ? a.id : null; }
 function summarize(a) { return { username: a.username, id: a.id, createdAt: a.createdAt || 0, lastSeen: a.lastSeen || 0, role: isOwnerName(a.username) ? 'owner' : (a.role === 'coowner' ? 'coowner' : a.role === 'mod' ? 'mod' : null), ban: accountBan(a) }; }
 function patchList(a) { // keep the cached all-accounts list fresh without rescanning
