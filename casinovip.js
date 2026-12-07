@@ -18,7 +18,7 @@ export const VWHEEL = (() => { const w = []; const add = (m, n) => { for (let i 
 // Gold Plinko payouts by landing slot (0..12).
 export const VPLINKO = [70, 16, 5, 2, 0.8, 0.35, 0.2, 0.35, 0.8, 2, 5, 16, 70];       // Scrolls per Gold Chip unless the owner changes it
 const JP_SEED = 20000, JP_CUT = 0.02;   // the VIP jackpot starts at 20,000 Poker Chips and takes 2% of every slots bet
-const MAX_BET = 20_000_000;
+const MAX_BET = 10_000;   // 10,000 chips = 5M Scrolls (it was 20 million chips, worth 10 billion Scrolls)
 // Gold Chips are retired: every VIP game uses Poker Chips. Old Gold turns into chips at the same Scroll value.
 export const GOLD_TO_CHIPS = 20;
 
@@ -87,7 +87,10 @@ function takeBet(p, raw) {
   return { bet };
 }
 function settle(env, p, bet, payout) {
-  const v = vipOf(p); payout = Math.max(0, Math.floor(payout));
+  // Same per-round cap as the rest of the casino (the owner's "max win", turned into chips). VIP wins had no cap,
+  // so a big VIP bet on Crash or Hi-Lo could pay billions.
+  const v = vipOf(p), cap = env.maxWinChips ? env.maxWinChips() : 0;
+  payout = Math.max(0, Math.floor(payout)); if (cap > 0) payout = Math.min(payout, cap);
   p.chips += payout; v.wagered += bet; v.plays++;
   if (payout > bet) v.won += payout - bet;
   if (payout > v.biggest) v.biggest = payout;
@@ -186,8 +189,8 @@ export function handleVip(path, body, env) {
       if (s[0] === '👑') { jackpot = Math.floor(jp.pool); jp.last = { nick: p.nick || 'player', amount: jackpot, at: Date.now() }; jp.pool = JP_SEED; }
       else mult = s[2];
     } else if (reels.filter((r) => r === '🍒').length === 2) mult = TWO_CHERRY;
-    const payout = settle(env, p, t.bet, t.bet * mult + jackpot);
-    if (jackpot) env.flush();
+    let payout = settle(env, p, t.bet, t.bet * mult);   // the jackpot is paid in full on top (it comes from players' own bets)
+    if (jackpot) { p.chips += jackpot; payout += jackpot; if (payout > p.vip.biggest) p.vip.biggest = payout; env.save(); env.flush(); }
     return out({ reels, mult, win: payout, jackpotWon: jackpot, bet: t.bet });
   }
 
@@ -252,7 +255,8 @@ export function handleVip(path, body, env) {
       g.cards.push(next); g.card = next;
       if (!right) { g.done = true; settle(env, p, g.bet, 0); return out({ card: next, right: false, done: true, win: 0, bet: g.bet, cards: g.cards }); }
       g.n++; g.mult = Math.min(1000, Math.floor(g.mult * (0.96 / chance) * 100) / 100);
-      if (g.mult >= 1000 || g.n >= 20) { g.done = true; const w = settle(env, p, g.bet, g.bet * g.mult); return out({ card: next, right: true, done: true, mult: g.mult, win: w, bet: g.bet, cards: g.cards }); }
+      const capC = env.maxWinChips ? env.maxWinChips() : 0;   // at the win cap: cash out now
+      if (g.mult >= 1000 || g.n >= 20 || (capC > 0 && g.bet * g.mult >= capC)) { g.done = true; const w = settle(env, p, g.bet, g.bet * g.mult); return out({ card: next, right: true, done: true, mult: g.mult, win: w, bet: g.bet, cards: g.cards }); }
       return out({ card: next, right: true, done: false, mult: g.mult, n: g.n, bet: g.bet, odds: hiloOdds(next) });
     }
     if (op === 'cashout') {
@@ -280,7 +284,8 @@ export function handleVip(path, body, env) {
       const traps = g.floors[g.floor]; g.picks.push(door);
       if (traps.includes(door)) { g.done = true; settle(env, p, g.bet, 0); return out({ trap: true, done: true, floor: g.floor, traps, all: g.floors, win: 0, bet: g.bet }); }
       g.floor++; g.mult = Math.floor(g.mult * towerStep(g.mode) * 100) / 100;
-      if (g.floor >= TOWER_FLOORS) { g.done = true; const w = settle(env, p, g.bet, g.bet * g.mult); return out({ trap: false, done: true, top: true, floor: g.floor, traps, all: g.floors, mult: g.mult, win: w, bet: g.bet }); }
+      const capC = env.maxWinChips ? env.maxWinChips() : 0;
+      if (g.floor >= TOWER_FLOORS || (capC > 0 && g.bet * g.mult >= capC)) { g.done = true; const w = settle(env, p, g.bet, g.bet * g.mult); return out({ trap: false, done: true, top: true, floor: g.floor, traps, all: g.floors, mult: g.mult, win: w, bet: g.bet }); }
       return out({ trap: false, done: false, floor: g.floor, traps, mult: g.mult, bet: g.bet });
     }
     if (op === 'cashout') {
@@ -295,7 +300,9 @@ export function handleVip(path, body, env) {
     if (op === 'start') {
       if (g && !g.done) return { error: 'in-progress', message: 'You already have a rocket in the air.' };
       const t = takeBet(p, body.bet); if (t.error) return t;
-      const auto = Math.max(0, Math.min(1000, Math.floor((Number(body.auto) || 0) * 100) / 100));
+      const capC = env.maxWinChips ? env.maxWinChips() : 0, capAt = capC > 0 ? Math.max(1.01, Math.floor((capC / t.bet) * 100) / 100) : 1000;
+      let auto = Math.max(0, Math.min(1000, Math.floor((Number(body.auto) || 0) * 100) / 100));
+      if (!(auto >= 1.01) || auto > capAt) auto = capAt;   // past the win cap it cashes out by itself
       crash[cid] = { bet: t.bet, point: rnd(12) === 0 ? 1 : env.crashRoll(), startTime: Date.now(), k, auto: auto >= 1.01 ? auto : 0, done: false };
       env.save(); return out({ startTime: crash[cid].startTime, k, bet: t.bet, auto: crash[cid].auto });
     }

@@ -724,7 +724,7 @@ body.potg #cv { cursor: pointer; }
   <div class="mwrap" style="width:min(760px,100%)">
     <div class="mh"><div style="font-size:30px">⚔️</div><h2>Boss Gate</h2><div class="grow"></div><button class="xbtn" data-close>✕</button></div>
     <div style="padding:14px 16px;overflow:auto">
-      <p style="margin:0 0 12px;color:var(--mut);font-size:14px">Beat a boss to unlock the next one. Its health stays where you left it, so every try counts. First wins give a pet and a title nobody else can get.</p>
+      <p style="margin:0 0 12px;color:var(--mut);font-size:14px"><button class="btn" id="bossTrailer" type="button" style="float:right;margin:0 0 8px 12px">▶ Watch trailer</button>Beat a boss to unlock the next one. Its health stays where you left it, so every try counts. First wins give a pet and a title nobody else can get.</p>
       <div id="bossCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px"></div>
     </div>
   </div>
@@ -863,11 +863,12 @@ body.potg #cv { cursor: pointer; }
 <script src="/arcade/bedwars/royale.js?v=8"></script>
 <script src="/arcade/bedwars/racemp.js?v=1"></script>
 <script src="/casino/pets.js?v=3"></script>
+<script src="/arcade/bedwars/introlaunch.js?v=1"></script>
 <script src="/arcade/bedwars/boss.js?v=4"></script>
 <script src="/arcade/bedwars/bosses.js?v=3"></script>
 <script src="/arcade/bedwars/bossart.js?v=2"></script>
 <script src="/arcade/bedwars/bossweapons.js?v=2"></script>
-<script src="/arcade/bedwars/game.js?v=60"></script>
+<script src="/arcade/bedwars/game.js?v=61"></script>
 <script>
   // Safety net: if the game code failed to load, don't sit on the loading screen forever.
   setTimeout(function () {

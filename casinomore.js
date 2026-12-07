@@ -15,8 +15,8 @@ function gate(env, game, bet) {
   if (cfg.closed) return { error: 'closed', message: 'The casino is closed for now.' };
   const g = (cfg.games && cfg.games[game]) || {};
   if (g.off) return { error: 'disabled', message: (MORE_NAMES[game] || 'This game') + ' is switched off right now.' };
-  const max = g.max || cfg.maxBet || 0; // no limit unless the owner set one
-  if (max && bet > max) return { error: 'max-bet', max, message: 'The table limit is ' + max + ' Scrolls.' };
+  const max = env.maxBet ? env.maxBet(game) : (g.max || cfg.maxBet || 0);
+  if (max && bet > max) return { error: 'max-bet', max, message: 'The table limit is ' + max.toLocaleString('en-US') + ' Scrolls.' };
   const min = g.min || cfg.minBet || 0;
   if (min && bet < min) return { error: 'min-bet', min, message: 'The minimum bet is ' + min + ' Scrolls.' };
   return null;
@@ -31,7 +31,7 @@ function takeBet(env, game, raw) {
 }
 function payOut(env, game, bet, payout) {
   payout = Math.max(0, Math.floor(payout));
-  const cap = env.cfg().maxPayout || 25000; // biggest win from one play
+  const cap = env.maxWin ? env.maxWin() : (env.cfg().maxPayout || 25000); // biggest win from one play
   if (payout > cap) payout = cap;
   env.p.coins += payout; env.recordPlay(env.p, bet, payout); env.save();
   return payout;
@@ -255,7 +255,8 @@ export function handleMore(path, body, env) {
       const next = randCard(), won = dir === 'hi' ? next.r > cur.card.r : next.r < cur.card.r, prev = cur.card;
       if (!won) { delete live.hilo[cid]; payOut(env, game, cur.bet, 0); return done(env, { prev, next, won: false, steps: cur.steps }, cur.bet, 0); }
       cur.mult = hiloNext(cur.mult, pr); cur.steps++; cur.card = next; cur.t = Date.now();
-      if (cur.mult >= 1000) { delete live.hilo[cid]; const payout = payOut(env, game, cur.bet, cur.bet * cur.mult); return done(env, { prev, next, won: true, maxed: true, steps: cur.steps, mult: cur.mult }, cur.bet, payout); }
+      const capW = env.maxWin ? env.maxWin() : 0;   // reached the win cap: cash out now, more guesses can't win more
+      if (cur.mult >= 1000 || (capW > 0 && cur.bet * cur.mult >= capW)) { delete live.hilo[cid]; const payout = payOut(env, game, cur.bet, cur.bet * cur.mult); return done(env, { prev, next, won: true, maxed: true, steps: cur.steps, mult: cur.mult }, cur.bet, payout); }
       return { ok: true, prev, won: true, ...hiloView(cur), profile: env.publicProfile() };
     }
     if (act === 'cash') {

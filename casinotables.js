@@ -6,7 +6,7 @@
 // casino.js's wallet (same balance, stats, tournament and win pops
 // as the solo games). Messages arrive over /world-ws as {t:'g', g, a}.
 // ============================================================
-import { walletBet, walletRefund, walletSettle, walletCoins, crashRoll, crashRate, jackpotInfo, vipPassUntil, walletChips } from './casino.js';
+import { walletBet, walletRefund, walletSettle, walletCoins, crashRoll, crashRate, maxWin, jackpotInfo, vipPassUntil, walletChips } from './casino.js';
 import { inVipRoom } from './casino.js';
 import { initCards, cardsTick, cardsSnapshot, cardsJoin, cardsLeave, cardsMsg } from './casinocards.js';
 
@@ -78,7 +78,14 @@ function crashTick(t) {
   if (crash.phase === 'bet' && t >= crash.until) { crash.phase = 'run'; crash.start = t; emit('crash', { ev: 'state', s: crashPub() }); return; }
   if (crash.phase === 'run') {
     const m = crashMult(t);
-    for (const b of crash.bets.values()) if (!b.cashed && b.auto >= 1.01 && m >= b.auto && b.auto < crash.point) crashCash(b, b.auto);
+    const cap = maxWin();
+    for (const b of crash.bets.values()) {
+      if (b.cashed) continue;
+      if (b.auto >= 1.01 && m >= b.auto && b.auto < crash.point) { crashCash(b, b.auto); continue; }
+      // reached the most one round can pay: cash out now, since riding higher can't win more
+      const capAt = cap > 0 ? Math.max(1.01, Math.floor((cap / b.bet) * 100) / 100) : Infinity;
+      if (m >= capAt && capAt < crash.point) crashCash(b, capAt);
+    }
     if (m >= crash.point) {
       crash.phase = 'end'; crash.until = t + CR_END;
       for (const b of crash.bets.values()) if (!b.cashed) walletSettle(b.cid, b.bet, 0);

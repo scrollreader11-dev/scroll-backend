@@ -614,6 +614,10 @@
   }
   function openBossGate() { renderBossGate(); openModal('mBoss'); fetch('/api/arcade/bosses', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (r) { if (r && r.beaten) { bossBeaten = r.beaten; renderBossGate(); } }).catch(function () {}); }
   $('hubBoss').onclick = openBossGate;
+  // The NEW BOSSES trailer: plays once per browser, and again from the Boss Gate. "Fight them now" opens the gate.
+  if ($('bossTrailer')) $('bossTrailer').onclick = function () { closeModals(); window.SHBossIntro && SHBossIntro.play(openBossGate); };
+  if (/[?&]boss=1/.test(location.search)) setTimeout(openBossGate, 900);
+  else setTimeout(function () { if (window.SHBossIntro) SHBossIntro.maybe(openBossGate); }, 1500);
   $('lbTabs').addEventListener('click', function (e) { var b = e.target.closest('[data-lbg]'); if (b) { SC.sfx('click'); lbPick(b.dataset.lbg); } });
   $('hubHow').onclick = function () { openHelp(S.helpGame || 'bw'); };
   $('gHelp').onclick = function () { openHelp(S.game); };

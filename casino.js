@@ -19,8 +19,8 @@ const START_COINS = 100000;   // every new account starts with 100,000 (was 20 m
 const DAILY_COINS = 750;
 const DAILY_MS = 20 * 3600 * 1000; // claimable every 20h
 
-const DEFAULT_MAX_BET = 0;        // 0 = no limit unless set in casino settings
-const DEFAULT_MAX_WIN = 100000000;   // one round pays at most 100 million unless the owner sets another cap (progressive jackpots aside)
+const DEFAULT_MAX_BET = 5000000;  // 5M a bet unless the owner sets another limit (with the 25M win cap, a max bet can still win 5x)
+const DEFAULT_MAX_WIN = 25000000;   // one round pays at most 25 million unless the owner sets another cap (progressive jackpots aside)
 
 export function maxBetFor(game) {
   const cf = casino.cfg || {}, gc = (cf.games && game && cf.games[game]) || {};
@@ -1262,7 +1262,9 @@ export function walletBet(cid, bet) {
 export function walletRefund(cid, amount) { const p = profileOf(cid); p.coins += Math.max(0, Math.floor(amount)); save(); return p.coins; }
 // Finish a play: pay out and record it (stats, tournament, win pops) exactly like a solo game.
 export function walletSettle(cid, bet, payout) { const p = profileOf(cid); payout = capWin(payout); p.coins += payout; recordPlay(p, bet, payout); save(); return p.coins; }
-export function crashRoll() { return Math.min(250, rollCrashPoint()); }
+// The multiplier where a Crash round reaches the win cap.
+function crashCapAt(g) { const cap = maxWin(); return cap > 0 ? Math.max(1.01, Math.floor((cap / g.bet) * 100) / 100) : Infinity; }
+export function crashRoll() { return rollCrashPoint(); }
 export function crashRate() { return CRASH_K; } // (function: CRASH_K is declared further down)
 // Progressive slots jackpot.
 const JACKPOT_SEED = 25000;
@@ -1585,21 +1587,21 @@ export async function handleCasino(url, req, res) {
     const max = gid === 'cases' ? (gc.max || cf.maxBet || 0) : maxBetFor(gid), min = gc.min || cf.minBet || 0;
     if (cf.closed) { sendJson(res, 200, { error: 'closed', message: 'The casino is closed for now.' }); return true; }
     if (gc.off) { sendJson(res, 200, { error: 'disabled', message: 'That game is switched off right now.' }); return true; }
-    if (max && bet > max) { sendJson(res, 200, { error: 'max-bet', max, message: 'The table limit is ' + max + ' Scrolls.' }); return true; }
+    if (max && bet > max) { sendJson(res, 200, { error: 'max-bet', max, message: 'The table limit is ' + max.toLocaleString('en-US') + ' Scrolls.' }); return true; }
     if (min && bet > 0 && bet < min) { sendJson(res, 200, { error: 'min-bet', min, message: 'The minimum bet is ' + min + ' Scrolls.' }); return true; }
   }
   if (path.startsWith('/api/casino/vip')) {
     const vb = req.method === 'POST' ? await readBody(req) : {};
     const r = handleVip(path, vb, { cid, p, cfg: () => casino.cfg, save, flush, inRoom: () => !vipRoomCheck || vipRoomCheck(cid), chipPrice: CHIP_PRICE, vipFee, passMs: VIP_PASS_MS, burn: burnLog, users: () => casino.users, publicProfile: () => publicProfile(cid), quest: (k) => dqTick(p, k),
       jp: () => { if (!casino.vipJp || typeof casino.vipJp.pool !== 'number') casino.vipJp = { pool: 20000, last: null }; return casino.vipJp; },
-      goldItem: (id) => { const it = storeItem(id); return it && it.gold ? it : null; }, crashRoll: () => Math.min(250, rollCrashPoint()), crashRate: () => CRASH_K });
+      goldItem: (id) => { const it = storeItem(id); return it && it.gold ? it : null; }, crashRoll: () => rollCrashPoint(), crashRate: () => CRASH_K, maxWinChips: () => Math.floor(maxWin() / CHIP_PRICE) });
     if (r) { sendJson(res, 200, r); return true; }
   }
   if (path.startsWith('/api/casino/g/')) {
     const mb = req.method === 'POST' ? await readBody(req) : {};
     const ar = handleArcade(path, mb, { cid, p, cfg: () => casino.cfg, save, publicProfile: () => publicProfile(cid), users: () => casino.users, quest: (k) => dqTick(p, k) });
     if (ar) { save(); sendJson(res, 200, ar); return true; }
-    const r = handleMore(path, mb, { cid, p, cfg: () => casino.cfg, save, recordPlay, publicProfile: () => publicProfile(cid) });
+    const r = handleMore(path, mb, { cid, p, cfg: () => casino.cfg, save, recordPlay, publicProfile: () => publicProfile(cid), maxBet: (g) => maxBetFor(g), maxWin });
     if (r) { sendJson(res, 200, r); return true; }
   }
 
@@ -1923,10 +1925,10 @@ export async function handleCasino(url, req, res) {
     const g = crash[cid];
     if (!g || g.done) return (sendJson(res, 200, { error: 'no-game' }), true);
     g.done = true;
-    const serverMult = crashMultAt(Date.now() - g.startTime);
-    // Honor what the player saw, but never beyond the server clock.
+    const serverMult = crashMultAt(Date.now() - g.startTime), capAt = crashCapAt(g);
+    // Honor what the player saw, but never beyond the server clock. Past the win cap it pays the cap.
     let claimed = Number((await readBody(req)).mult) || serverMult;
-    const effective = Math.max(1, Math.min(claimed, serverMult));
+    const effective = Math.max(1, Math.min(claimed, serverMult, capAt));
     if (effective >= g.crashPoint) { // busted before cashing out
       recordPlay(p, g.bet, 0); save();
       return (sendJson(res, 200, { busted: true, crashPoint: g.crashPoint, profile: publicProfile(cid) }), true);
@@ -1941,7 +1943,15 @@ export async function handleCasino(url, req, res) {
   if (path === '/api/casino/crash/bust' && req.method === 'POST') {
     const g = crash[cid];
     if (!g) return (sendJson(res, 200, { error: 'no-game' }), true);
-    if (!g.done) { g.done = true; recordPlay(p, g.bet, 0); save(); }
+    if (!g.done) {
+      g.done = true; const capAt = crashCapAt(g);
+      // The rocket passed the win cap before it crashed: that round is paid at the cap, not lost.
+      if (capAt < g.crashPoint && crashMultAt(Date.now() - g.startTime) >= capAt) {
+        const payout = capWin(g.bet * capAt); p.coins += payout; recordPlay(p, g.bet, payout); save();
+        return (sendJson(res, 200, { busted: false, capped: true, mult: capAt, crashPoint: g.crashPoint, payout, win: payout - g.bet, profile: publicProfile(cid) }), true);
+      }
+      recordPlay(p, g.bet, 0); save();
+    }
     sendJson(res, 200, { busted: true, crashPoint: g.crashPoint, profile: publicProfile(cid) }); return true;
   }
 

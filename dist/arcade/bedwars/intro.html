@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>New Bosses · ScrollHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #fff; font-family: 'Chakra Petch', system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .ui { position: fixed; z-index: 5; display: flex; gap: 8px; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); }
+  .ui button, .end button { font: 700 14px 'Chakra Petch', system-ui, sans-serif; letter-spacing: .04em; color: #fff; cursor: pointer; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.45); padding: 9px 16px; backdrop-filter: blur(6px); }
+  .ui button:hover { background: rgba(255,255,255,.15); }
+  .ui button:focus-visible, .end button:focus-visible { outline: 3px solid #9fe8ff; outline-offset: 2px; }
+  .end { position: fixed; z-index: 6; left: 0; right: 0; bottom: max(6vh, 40px); display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; padding: 0 16px; opacity: 0; transform: translateY(20px); transition: opacity .5s, transform .5s; pointer-events: none; }
+  .end.on { opacity: 1; transform: none; pointer-events: auto; }
+  .end .fight { font-size: 20px; padding: 16px 38px; border: 0; color: #12001f; background: linear-gradient(90deg, #9fe8ff, #ffc14d, #c39bff); box-shadow: 0 0 40px rgba(195,155,255,.6), 0 0 0 2px rgba(255,255,255,.7) inset; animation: pulse 1.4s ease-in-out infinite; }
+  .end .later { font-size: 16px; padding: 16px 26px; }
+  @keyframes pulse { 50% { box-shadow: 0 0 70px rgba(255,193,77,.85), 0 0 0 2px #fff inset; transform: scale(1.04); } }
+  @media (prefers-reduced-motion: reduce) { .end .fight { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="New bosses trailer"></canvas>
+<div class="ui">
+  <button id="snd" type="button" title="Sound">🔇 Tap for sound</button>
+  <button id="skip" type="button">Skip ▸▸</button>
+</div>
+<div class="end" id="end">
+  <button class="fight" id="fight" type="button">⚔ FIGHT THEM NOW</button>
+  <button class="later" id="later" type="button">Later</button>
+</div>
+<script src="/arcade/bedwars/boss.js?v=4"></script>
+<script src="/arcade/bedwars/bosses.js?v=3"></script>
+<script src="/arcade/bedwars/bossart.js?v=2"></script>
+<script>
+/* The "NEW BOSSES" trailer: the real Boss Gate models (bossart.js) in a ~21 second cutscene.
+   Plays in a frame over ScrollHub or Game Hub; tells the page underneath when it is closed. */
+(function () {
+  'use strict';
+  var cv = document.getElementById('cv'), x = cv.getContext('2d'), W = 0, H = 0, dpr = 1;
+  var TAU = Math.PI * 2, D = (window.BWBOSS && BWBOSS.defs && BWBOSS.defs()) || {};
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; }
+  resize(); addEventListener('resize', resize);
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function u01(v) { return clamp(v, 0, 1); }
+  function ease(v) { v = u01(v); return v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2; }
+  function eOut(v) { v = u01(v); return 1 - Math.pow(1 - v, 3); }
+  function eBack(v) { v = u01(v); var c = 1.9; return 1 + (c + 1) * Math.pow(v - 1, 3) + c * Math.pow(v - 1, 2); }
+  function rand(a, b) { return a + Math.random() * (b - a); }
+
+  // ---------------------------------------------------------------- kit the boss models draw with
+  var spr = {};
+  function glow(col, n) { var k = col + n; if (spr[k]) return spr[k]; var s = document.createElement('canvas'); s.width = s.height = n; var g = s.getContext('2d'), r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, col); r.addColorStop(0.25, col); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, n, n); return (spr[k] = s); }
+  function rrect(c, a, b, w, h, r) { c.beginPath(); c.moveTo(a + r, b); c.arcTo(a + w, b, a + w, b + h, r); c.arcTo(a + w, b + h, a, b + h, r); c.arcTo(a, b + h, a, b, r); c.arcTo(a, b, a + w, b, r); c.closePath(); }
+  var G = { t: 0, parts: [], mobs: [], p: { x: 0, y: 500 } };
+  var K = { G: G, p: G.p, glow: function (col, n) { return glow(col, Math.max(n || 0, 512)); },   // big sprites so huge glows stay smooth
+    rand: rand, rrect: rrect, clamp: clamp, TAU: TAU, OL: '#1b1636' };
+  function bossOf(id) {
+    var d = D[id]; if (!d) return null;
+    return Object.assign({ x: 0, y: 0, hp: d.hp, max: d.hp, chip: d.hp, phase: 1, flash: 0, state: 'idle', st: 0, charge: 0, dying: 0, roar: 0, eye: 0, mouth: 0, hands: [], wing: 0 }, d.newBoss ? d.newBoss() : {});
+  }
+
+  // ---------------------------------------------------------------- the cast
+  var BOSSES = [
+    { id: 'glacia', n: '01', name: 'GLACIA', title: 'THE FROST WYRM', c: '#9fe8ff', c2: '#2f78b8', bg: ['#02101f', '#0b3a63', '#7fd3ff'], fx: 'snow',
+      line: 'Her ice armor shrugs off your hits. Shatter the crystals first.', weps: [['Magma Maul', '#ff6a2b'], ['Flare Crossbow', '#ffb703'], ['Sun Lantern', '#ffd166']], drop: 'Frostling pet · FROSTBREAKER title' },
+    { id: 'gearlord', n: '02', name: 'GEARLORD', title: 'THE CLOCKWORK COLOSSUS', c: '#ffc14d', c2: '#c2410c', bg: ['#140700', '#4a1b04', '#ff9a3c'], fx: 'sparks',
+      line: 'Every fourth attack he overheats. That is your window.', weps: [['Arc Spear', '#5cf2ff'], ['Rail Cannon', '#b6ff5c'], ['Tesla Glove', '#7c8cff']], drop: 'Gearbot pet · GEARBREAKER title' },
+    { id: 'nulla', n: '03', name: 'NULLA', title: 'THE HOLLOW QUEEN', c: '#c39bff', c2: '#5b21b6', bg: ['#05000f', '#2a0c55', '#b07cff'], fx: 'void',
+      line: 'She splits in three, then puts out the lights.', weps: [['Dawn Scythe', '#ffe08a'], ['Prism Bow', '#ff8ad8'], ['Star Wand', '#c39bff']], drop: 'Voidling pet · VOIDWALKER title' }
+  ];
+  BOSSES.forEach(function (B) { B.b = bossOf(B.id); });
+
+  // ---------------------------------------------------------------- timeline (seconds)
+  var T_OPEN = 4.4, SEG = 5.4, T_FINAL = T_OPEN + SEG * 3;   // ~20.6s, then the finale holds until a button is pressed
+  var t0 = 0, last = 0, T = 0, DT = 0, shake = 0, flashA = 0, flashCol = '255,255,255', ended = false, cues = {};
+  function cue(k, at, fn) { if (T >= at && !cues[k]) { cues[k] = 1; fn(); } }
+
+  // ---------------------------------------------------------------- particles (screen space)
+  var P = [];
+  function emit(n, f) { for (var i = 0; i < n; i++) P.push(f(i)); }
+  function burst(cx, cy, n, col, sp, life) { emit(n, function () { var a = rand(0, TAU), s = rand(sp * 0.3, sp); return { x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 300, life: life || rand(0.6, 1.3), t: 0, r: rand(2, 5), col: col, add: true }; }); }
+  var rings = [];
+  function ring(cx, cy, col, r, life, w) { rings.push({ x: cx, y: cy, col: col, r: r, life: life, w: w, t: 0 }); }
+  function impact(cx, cy, col, big) {
+    shake = Math.max(shake, big ? 34 : 18); flashA = big ? 0.95 : 0.6; flashCol = col;
+    ring(cx, cy, 'rgba(' + col + ',1)', Math.max(W, H) * (big ? 0.9 : 0.6), 0.9, big ? 26 : 14);
+    ring(cx, cy, 'rgba(255,255,255,.9)', Math.max(W, H) * 0.4, 0.55, 8);
+    burst(cx, cy, reduce ? 20 : 90, 'rgba(' + col + ',1)', Math.max(W, H) * 1.1);
+    boom(big ? 1 : 0.7);
+  }
+
+  // ---------------------------------------------------------------- sound (made in code; starts when the browser lets it)
+  var AC = null, master = null, sndOn = false;
+  function audio() {
+    if (AC) return AC;
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination); } catch (e) { AC = null; }
+    return AC;
+  }
+  function noiseBuf(sec) { var n = Math.floor(AC.sampleRate * sec), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0); for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return b; }
+  function live() { return AC && sndOn && AC.state === 'running'; }
+  function boom(v) {
+    if (!live()) return; var t = AC.currentTime;
+    var o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.9);
+    g.gain.setValueAtTime(0.9 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.2); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.3);
+    var s = AC.createBufferSource(), f = AC.createBiquadFilter(), g2 = AC.createGain(); s.buffer = noiseBuf(1); f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(120, t + 0.8);
+    g2.gain.setValueAtTime(0.7 * v, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.9); s.connect(f); f.connect(g2); g2.connect(master); s.start(t);
+  }
+  function whoosh(dur, up) {
+    if (!live()) return; var t = AC.currentTime, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    s.buffer = noiseBuf(dur + 0.1); f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(up ? 300 : 3000, t); f.frequency.exponentialRampToValueAtTime(up ? 5000 : 200, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + dur * 0.8); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f); f.connect(g); g.connect(master); s.start(t);
+  }
+  function blip(freq, dur, type, v) {
+    if (!live()) return; var t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(v || 0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function roar(lowHz) {
+    if (!live()) return; var t = AC.currentTime;
+    [1, 1.5, 2.02].forEach(function (m, i) { var o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(lowHz * m, t); o.frequency.linearRampToValueAtTime(lowHz * m * 0.7, t + 1.6);
+      f.type = 'lowpass'; f.frequency.value = 900; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 / (i + 1), t + 0.15); g.gain.exponentialRampToValueAtTime(0.001, t + 1.8); o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + 1.9); });
+  }
+  function beat() { if (!live()) return; var t = AC.currentTime; [0, 0.18].forEach(function (d, i) { var o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(70, t + d); o.frequency.exponentialRampToValueAtTime(40, t + d + 0.2); g.gain.setValueAtTime(i ? 0.45 : 0.7, t + d); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.3); o.connect(g); g.connect(master); o.start(t + d); o.stop(t + d + 0.35); }); }
+  var sndBtn = document.getElementById('snd');
+  function paintSnd() { sndBtn.textContent = sndOn && AC && AC.state === 'running' ? '🔊 Sound on' : '🔇 Tap for sound'; }
+  function trySound(user) {
+    var a = audio(); if (!a) { sndBtn.hidden = true; return; }
+    if (user) sndOn = !(sndOn && a.state === 'running') || a.state !== 'running';
+    if (a.state !== 'running') a.resume().then(paintSnd, paintSnd); paintSnd();
+  }
+  sndOn = true; trySound(false);
+  sndBtn.onclick = function (e) { e.stopPropagation(); if (AC && AC.state === 'running' && sndOn) { sndOn = false; master.gain.value = 0; } else { sndOn = true; if (master) master.gain.value = 0.55; trySound(false); } paintSnd(); };
+  addEventListener('pointerdown', function () { if (AC && AC.state !== 'running' && sndOn) AC.resume().then(paintSnd); }, { passive: true });
+
+  // ---------------------------------------------------------------- drawing helpers
+  var FONT_D = "'Russo One', 'Arial Black', Impact, sans-serif", FONT_B = "'Chakra Petch', system-ui, sans-serif";
+  function bigText(s, cx, cy, size, col, glitch, align) {
+    x.save(); x.font = size + 'px ' + FONT_D; x.textAlign = align || 'center'; x.textBaseline = 'middle';
+    var off = glitch * size * 0.06;
+    if (off > 0.4) {
+      x.globalCompositeOperation = 'lighter'; x.globalAlpha = 0.85;
+      x.fillStyle = '#ff2a6d'; x.fillText(s, cx - off + rand(-off, off) * 0.4, cy + rand(-1, 1) * off * 0.3);
+      x.fillStyle = '#00e5ff'; x.fillText(s, cx + off + rand(-off, off) * 0.4, cy - rand(-1, 1) * off * 0.3);
+      x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    }
+    x.lineWidth = Math.max(3, size * 0.07); x.strokeStyle = 'rgba(0,0,0,.75)'; x.lineJoin = 'round'; x.strokeText(s, cx, cy);
+    x.fillStyle = col; x.shadowColor = col; x.shadowBlur = size * 0.35; x.fillText(s, cx, cy); x.shadowBlur = 0;
+    if (glitch > 0.3 && !reduce) { // a sliced band that slips sideways
+      var m = x.getTransform(), bh = Math.max(2, size * rand(0.08, 0.22) * m.d), by = Math.round(m.f + (cy + rand(-size * 0.4, size * 0.3)) * m.d);
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      try { if (by > 0 && by + bh < cv.height) x.drawImage(cv, 0, by, cv.width, bh, rand(-30, 30) * glitch * dpr, by, cv.width, bh); } catch (e) {}
+    }
+    x.restore();
+  }
+  function smallText(s, cx, cy, size, col, align, track) {
+    x.save(); x.font = '700 ' + size + 'px ' + FONT_B; x.textAlign = align || 'center'; x.textBaseline = 'middle'; x.fillStyle = col;
+    if (track && x.letterSpacing !== undefined) x.letterSpacing = track + 'px';
+    x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 8; x.fillText(s, cx, cy); x.restore();
+  }
+  function typed(s, u) { var n = Math.floor(s.length * u01(u)); return s.slice(0, n) + (u < 1 && Math.floor(T * 8) % 2 ? '▌' : ''); }
+  function letterbox(a) { var h = H * 0.09 * a; x.fillStyle = '#000'; x.fillRect(0, 0, W, h); x.fillRect(0, H - h, W, h); }
+  function scan(a) { if (reduce) return; x.save(); x.globalAlpha = 0.08 * a; x.fillStyle = '#000'; for (var y = 0; y < H; y += 3) x.fillRect(0, y, W, 1); x.restore(); }
+  function vignette(a) { var g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.75); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,' + a + ')'); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+  function speedLines(cx, cy, n, col, a, len) {
+    x.save(); x.globalCompositeOperation = 'lighter'; x.strokeStyle = col; x.globalAlpha = a;
+    for (var i = 0; i < n; i++) { var ang = (i * 2.399 + Math.floor(T * 30) * 0.7) % TAU, r0 = Math.max(W, H) * rand(0.25, 0.5), r1 = r0 + Math.max(W, H) * len * rand(0.4, 1); x.lineWidth = rand(1, 3); x.beginPath(); x.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0); x.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1); x.stroke(); }
+    x.restore();
+  }
+  // themed weather drifting across each boss's scene
+  var amb = [];
+  function ambient(kind, dt) {
+    var want = reduce ? 40 : kind === 'void' ? 160 : 130;
+    while (amb.length < want) amb.push({ x: rand(0, W), y: rand(-H, H), s: rand(0.3, 1), a: rand(0, TAU) });
+    amb.forEach(function (p) {
+      if (kind === 'snow') { p.x += (-120 - 260 * p.s) * dt; p.y += (80 + 160 * p.s) * dt; }
+      else if (kind === 'sparks') { p.y -= (140 + 320 * p.s) * dt; p.x += Math.sin(T * 3 + p.a) * 60 * dt; }
+      else { p.a += dt * (0.3 + p.s); p.x += Math.cos(p.a) * 30 * dt; p.y += Math.sin(p.a) * 30 * dt; }
+      if (p.x < -20) p.x += W + 40; if (p.x > W + 20) p.x -= W + 40; if (p.y > H + 20) p.y -= H + 40; if (p.y < -20) p.y += H + 40;
+    });
+    x.save(); x.globalCompositeOperation = 'lighter';
+    amb.forEach(function (p) {
+      if (kind === 'snow') { x.fillStyle = 'rgba(220,245,255,' + (0.3 + 0.5 * p.s) + ')'; x.fillRect(p.x, p.y, 2 + 3 * p.s, 2 + 3 * p.s); }
+      else if (kind === 'sparks') { x.strokeStyle = 'rgba(255,' + (150 + 80 * p.s | 0) + ',60,' + (0.5 + 0.5 * p.s) + ')'; x.lineWidth = 1 + 2 * p.s; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x, p.y + 14 * p.s); x.stroke(); }
+      else { var tw = 0.5 + 0.5 * Math.sin(T * 4 + p.a * 3); x.fillStyle = 'rgba(200,160,255,' + (0.2 + 0.7 * tw * p.s) + ')'; x.beginPath(); x.arc(p.x, p.y, 1 + 2.5 * p.s * tw, 0, TAU); x.fill(); }
+    });
+    x.restore();
+  }
+
+  // ---------------------------------------------------------------- scenes
+  function drawOpen(t) {
+    // black, a heartbeat, a warning typing out, then the gate cracks open
+    x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+    var s = Math.min(W, H);
+    cue('b1', 0.25, beat); cue('b2', 1.25, beat); cue('b3', 2.1, beat);
+    var pulse = Math.max(0, Math.sin(t * Math.PI / 0.95)) * (t < 2.6 ? 1 : 0);
+    x.save(); x.globalCompositeOperation = 'lighter'; x.globalAlpha = 0.22 + 0.4 * pulse; x.drawImage(glow('rgba(255,40,80,.9)', 256), W / 2 - s * 0.6, H / 2 - s * 0.6, s * 1.2, s * 1.2); x.restore();
+    if (t > 0.3 && t < 2.75) {
+      var gl = Math.random() < 0.12 ? 1 : 0.15;
+      smallText('⚠  ' + typed('ANOMALY DETECTED AT THE BOSS GATE', (t - 0.3) / 1.3), W / 2, H * 0.42, clamp(s * 0.035, 13, 26), '#ff5a7a', 'center', 3);
+      if (t > 1.6) smallText(typed('THREE NEW SIGNATURES  ·  THREAT LEVEL: EXTREME', (t - 1.6) / 0.9), W / 2, H * 0.48, clamp(s * 0.025, 11, 18), 'rgba(255,255,255,.75)', 'center', 2);
+      if (gl > 0.5) { x.fillStyle = 'rgba(255,40,80,.15)'; x.fillRect(0, rand(0, H), W, rand(4, 30)); }
+    }
+    // the crack: a jagged line of light that tears open
+    if (t > 2.2) {
+      var u = eOut((t - 2.2) / 0.5); x.save(); x.globalCompositeOperation = 'lighter';
+      x.strokeStyle = '#fff'; x.shadowColor = '#c39bff'; x.shadowBlur = 30; x.lineWidth = 3 + 10 * u;
+      x.beginPath(); var yy = 0; x.moveTo(W / 2, H / 2 - H * 0.5 * u); for (var i = 1; i <= 14; i++) { yy = H / 2 - H * 0.5 * u + i / 14 * H * u; x.lineTo(W / 2 + (i % 2 ? 1 : -1) * rand(8, 30) * u, yy); } x.stroke(); x.restore();
+    }
+    cue('rise', 1.7, function () { whoosh(1.0, true); });
+    cue('open', 2.7, function () { impact(W / 2, H / 2, '255,255,255', true); });
+    if (t >= 2.7) {
+      var k = t - 2.7, sc = eBack(k / 0.45);
+      var g = x.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.8); g.addColorStop(0, '#2b0a4a'); g.addColorStop(0.55, '#0a0318'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+      speedLines(W / 2, H / 2, reduce ? 20 : 70, 'rgba(195,155,255,1)', 0.35, 0.6);
+      x.save(); x.translate(W / 2, H * 0.45); x.scale(sc, sc);
+      bigText('THE BOSS GATE', 0, 0, clamp(s * 0.12, 34, 120), '#ffffff', k < 0.5 ? 1 - k * 2 : (Math.random() < 0.05 ? 0.8 : 0));
+      x.restore();
+      if (k > 0.35) {
+        var a2 = eOut((k - 0.35) / 0.4);
+        x.save(); x.globalAlpha = a2; x.translate(W / 2, H * 0.6 + (1 - a2) * 30);
+        bigText('3 NEW BOSSES HAVE AWAKENED', 0, 0, clamp(s * 0.045, 16, 44), '#ffd166', 0.2);
+        x.restore();
+        cue('sub', 3.1, function () { blip(660, 0.12, 'square', 0.1); blip(990, 0.18, 'square', 0.08); });
+      }
+    }
+  }
+
+  function drawBoss(B, t, i) {
+    var b = B.b, s = Math.min(W, H);
+    // backdrop
+    var g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, B.bg[0]); g.addColorStop(0.65, B.bg[1]); g.addColorStop(1, B.bg[0]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.save(); x.globalCompositeOperation = 'lighter'; x.globalAlpha = 0.5; x.drawImage(glow(B.bg[2], 256), W * 0.62 - s * 0.7, H * 0.5 - s * 0.7, s * 1.4, s * 1.4); x.restore();
+    // floor line + grid in perspective
+    var hz = H * 0.72; x.save(); x.strokeStyle = B.c; x.globalAlpha = 0.18; x.lineWidth = 1;
+    for (var gx = -12; gx <= 12; gx++) { x.beginPath(); x.moveTo(W * 0.62 + gx * 30, hz); x.lineTo(W * 0.62 + gx * 260, H); x.stroke(); }
+    for (var gy = 0; gy < 8; gy++) { var yy = hz + Math.pow(gy / 8, 2) * (H - hz) + ((T * 60) % 20) * (gy / 8); x.beginPath(); x.moveTo(0, yy); x.lineTo(W, yy); x.stroke(); }
+    x.restore();
+    ambient(B.fx, DT);
+
+    // the boss drops in, lands, then roars
+    var land = 0.55, drop = t < land ? eOut(t / land) : 1;
+    cue('w' + i, 0.02, function () { whoosh(0.5, false); });
+    cue('l' + i, land, function () { var p = stagePt(); impact(p.x, p.y + p.h * 0.25, hexRgb(B.c), true); });
+    cue('r' + i, 0.95, function () { roar([55, 40, 70][i]); });
+    b.state = t > 0.9 && t < 2.7 ? 'roar' : 'idle'; b.st = t > 0.9 ? t - 0.9 : 0; if (b.state === 'idle') b.st = t;
+    b.wing = T * 3; b.eye = b.state === 'roar' ? 1 : 0.4; b.mouth = b.state === 'roar' ? 1 : 0.2; b.flash = Math.max(0, 1 - Math.abs(t - land) * 6) * 0.9; b.phase = t > 3.4 ? 3 : t > 2.2 ? 2 : 1; b.charge = b.state === 'roar' ? 0.8 : 0.2;
+    G.t = T; G.p.x = 0; G.p.y = 600;
+    var p = stagePt(), zoom = p.z * (1 + 0.06 * eOut((t - land) / 4)) * (1 + (t < 2.7 && t > 0.9 ? Math.sin((t - 0.9) * 20) * 0.006 : 0));
+    x.save();
+    x.translate(p.x, p.y - (1 - drop) * H * 1.2);
+    x.scale(zoom, zoom);
+    try { D[B.id].draw(x, b, T, K); } catch (e) { if (!window._ie) { window._ie = 1; console.warn(e); } }
+    // the models drop their own embers into G.parts: draw and age them in boss space
+    for (var j = G.parts.length - 1; j >= 0; j--) { var q = G.parts[j]; q.t += 1 / 60; q.x += (q.vx || 0) / 60; q.y += (q.vy || 0) / 60; if (q.t > (q.life || 1)) { G.parts.splice(j, 1); continue; } x.globalAlpha = 1 - q.t / (q.life || 1); x.fillStyle = q.col || '#fff'; x.fillRect(q.x, q.y, q.r || 3, q.r || 3); }
+    x.globalAlpha = 1; if (G.parts.length > 300) G.parts.splice(0, G.parts.length - 300);
+    x.restore();
+
+    // diagonal color slash behind the name card
+    var cardIn = eOut((t - 1.1) / 0.45), L = W < 700;
+    var cx = L ? W / 2 : W * 0.06, align = L ? 'center' : 'left', ny = L ? H * 0.23 : H * 0.4;
+    if (cardIn > 0) {
+      x.save(); x.globalAlpha = 0.85 * cardIn; x.fillStyle = B.c2;
+      x.beginPath(); var sw = L ? W : W * 0.5; x.moveTo(-40, ny - s * 0.13); x.lineTo(sw * cardIn, ny - s * 0.13); x.lineTo(sw * cardIn - s * 0.12, ny + s * 0.08); x.lineTo(-40, ny + s * 0.08); x.closePath(); x.fill();
+      x.globalAlpha = cardIn; x.fillStyle = B.c; x.fillRect(-40, ny + s * 0.08, (L ? W : W * 0.42) * cardIn, 4);
+      x.restore();
+      var off = (1 - cardIn) * -80;
+      smallText('NEW BOSS  ' + B.n + ' / 03', cx + off, ny - s * 0.1, clamp(s * 0.022, 11, 17), 'rgba(255,255,255,.85)', align, 4);
+      bigText(B.name, cx + off, ny - s * 0.02, clamp(s * (L ? 0.13 : 0.11), 40, 118), '#ffffff', t < 1.6 ? 1.2 - (t - 1.1) * 2 : (Math.random() < 0.04 ? 0.7 : 0), align);
+      smallText(B.title, cx + off, ny + s * 0.115, clamp(s * 0.03, 13, 26), B.c, align, 3);
+      cue('c' + i, 1.15, function () { blip(220, 0.25, 'sawtooth', 0.09); });
+    }
+    // details: line, weapons, rewards
+    var dIn = eOut((t - 1.9) / 0.5);
+    if (dIn > 0) {
+      x.save(); x.globalAlpha = dIn;
+      var dy = L ? H * 0.74 : H * 0.6, size = clamp(s * 0.022, 12, 17);
+      smallText('“' + B.line + '”', cx, dy, size, 'rgba(255,255,255,.92)', align);
+      var wy = dy + size * 2.4; smallText('BOSS WEAPONS', cx, wy, size * 0.75, 'rgba(255,255,255,.6)', align, 3);
+      x.font = '700 ' + size + 'px ' + FONT_B; var widths = B.weps.map(function (w) { return x.measureText(w[0]).width + size * 2.6; }), tot = widths.reduce(function (a, c) { return a + c + 10; }, -10);
+      var wx = L ? W / 2 - tot / 2 : cx;
+      B.weps.forEach(function (w, k) {
+        var pop = eBack((t - 2.05 - k * 0.12) / 0.35); if (pop <= 0) return;
+        cue('wp' + i + k, 2.05 + k * 0.12, function () { blip(880 + k * 220, 0.08, 'triangle', 0.08); });
+        x.save(); x.translate(wx + widths[k] / 2, wy + size * 1.9); x.scale(pop, pop);
+        rrect(x, -widths[k] / 2, -size * 1.05, widths[k], size * 2.1, size * 1.05); x.fillStyle = 'rgba(0,0,0,.55)'; x.fill(); x.lineWidth = 2; x.strokeStyle = w[1]; x.shadowColor = w[1]; x.shadowBlur = 14; x.stroke(); x.shadowBlur = 0;
+        x.fillStyle = w[1]; x.beginPath(); x.arc(-widths[k] / 2 + size * 1.1, 0, size * 0.35, 0, TAU); x.fill();
+        x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(w[0], -widths[k] / 2 + size * 1.8, 1);
+        x.restore(); wx += widths[k] + 10;
+      });
+      smallText('BEAT IT FOR:  ' + B.drop, cx, wy + size * 4.3, size * 0.9, '#ffd166', align, 1);
+      x.restore();
+    }
+    // health bar sweeping in at the top, like the real fight
+    var hb = eOut((t - 0.7) / 0.6);
+    if (hb > 0) {
+      var bw = Math.min(W * 0.6, 640), bx0 = W / 2 - bw / 2, by0 = H * 0.11 + 6;
+      x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(bx0 - 3, by0 - 3, bw + 6, 16);
+      var hg = x.createLinearGradient(bx0, 0, bx0 + bw, 0); hg.addColorStop(0, B.c2); hg.addColorStop(1, B.c); x.fillStyle = hg; x.fillRect(bx0, by0, bw * hb, 10);
+      if (W >= 700) smallText(D[B.id] ? (D[B.id].hudTitle || B.name) : B.name, W / 2, by0 + 28, clamp(s * 0.018, 10, 14), 'rgba(255,255,255,.85)', 'center', 3);
+      smallText((D[B.id] ? D[B.id].hp : 0).toLocaleString('en-US') + ' HP', bx0 + bw, by0 - 12, clamp(s * 0.016, 10, 13), B.c, 'right', 1);
+    }
+    // wipe to the next boss
+    if (t > SEG - 0.35) { var wu = eOut((t - (SEG - 0.35)) / 0.35); x.fillStyle = BOSSES[(i + 1) % 3].c; x.beginPath(); x.moveTo(W * (1 - wu * 1.4), 0); x.lineTo(W * (1.4 - wu * 1.4) + 200, 0); x.lineTo(W * (1.4 - wu * 1.4), H); x.lineTo(W * (1 - wu * 1.4) - 200, H); x.closePath(); x.fill(); }
+  }
+  function stagePt() { // where the boss stands on screen and how big it is
+    var L = W < 700, h = H * (L ? 0.42 : 0.62);
+    return { x: L ? W / 2 : W * 0.66, y: L ? H * 0.57 : H * 0.5, h: h, z: h / 640 };
+  }
+  function hexRgb(h) { var n = parseInt(h.slice(1), 16); return (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255); }
+
+  function drawFinal(t) {
+    var s = Math.min(W, H), g = x.createRadialGradient(W / 2, H * 0.55, 0, W / 2, H * 0.55, Math.max(W, H) * 0.8);
+    g.addColorStop(0, '#22103f'); g.addColorStop(0.6, '#07020f'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    ambient('void', DT);
+    // lightning behind the lineup
+    if (!reduce && Math.random() < 0.025) { flashA = Math.max(flashA, 0.35); flashCol = '195,155,255'; blip(60, 0.4, 'sawtooth', 0.05); }
+    cue('fin', 0.05, function () { impact(W / 2, H * 0.55, '255,209,102', true); });
+    var L = W < 700, n = BOSSES.length;
+    for (var i = 0; i < n; i++) {
+      var B = BOSSES[i], b = B.b, k = eBack((t - 0.1 - i * 0.18) / 0.5); if (k <= 0) continue;
+      cue('fl' + i, 0.1 + i * 0.18, function () { boom(0.5); });
+      var px = W * (0.5 + (i - 1) * 0.31), py = H * (L ? 0.5 : 0.54), z = Math.min(H * (L ? 0.2 : 0.3), W * 0.2) / 640 * k;
+      b.state = 'idle'; b.st = T; b.wing = T * 3; b.flash = 0; b.phase = 3; b.eye = 0.6; b.charge = 0.3;
+      x.save(); x.globalCompositeOperation = 'lighter'; x.globalAlpha = 0.5; x.drawImage(glow(B.c, 256), px - s * 0.3, py - s * 0.45, s * 0.6, s * 0.6); x.restore();
+      x.save(); x.translate(px, py); x.scale(z, z); try { D[B.id].draw(x, b, T + i, K); } catch (e) {} x.restore();
+      smallText(B.name, px, py + H * (L ? 0.13 : 0.17), clamp(s * 0.03, 12, 24), B.c, 'center', 3);
+    }
+    G.parts.length = 0;
+    var tk = eBack((t - 0.7) / 0.5);
+    if (tk > 0) {
+      x.save(); x.translate(W / 2, H * 0.17); x.scale(tk, tk);
+      bigText('BOSS GATE', 0, 0, clamp(s * 0.12, 36, 120), '#ffffff', t < 1.2 ? 1 : (Math.random() < 0.03 ? 0.6 : 0));
+      x.restore();
+      smallText(L ? 'NOW OPEN IN GAME HUB' : 'NOW OPEN IN GAME HUB  ·  GLACIA ▸ GEARLORD ▸ NULLA', W / 2, H * 0.17 + clamp(s * 0.09, 30, 84), clamp(s * 0.022, 11, 17), '#ffd166', 'center', 3);
+    }
+    if (t > 1.1 && !ended) { ended = true; document.getElementById('end').classList.add('on'); try { document.getElementById('fight').focus({ preventScroll: true }); } catch (e) {} }
+  }
+
+  // ---------------------------------------------------------------- main loop
+  function frame(now) {
+    if (!t0) t0 = now; var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; T = (now - t0) / 1000;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var sx = shake > 0.5 && !reduce ? rand(-shake, shake) : 0, sy = shake > 0.5 && !reduce ? rand(-shake, shake) : 0; shake *= Math.pow(0.02, dt);
+    x.save(); x.translate(sx, sy);
+    var scene = T < T_OPEN ? -1 : T < T_FINAL ? Math.floor((T - T_OPEN) / SEG) : 3, st = scene < 0 ? T : scene < 3 ? T - T_OPEN - scene * SEG : T - T_FINAL;
+    if (scene !== frame.last) { amb.length = 0; G.parts.length = 0; frame.last = scene; }
+    DT = dt; if (scene < 0) drawOpen(st); else if (scene < 3) drawBoss(BOSSES[scene], st, scene); else drawFinal(st);
+    // screen particles + rings
+    x.save(); x.globalCompositeOperation = 'lighter';
+    for (var i = P.length - 1; i >= 0; i--) { var p = P[i]; p.t += dt; if (p.t > p.life) { P.splice(i, 1); continue; } p.vx *= 1 - 1.6 * dt; p.vy = p.vy * (1 - 1.6 * dt) + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; x.globalAlpha = 1 - p.t / p.life; x.fillStyle = p.col; x.fillRect(p.x, p.y, p.r, p.r); }
+    for (var j = rings.length - 1; j >= 0; j--) { var r = rings[j]; r.t += dt; var u = r.t / r.life; if (u >= 1) { rings.splice(j, 1); continue; } x.globalAlpha = 1 - u; x.strokeStyle = r.col; x.lineWidth = r.w * (1 - u) + 1; x.beginPath(); x.arc(r.x, r.y, r.r * eOut(u), 0, TAU); x.stroke(); }
+    x.restore();
+    x.restore();
+    if (flashA > 0.01) { x.fillStyle = 'rgba(' + flashCol + ',' + (reduce ? flashA * 0.3 : flashA) + ')'; x.fillRect(0, 0, W, H); flashA *= Math.pow(0.004, dt); }
+    vignette(0.65); scan(1); letterbox(scene === 3 ? Math.max(0, 1 - st * 2) : 1);
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- leaving
+  function bye(what) { try { parent !== window && parent.postMessage({ shBossIntro: what }, location.origin); } catch (e) {} if (parent === window) location.href = what === 'fight' ? '/arcade?boss=1' : '/'; }
+  document.getElementById('fight').onclick = function () { bye('fight'); };
+  document.getElementById('later').onclick = function () { bye('close'); };
+  document.getElementById('skip').onclick = function () { if (T < T_FINAL) t0 -= (T_FINAL - T) * 1000; else bye('close'); };
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') bye('close'); });
+  // let the fonts arrive so the first title isn't drawn in a fallback face
+  var go = function () { requestAnimationFrame(frame); };
+  if (document.fonts && document.fonts.load) Promise.race([Promise.all([document.fonts.load('40px "Russo One"'), document.fonts.load('700 16px "Chakra Petch"')]), new Promise(function (r) { setTimeout(r, 1200); })]).then(go, go); else go();
+})();
+</script>
+</body>
+</html>
