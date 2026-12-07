@@ -469,7 +469,7 @@
         mOut.appendChild(h('div', { class: 'ss', text: mDesc('Merging in, from before the reset', r.from.old) }));
       });
     }
-    host.appendChild(card('Merge accounts', 'Moves one player’s Scrolls, items and Poker Chips into another account, with no password needed. They keep the higher Scroll balance and every item and chip from both. The merged account can’t be signed into afterwards. Type the same name in both boxes to bring back that name’s account from before the reset.', [
+    if (isTrueOwner()) host.appendChild(card('Merge accounts', 'Moves one player’s Scrolls, items and Poker Chips into another account, with no password needed. They keep the higher Scroll balance and every item and chip from both. The merged account can’t be signed into afterwards. Type the same name in both boxes to bring back that name’s account from before the reset.', [
       h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:180px' }, mInto), h('div', { style: 'flex:1;min-width:180px' }, mFrom), mWhich]),
       h('div', { class: 'adm-row wrap', style: 'margin-top:8px' }, [btn('Look up', mLook, { ghost: true }), btn('Merge', function (b) {
         var into = mInto.value.trim(), from = mFrom.value.trim(); if (!into || !from) { Hub.toast('Type both usernames'); return; }

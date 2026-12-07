@@ -1307,9 +1307,9 @@ async function handleStaff(req, res) {
     const top = [...bootPaths.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([path, bytes]) => ({ path, bytes }));
     return sendJson(res, 200, { ok: true, month: m, bytes: mo.bytes, cats: mo.cats, days: mo.days, capBytes: capGb * 1024 ** 3, months: Object.keys(stats.traffic.months).sort().map((k) => ({ month: k, bytes: stats.traffic.months[k].bytes })), top, since: TRAFFIC_SINCE, openSockets: wsOpen.size });
   }
-  if (action === 'account.mergeinfo') { if (!owner) return needOwner(); return sendJson(res, 200, { ok: true, into: await adminMergeInfo(body.into), from: await adminMergeInfo(body.from) }); }
+  if (action === 'account.mergeinfo') { if (!trueOwner) return sendJson(res, 403, { error: 'owner only', message: 'Only the owner can merge accounts.' }); return sendJson(res, 200, { ok: true, into: await adminMergeInfo(body.into), from: await adminMergeInfo(body.from) }); }
   if (action === 'account.merge') {
-    if (!owner) return needOwner();
+    if (!trueOwner) return sendJson(res, 403, { error: 'owner only', message: 'Only the owner can merge accounts.' });
     const r = await adminMergeAccounts(String(body.into || ''), String(body.from || ''), String(body.which || 'auto'));
     if (r.ok) { audit(who, 'account.merge', r.into, 'merged ' + r.merged); logEvent('coins', 'Accounts merged', r.merged + ' into ' + r.into + ' by ' + who.username); }
     return sendJson(res, 200, r);
