@@ -65,7 +65,12 @@ function roulPay(choice, n) {
 const ROUL_OK = (c) => c === 'n00' || ['red', 'black', 'even', 'odd', 'low', 'high', 'd1', 'd2', 'd3'].includes(c) || (/^n\d+$/.test(c) && Number(c.slice(1)) <= 36);
 
 // ---------------------------------------------------------------- per-player rounds in progress
-const bj = {}, crash = {};
+const bj = {}, crash = {}, hilo = {}, tower = {};
+// Tower: doors per floor and traps per floor for each difficulty. Each safe floor multiplies by 0.96 / chance.
+export const TOWER = { easy: [4, 1], medium: [3, 1], hard: [3, 2] };
+const TOWER_FLOORS = 8;
+const towerStep = (mode) => { const [d, tr] = TOWER[mode]; return 0.96 / ((d - tr) / d); };
+const cardOf = () => 1 + rnd(13);   // 1 = Ace (low) ... 13 = King
 
 function vipOf(p) {
   if (Number.isFinite(p.gold) && p.gold > 0) { p.chips = Math.floor((p.chips || 0) + p.gold * GOLD_TO_CHIPS); }
@@ -224,6 +229,66 @@ export function handleVip(path, body, env) {
     return { error: 'bad-action' };
   }
 
+  // ---- Limbo: pick a target; one roll. Land on or above it and win bet × target. About 96% back.
+  if (act === 'limbo') {
+    const target = Math.max(1.01, Math.min(1000, Math.floor((Number(body.target) || 2) * 100) / 100));
+    const t = takeBet(p, body.bet); if (t.error) return t;
+    const u = rnd(1e9) / 1e9, result = Math.max(1, Math.min(10000, Math.floor((0.96 / (1 - u)) * 100) / 100)), won = result >= target;
+    const payout = settle(env, p, t.bet, won ? t.bet * target : 0);
+    return out({ result, target, won, win: payout, bet: t.bet });
+  }
+  // ---- Hi-Lo: guess if the next card is higher or lower (a tie counts for you). Each right guess grows the pot.
+  if (act.startsWith('hilo/')) {
+    const op = act.slice(5), g = hilo[cid];
+    if (op === 'start') {
+      if (g && !g.done) return out({ resume: true, card: g.card, mult: g.mult, n: g.n, bet: g.bet, odds: hiloOdds(g.card), cards: g.cards });   // pick up where they left off
+      const t = takeBet(p, body.bet); if (t.error) return t;
+      hilo[cid] = { bet: t.bet, card: cardOf(), mult: 1, n: 0, done: false, cards: [] }; hilo[cid].cards.push(hilo[cid].card);
+      env.save(); return out({ card: hilo[cid].card, mult: 1, n: 0, bet: t.bet, odds: hiloOdds(hilo[cid].card) });
+    }
+    if (!g || g.done) return { error: 'no-game', message: 'Start a round first.' };
+    if (op === 'guess') {
+      const hi = body.pick === 'hi', chance = hi ? (14 - g.card) / 13 : g.card / 13, next = cardOf(), right = hi ? next >= g.card : next <= g.card;
+      g.cards.push(next); g.card = next;
+      if (!right) { g.done = true; settle(env, p, g.bet, 0); return out({ card: next, right: false, done: true, win: 0, bet: g.bet, cards: g.cards }); }
+      g.n++; g.mult = Math.min(1000, Math.floor(g.mult * (0.96 / chance) * 100) / 100);
+      if (g.mult >= 1000 || g.n >= 20) { g.done = true; const w = settle(env, p, g.bet, g.bet * g.mult); return out({ card: next, right: true, done: true, mult: g.mult, win: w, bet: g.bet, cards: g.cards }); }
+      return out({ card: next, right: true, done: false, mult: g.mult, n: g.n, bet: g.bet, odds: hiloOdds(next) });
+    }
+    if (op === 'cashout') {
+      g.done = true; if (g.n < 1) { p.chips += g.bet; env.save(); return out({ done: true, refunded: true, mult: 1, win: g.bet, bet: g.bet, cards: g.cards }); }   // no guesses yet: bet back
+      const w = settle(env, p, g.bet, g.bet * g.mult); return out({ done: true, mult: g.mult, win: w, bet: g.bet, cards: g.cards });
+    }
+    return { error: 'bad-action' };
+  }
+  // ---- Tower: 8 floors. Pick a door on each floor; a trap ends it. Cash out any time.
+  if (act.startsWith('tower/')) {
+    const op = act.slice(6), g = tower[cid];
+    if (op === 'start') {
+      if (g && !g.done) return out({ resume: true, mode: g.mode, doors: TOWER[g.mode][0], floor: g.floor, mult: g.mult, picks: g.picks, step: towerStep(g.mode), floorsN: TOWER_FLOORS, bet: g.bet });
+      const mode = TOWER[body.mode] ? body.mode : 'medium';
+      const t = takeBet(p, body.bet); if (t.error) return t;
+      const [doors, traps] = TOWER[mode], floors = [];
+      for (let f = 0; f < TOWER_FLOORS; f++) { const set = new Set(); while (set.size < traps) set.add(rnd(doors)); floors.push([...set]); }
+      tower[cid] = { bet: t.bet, mode, floors, floor: 0, mult: 1, done: false, picks: [] };
+      env.save(); return out({ mode, doors, floor: 0, mult: 1, step: towerStep(mode), floorsN: TOWER_FLOORS, bet: t.bet });
+    }
+    if (!g || g.done) return { error: 'no-game', message: 'Start a climb first.' };
+    if (op === 'pick') {
+      const door = Math.floor(Number(body.door)), doors = TOWER[g.mode][0];
+      if (!(door >= 0 && door < doors)) return { error: 'bad-door' };
+      const traps = g.floors[g.floor]; g.picks.push(door);
+      if (traps.includes(door)) { g.done = true; settle(env, p, g.bet, 0); return out({ trap: true, done: true, floor: g.floor, traps, all: g.floors, win: 0, bet: g.bet }); }
+      g.floor++; g.mult = Math.floor(g.mult * towerStep(g.mode) * 100) / 100;
+      if (g.floor >= TOWER_FLOORS) { g.done = true; const w = settle(env, p, g.bet, g.bet * g.mult); return out({ trap: false, done: true, top: true, floor: g.floor, traps, all: g.floors, mult: g.mult, win: w, bet: g.bet }); }
+      return out({ trap: false, done: false, floor: g.floor, traps, mult: g.mult, bet: g.bet });
+    }
+    if (op === 'cashout') {
+      g.done = true; if (g.floor < 1) { p.chips += g.bet; env.save(); return out({ done: true, refunded: true, floor: 0, mult: 1, all: g.floors, win: g.bet, bet: g.bet }); }
+      const w = settle(env, p, g.bet, g.bet * g.mult); return out({ done: true, floor: g.floor, mult: g.mult, all: g.floors, win: w, bet: g.bet });
+    }
+    return { error: 'bad-action' };
+  }
   // ---- Gold crash (the crash point never leaves the server)
   if (act.startsWith('crash/')) {
     const op = act.slice(6), g = crash[cid], k = env.crashRate(), mAt = (ms) => Math.max(1, Math.floor(Math.exp(k * Math.max(0, ms)) * 100) / 100);
@@ -258,6 +323,7 @@ export function handleVip(path, body, env) {
   return { error: 'bad-action' };
 }
 
+function hiloOdds(card) { return { hi: Math.floor(0.96 / ((14 - card) / 13) * 100) / 100, lo: Math.floor(0.96 / (card / 13) * 100) / 100 }; }
 function bjSettle(env, p, g) {
   if (g.done) return;
   const pv = handValue(g.player), natural = g.player.length === 2 && pv === 21, dNatural = g.dealer.length === 2 && handValue(g.dealer) === 21;

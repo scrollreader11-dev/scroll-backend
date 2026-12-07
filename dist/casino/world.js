@@ -217,6 +217,9 @@
   add('vgame', 4170, 1840, { k: 'wheel', tab: 'wheel', label: 'Spin the VIP Wheel' });
   add('vgame', 3320, 2040, { k: 'plinko', tab: 'plinko', label: 'Play VIP Plinko' });
   add('vgame', 2990, 1990, { k: 'chips', tab: 'chips', label: 'Chip Cashier: buy Poker Chips' });
+  add('vgame', 3680, 2040, { k: 'limbo', tab: 'limbo', label: 'Play VIP Limbo' });
+  add('vgame', 4020, 2040, { k: 'hilo', tab: 'hilo', label: 'Play VIP Hi-Lo' });
+  add('vgame', 4280, 1700, { k: 'tower', tab: 'tower', label: 'Climb the VIP Tower' });
 
   // --- The Owner Vault. Everyone can see the small hatch in The Vault; the big hall below it (rows 44+) is never drawn for
   // anyone who is not standing in it, and the server never sends them a word about who is down there.
@@ -1258,7 +1261,7 @@
     c.strokeStyle = '#e9c46a'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 28, y - 66); c.lineTo(x + 36, y - 66); c.lineTo(x + 36, y - 86); c.stroke(); c.beginPath(); c.arc(x + 36, y - 89, 4, 0, 7); c.fillStyle = '#c81e3a'; c.fill();
   }
   // VIP-only game cabinets (VIP Dice, Wheel, Plinko) and the Chip Cashier.
-  var VG = { dice: ['VIP DICE', '#2bd576', '#0f5132'], wheel: ['VIP WHEEL', '#ff9f1c', '#6b3a00'], plinko: ['VIP PLINKO', '#b185ff', '#3b1f7a'], chips: ['♣ CHIPS', '#ffd166', '#5c3d00'] };
+  var VG = { limbo: ['VIP LIMBO', '#ff6ec7', '#4a0d3a'], hilo: ['VIP HI-LO', '#5cb8ff', '#0d2b4a'], tower: ['VIP TOWER', '#ffd166', '#3a2a00'], dice: ['VIP DICE', '#2bd576', '#0f5132'], wheel: ['VIP WHEEL', '#ff9f1c', '#6b3a00'], plinko: ['VIP PLINKO', '#b185ff', '#3b1f7a'], chips: ['♣ CHIPS', '#ffd166', '#5c3d00'] };
   function drawVipGame(o) {
     var x = o.x, y = o.y, c = ctx, t = tnow, V = VG[o.k] || VG.dice, W = 64, H = 112;
     A.ell(c, x, y + 2, 34, 9); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill();
@@ -1270,6 +1273,9 @@
     c.save(); A.rr(c, sx, sy, sw, sh, 6); c.clip();
     if (o.k === 'wheel') { var cols = ['#d81b3f', '#14803f', '#5c7cfa', '#ff9f1c', '#b185ff', '#2c2468']; for (var i = 0; i < 12; i++) { c.beginPath(); c.moveTo(x, sy + 22); c.arc(x, sy + 22, 18, t * 1.6 + i * Math.PI / 6, t * 1.6 + (i + 1) * Math.PI / 6); c.closePath(); c.fillStyle = cols[i % 6]; c.fill(); } c.beginPath(); c.arc(x, sy + 22, 5, 0, 7); c.fillStyle = '#ffd166'; c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x - 4, sy + 1); c.lineTo(x + 4, sy + 1); c.lineTo(x, sy + 8); c.fill(); }
     else if (o.k === 'plinko') { c.fillStyle = 'rgba(255,255,255,.8)'; for (var r = 0; r < 5; r++) for (var j = 0; j <= r; j++) { c.beginPath(); c.arc(x + (j - r / 2) * 8, sy + 8 + r * 7, 1.6, 0, 7); c.fill(); } var bx = x + Math.sin(t * 3.1) * 12 * ((t * 0.8) % 1), byy = sy + 4 + ((t * 0.8) % 1) * 36; c.beginPath(); c.arc(bx, byy, 3.2, 0, 7); c.fillStyle = '#ffd166'; c.fill(); }
+    else if (o.k === 'limbo') { var lv = 1 + ((t * 0.9) % 1) * ((Math.floor(t * 0.9) % 3) + 1) * 3; c.fillStyle = lv > 6 ? '#2bd576' : '#ff6ec7'; c.font = '700 14px Fredoka,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lv.toFixed(2) + '×', x, sy + 22); c.strokeStyle = 'rgba(255,110,199,.5)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(sx + 4, sy + 38); for (var li = 0; li <= 10; li++) c.lineTo(sx + 4 + li * 4, sy + 38 - Math.pow(li / 10, 2) * 24 * ((t * 0.9) % 1)); c.stroke(); }
+    else if (o.k === 'hilo') { var cards = ['A', '7', 'K', '3', '9', 'Q'], ci = Math.floor(t * 0.8) % cards.length, fl = Math.abs(Math.cos(t * 0.8 * Math.PI)); c.save(); c.translate(x, sy + 22); c.scale(Math.max(0.08, fl), 1); A.rr(c, -12, -17, 24, 34, 4); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = A.OL; c.lineWidth = 1.5; c.stroke(); c.fillStyle = ci % 2 ? '#d81b3f' : '#1b1636'; c.font = '700 13px Fredoka,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(cards[ci], 0, 0); c.restore(); c.fillStyle = '#5cb8ff'; c.font = '700 10px sans-serif'; c.fillText('▲', sx + 7, sy + 14); c.fillText('▼', sx + sw - 7, sy + 32); }
+    else if (o.k === 'tower') { var lit = Math.floor(t * 2) % 6; for (var tf = 0; tf < 5; tf++) for (var td = 0; td < 3; td++) { c.fillStyle = tf < lit ? (td === (tf * 2) % 3 ? '#2bd576' : '#3a3150') : tf === lit && td === Math.floor(t * 6) % 3 ? '#ffd166' : '#3a3150'; c.fillRect(sx + 7 + td * 12, sy + 34 - tf * 7, 10, 5); } }
     else if (o.k === 'chips') { var CC = ['#e9ecef', '#d81b3f', '#14803f', '#1b1636', '#7b2cbf', '#ffb703']; for (var s2 = 0; s2 < 3; s2++) { var n = 3 + ((Math.floor(t * 1.2) + s2 * 2) % 4); for (var h = 0; h < n; h++) { A.ell(c, x - 14 + s2 * 14, sy + 38 - h * 4, 6, 2.6); c.fillStyle = CC[(s2 * 2 + h) % 6]; c.fill(); c.strokeStyle = A.OL; c.lineWidth = 1; c.stroke(); } } }
     else { c.font = '26px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(x, sy + 22); c.rotate(Math.sin(t * 2) * 0.25); c.fillText('🎲', 0, 0); c.restore(); }
     c.restore();

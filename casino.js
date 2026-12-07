@@ -1369,7 +1369,7 @@ function recordPlay(p, bet, payout) {
 const roundRate = new Map();   // cid -> { last, win, n }
 setInterval(() => { const cut = Date.now() - 120000; for (const [k, v] of roundRate) if (v.last < cut) roundRate.delete(k); }, 60000).unref();
 function isRoundStart(path) {
-  return !!OLD_GAMES[path] || path === '/api/casino/petcase' || /^\/api\/casino\/vip\/(slots|dice|wheel|plinko|roulette|bj\/start|crash\/start|[a-z]+\/(start|play|spin|roll|drop|flip))$/.test(path);
+  return !!OLD_GAMES[path] || path === '/api/casino/petcase' || /^\/api\/casino\/vip\/(slots|dice|wheel|plinko|roulette|limbo|bj\/start|crash\/start|[a-z]+\/(start|play|spin|roll|drop|flip))$/.test(path);
 }
 const OLD_GAMES = { '/api/casino/slots': 'slots', '/api/casino/coinflip': 'coinflip', '/api/casino/dice': 'dice', '/api/casino/roulette': 'roulette', '/api/casino/plinko': 'plinko', '/api/casino/wheel': 'wheel', '/api/casino/bj/start': 'blackjack', '/api/casino/mines/start': 'mines', '/api/casino/crash/start': 'crash', '/api/casino/case': 'cases' };
 // ---- blackjack (transient per-user hands) ----

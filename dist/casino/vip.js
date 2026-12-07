@@ -81,6 +81,22 @@
     '@keyframes bHit{50%{filter:brightness(1.9)}}',
     '#vip .vpick{text-align:center;margin-top:8px;color:var(--mut);font-size:14px}',
     '#vip .vpick b{color:var(--gold)}',
+    '#vip .lnum{font-size:72px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;color:var(--txt);text-shadow:0 4px 0 #0a0820;transition:color .2s}',
+    '#vip .lnum.w{color:#2bd576}#vip .lnum.l{color:#ff5470}',
+    '#vip .lgo{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px;flex-wrap:wrap}',
+    '#vip .lgo input{width:120px;font:700 20px Fredoka,sans-serif;text-align:center;border-radius:12px;border:3px solid var(--line);background:#120e2e;color:var(--txt);padding:8px}',
+    '#vip .lhist{display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap}#vip .lhist i{font-style:normal;font-size:13px;font-weight:700;padding:4px 9px;border-radius:9px;background:rgba(0,0,0,.3)}',
+    '#vip .hcards{display:flex;gap:10px;justify-content:center;align-items:center;min-height:150px;flex-wrap:wrap}',
+    '#vip .hcard{width:92px;height:132px;border-radius:12px;background:linear-gradient(160deg,#fff,#e8e4ff);border:3px solid #1b1636;display:grid;place-items:center;font:700 40px Fredoka,sans-serif;color:#1b1636;box-shadow:0 6px 0 #0a0820;animation:hcIn .35s cubic-bezier(.2,1.4,.4,1)}',
+    '#vip .hcard.small{width:46px;height:66px;font-size:20px;border-width:2px;box-shadow:0 3px 0 #0a0820;opacity:.75}',
+    '#vip .hcard.red{color:#d81b3f}#vip .hcard.bad{background:linear-gradient(160deg,#ffd0d8,#ff8fa3)}',
+    '@keyframes hcIn{from{transform:rotateY(90deg) scale(.7)}to{transform:none}}',
+    '#vip .tower{display:flex;flex-direction:column-reverse;gap:6px;max-width:420px;margin:0 auto}',
+    '#vip .tfl{display:flex;gap:6px;align-items:center}#vip .tfl em{font-style:normal;width:62px;font-size:12px;color:var(--mut);text-align:right}',
+    '#vip .tfl button{flex:1;height:40px;border-radius:11px;border:3px solid #1b1636;background:#2c2468;color:#fff;font:700 15px Fredoka,sans-serif;cursor:pointer;transition:transform .1s,background .2s}',
+    '#vip .tfl.now button{background:linear-gradient(180deg,#ffd166,#e0a400);color:#1b1636;animation:tPulse 1s infinite}#vip .tfl button:disabled{cursor:default;animation:none}',
+    '#vip .tfl button.safe{background:#2bd576;color:#0b2b18}#vip .tfl button.trap{background:#ff5470}#vip .tfl button.ghost{opacity:.45}',
+    '@keyframes tPulse{50%{transform:translateY(-2px)}}',
     '#vip .dnum{font-size:64px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;color:var(--txt);text-shadow:0 4px 0 #0a0820}',
     '#vip .dnum.w{color:var(--green)} #vip .dnum.l{color:var(--red)}',
     '#vip .dbar{position:relative;height:22px;border-radius:999px;border:3px solid var(--line);overflow:hidden;background:var(--red);margin:10px 0}',
@@ -192,7 +208,7 @@
   var VIEWS = {
     slots: ['🎰', 'VIP Slots', 'Three crowns win the chip jackpot'], bj: ['🃏', 'VIP Blackjack', 'Dealer hits soft 17 · blackjack pays 6 to 5'],
     crash: ['🚀', 'VIP Crash', 'Cash out before it blows'], roulette: ['🎡', 'VIP Roulette', 'Double zero wheel'],
-    dice: ['🎲', 'VIP Dice', 'Pick your odds'], wheel: ['🎯', 'VIP Wheel', 'One spin, up to ×7'], plinko: ['🔻', 'VIP Plinko', 'Up to ×70 on the edges'],
+    dice: ['🎲', 'VIP Dice', 'Pick your odds'], limbo: ['🎯', 'VIP Limbo', 'Pick a target, then roll'], hilo: ['🃏', 'VIP Hi-Lo', 'Higher or lower? Climb and cash out'], tower: ['🗼', 'VIP Tower', 'Pick safe doors to climb 8 floors'], wheel: ['🎯', 'VIP Wheel', 'One spin, up to ×7'], plinko: ['🔻', 'VIP Plinko', 'Up to ×70 on the edges'],
     chips: ['♣', 'Chip Cashier', 'Poker Chips for the card tables'],
     rich: ['👑', 'Chip Rich List', 'Who holds the most Poker Chips'], shop: ['🎩', 'VIP Tags', 'Name tags you can only buy with chips']
   };
@@ -235,7 +251,7 @@
     stopCrashLoop(); V.tab = tab; var v = VIEWS[tab] || VIEWS.slots;
     $('vIco').textContent = v[0]; $('vTitle').textContent = v[1]; $('vSub').textContent = v[2]; paintBal();
     stage.innerHTML = ''; stage.scrollTop = 0;
-    ({ slots: viewSlots, bj: viewBj, crash: viewCrash, roulette: viewRoul, dice: viewDice, wheel: viewWheel, plinko: viewPlinko, exchange: viewChips, chips: viewChips, rich: viewRich, shop: viewShop })[tab]();
+    ({ slots: viewSlots, bj: viewBj, crash: viewCrash, roulette: viewRoul, dice: viewDice, limbo: viewLimbo, hilo: viewHilo, tower: viewTower, wheel: viewWheel, plinko: viewPlinko, exchange: viewChips, chips: viewChips, rich: viewRich, shop: viewShop })[tab]();
   }
   function add(html) { var d = document.createElement('div'); d.innerHTML = html; stage.appendChild(d); return d; }
   function fail(d) { toast(d.message || (SC.errMsg ? SC.errMsg(d.error) : d.error)); }
@@ -505,6 +521,120 @@
       });
     };
   }
+
+  // ---------------------------------------------------------------- VIP Limbo
+  function viewLimbo() {
+    var tg = V.limboT || 2;
+    add('<div class="vbox"><div class="lnum" id="lNum">1.00×</div><div class="lgo"><span style="color:var(--mut)">Target</span><input id="lT" type="number" min="1.01" max="1000" step="0.01" value="' + tg + '" aria-label="Target multiplier"><span style="color:var(--mut)" id="lCh"></span></div><div class="lhist" id="lHist"></div></div>');
+    betBar(stage);
+    add('<div class="vrow"><button class="btn gold" id="lGo">Roll</button></div><div class="vmsg" id="lMsg"></div><div class="hint">The roll lands somewhere from 1.00× up. Land on or above your target and you win your bet times the target. Higher targets are rarer.</div>');
+    var T = $('lT'), hist = V.limboHist || (V.limboHist = []);
+    function paintCh() { var t = Math.max(1.01, Math.min(1000, +T.value || 2)); V.limboT = t; $('lCh').textContent = (96 / t).toFixed(2) + '% chance'; }
+    function paintHist() { $('lHist').innerHTML = hist.map(function (h) { return '<i style="color:' + (h.w ? '#2bd576' : '#ff5470') + '">' + h.r.toFixed(2) + '×</i>'; }).join(''); }
+    T.oninput = paintCh; paintCh(); paintHist();
+    $('lGo').onclick = function () {
+      var b = this; b.disabled = true; msg($('lMsg'), '');
+      api('vip/limbo', { bet: betVal(), target: +T.value }).then(function (d) {
+        if (d.error) { b.disabled = false; fail(d); return; }
+        var el = $('lNum'), t0 = performance.now(), dur = reduce ? 0 : 900, end = d.result; el.className = 'lnum'; sfx('reel');
+        (function tk() { var k = dur ? Math.min(1, (performance.now() - t0) / dur) : 1, e = 1 - Math.pow(1 - k, 3), v = 1 + (Math.min(end, d.won ? end : Math.max(end, d.target * 0.98)) - 1) * e;
+          el.textContent = (k < 1 ? Math.min(v, end) : end).toFixed(2) + '×'; if (k < 1) return requestAnimationFrame(tk);
+          el.className = 'lnum ' + (d.won ? 'w' : 'l'); b.disabled = false; setBal(d); hist.unshift({ r: end, w: d.won }); hist.length = Math.min(hist.length, 10); paintHist(); winMsg($('lMsg'), d, 'Rolled ' + end.toFixed(2) + '×'); })();
+      });
+    };
+  }
+  // ---------------------------------------------------------------- VIP Hi-Lo
+  var CARDN = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], SUITC = ['♠', '♥', '♦', '♣'];
+  function cardHtml(n, cls) { var su = SUITC[(n * 7 + (V.hiloSeed = (V.hiloSeed || 0) + 1)) % 4]; return '<div class="hcard ' + (cls || '') + (su === '♥' || su === '♦' ? ' red' : '') + '">' + CARDN[n] + su + '</div>'; }
+  function viewHilo() {
+    add('<div class="vbox"><div class="hcards" id="hNow"><div class="hint">Place a bet and start to draw your first card.</div></div><div class="lhist" id="hTrail"></div><div class="dstats" style="margin-top:10px"><div><b id="hMult">×1.00</b><span>your pot</span></div><div><b id="hWin">0</b><span>cash out now</span></div></div></div>');
+    betBar(stage);
+    add('<div class="vrow" id="hBtns"><button class="btn gold" id="hStart">Start</button></div><div class="vmsg" id="hMsg"></div><div class="hint">Guess if the next card is higher or lower. A tie counts as right. Each right guess grows the pot; one wrong guess loses it. Cash out whenever you like.</div>');
+    $('hStart').onclick = startHilo;
+  }
+  function hiloButtons(d) {
+    var o = d.odds || { hi: 1, lo: 1 };
+    $('hBtns').innerHTML = '<button class="btn" id="hHi">⬆ Higher ×' + o.hi + '</button><button class="btn" id="hLo">⬇ Lower ×' + o.lo + '</button><button class="btn gold" id="hCash">' + (d.n ? 'Cash out' : 'Take bet back') + '</button>';
+    $('hHi').onclick = function () { guessHilo('hi'); }; $('hLo').onclick = function () { guessHilo('lo'); }; $('hCash').onclick = cashHilo;
+  }
+  function hiloPaint(d) { $('hMult').textContent = '×' + (d.mult || 1).toFixed(2); $('hWin').textContent = fmt(Math.floor((d.bet || 0) * (d.mult || 1))); }
+  function startHilo() {
+    msg($('hMsg'), ''); api('vip/hilo/start', { bet: betVal() }).then(function (d) {
+      if (d.error) { fail(d); return; } setBal(d); V.hiloTrail = (d.cards && d.cards.slice()) || [d.card]; sfx('card');
+      if (d.resume) msg($('hMsg'), 'Your last round is still going. Pick up where you left off.');
+      $('hNow').innerHTML = cardHtml(d.card); $('hTrail').innerHTML = V.hiloTrail.slice(0, -1).slice(-8).map(function (n) { return cardHtml(n, 'small'); }).join(''); hiloPaint(d); hiloButtons(d);
+    });
+  }
+  function guessHilo(pick) {
+    [].forEach.call($('hBtns').querySelectorAll('button'), function (b) { b.disabled = true; });
+    api('vip/hilo/guess', { pick: pick }).then(function (d) {
+      if (d.error) { fail(d); hiloButtons({ odds: { hi: 1, lo: 1 }, n: 1 }); return; }
+      var prev = V.hiloTrail[V.hiloTrail.length - 1]; V.hiloTrail.push(d.card); sfx('card');
+      $('hTrail').innerHTML = V.hiloTrail.slice(0, -1).slice(-8).map(function (n) { return cardHtml(n, 'small'); }).join('');
+      $('hNow').innerHTML = cardHtml(d.card, d.right ? '' : 'bad');
+      if (!d.right) { setBal(d); hiloPaint({ mult: 0, bet: 0 }); winMsg($('hMsg'), d, (pick === 'hi' ? 'Lower' : 'Higher') + ' than ' + CARDN[prev]); $('hBtns').innerHTML = '<button class="btn gold" id="hStart">Play again</button>'; $('hStart').onclick = startHilo; return; }
+      hiloPaint(d);
+      if (d.done) { setBal(d); winMsg($('hMsg'), d, 'Top of the ladder'); $('hBtns').innerHTML = '<button class="btn gold" id="hStart">Play again</button>'; $('hStart').onclick = startHilo; return; }
+      sfx('win'); hiloButtons(d);
+    });
+  }
+  function cashHilo() {
+    api('vip/hilo/cashout', {}).then(function (d) {
+      if (d.error) { fail(d); return; } setBal(d); if (d.refunded) msg($('hMsg'), 'Bet returned', 'push'); else winMsg($('hMsg'), d, 'Cashed out at ×' + d.mult.toFixed(2));
+      $('hBtns').innerHTML = '<button class="btn gold" id="hStart">Play again</button>'; $('hStart').onclick = startHilo;
+    });
+  }
+  // ---------------------------------------------------------------- VIP Tower
+  var TMODE = { easy: [4, 1, 'Easy: 4 doors, 1 trap'], medium: [3, 1, 'Medium: 3 doors, 1 trap'], hard: [3, 2, 'Hard: 3 doors, 2 traps'] };
+  function viewTower() {
+    var mode = V.towerMode || 'medium';
+    add('<div class="vrow" id="tModes" style="margin:0 0 10px">' + Object.keys(TMODE).map(function (k) { return '<button class="btn' + (k === mode ? ' gold' : '') + '" data-tm="' + k + '">' + k[0].toUpperCase() + k.slice(1) + '</button>'; }).join('') + '</div>');
+    add('<div class="vbox"><div class="tower" id="tw"></div><div class="dstats" style="margin-top:12px"><div><b id="tMult">×1.00</b><span>your pot</span></div><div><b id="tWin">0</b><span>cash out now</span></div></div></div>');
+    betBar(stage);
+    add('<div class="vrow" id="tBtns"><button class="btn gold" id="tStart">Start climbing</button></div><div class="vmsg" id="tMsg"></div><div class="hint" id="tHint"></div>');
+    function setMode(k) { mode = V.towerMode = k; [].forEach.call($('tModes').querySelectorAll('button'), function (b) { b.className = 'btn' + (b.dataset.tm === k ? ' gold' : ''); }); $('tHint').textContent = TMODE[k][2] + '. Each safe floor multiplies your pot by ×' + (Math.floor(0.96 / ((TMODE[k][0] - TMODE[k][1]) / TMODE[k][0]) * 100) / 100) + '. Reach the top or cash out any time.'; paintTower(null); }
+    [].forEach.call($('tModes').querySelectorAll('button'), function (b) { b.onclick = function () { if (V.tw && !V.tw.done) return; setMode(b.dataset.tm); }; });
+    $('tStart').onclick = startTower; setMode(mode);
+  }
+  function paintTower(st) {
+    var mode = st ? st.mode : V.towerMode || 'medium', doors = TMODE[mode][0], step = Math.floor(0.96 / ((doors - TMODE[mode][1]) / doors) * 100) / 100, html = '';
+    for (var f = 0; f < 8; f++) {
+      var now = st && !st.done && st.floor === f, row = '<div class="tfl' + (now ? ' now' : '') + '"><em>×' + (Math.floor(Math.pow(step, f + 1) * 100) / 100) + '</em>';
+      for (var d = 0; d < doors; d++) {
+        var cls = '', lab = '🚪';
+        if (st && st.picks && st.picks[f] === d) { cls = st.trapAt === f ? 'trap' : 'safe'; lab = st.trapAt === f ? '💀' : '💎'; }
+        else if (st && st.all && st.all[f]) { if (st.all[f].indexOf(d) >= 0) { cls = 'ghost'; lab = '💀'; } else if (f >= (st.floor || 0)) { cls = 'ghost'; lab = '💎'; } }
+        row += '<button data-f="' + f + '" data-d="' + d + '" class="' + cls + '"' + (now ? '' : ' disabled') + '>' + lab + '</button>';
+      }
+      html += row + '</div>';
+    }
+    $('tw').innerHTML = html;
+    [].forEach.call($('tw').querySelectorAll('.tfl.now button'), function (b) { b.onclick = function () { pickTower(+b.dataset.d); }; });
+  }
+  function towerPot(st) { $('tMult').textContent = '×' + (st.mult || 1).toFixed(2); $('tWin').textContent = fmt(Math.floor((st.bet || 0) * (st.floor ? st.mult : 0))); }
+  function startTower() {
+    msg($('tMsg'), ''); api('vip/tower/start', { bet: betVal(), mode: V.towerMode || 'medium' }).then(function (d) {
+      if (d.error) { fail(d); return; } setBal(d); sfx('card');
+      V.tw = { mode: d.mode, floor: d.floor || 0, mult: d.mult || 1, bet: d.bet, picks: (d.picks || []).slice(), done: false }; if (d.resume) { V.towerMode = d.mode; msg($('tMsg'), 'Your last climb is still going. Pick up where you left off.'); }
+      paintTower(V.tw); towerPot(V.tw);
+      $('tBtns').innerHTML = '<button class="btn gold" id="tCash">' + (V.tw.floor ? 'Cash out' : 'Take bet back') + '</button>'; $('tCash').onclick = cashTower;
+    });
+  }
+  function pickTower(door) {
+    var st = V.tw; if (!st || st.done) return; [].forEach.call($('tw').querySelectorAll('button'), function (b) { b.disabled = true; });
+    api('vip/tower/pick', { door: door }).then(function (d) {
+      if (d.error) { fail(d); paintTower(st); return; }
+      st.picks[st.floor] = door;
+      if (d.trap) { st.trapAt = st.floor; st.done = true; st.all = d.all; sfx('lose'); setBal(d); paintTower(st); towerPot({ mult: 0, bet: 0 }); winMsg($('tMsg'), d, 'A trap on floor ' + (st.floor + 1)); towerAgain(); return; }
+      st.floor = d.floor; st.mult = d.mult; sfx('win');
+      if (d.done) { st.done = true; st.all = d.all; setBal(d); paintTower(st); towerPot(st); winMsg($('tMsg'), d, 'Top of the tower!'); burst(160); towerAgain(); return; }
+      paintTower(st); towerPot(st); $('tCash').textContent = 'Cash out';
+    });
+  }
+  function cashTower() {
+    api('vip/tower/cashout', {}).then(function (d) { if (d.error) { fail(d); return; } var st = V.tw; st.done = true; st.all = d.all; setBal(d); paintTower(st); if (d.refunded) msg($('tMsg'), 'Bet returned', 'push'); else winMsg($('tMsg'), d, 'Cashed out on floor ' + d.floor); towerAgain(); });
+  }
+  function towerAgain() { $('tBtns').innerHTML = '<button class="btn gold" id="tStart">Climb again</button>'; $('tStart').onclick = startTower; }
 
   // ---------------------------------------------------------------- VIP Wheel
   var WCOL = { 0: '#2c2468', 1.2: '#5c7cfa', 2: '#14803f', 3: '#b185ff', 5: '#ff9f1c', 7: '#d81b3f' };
