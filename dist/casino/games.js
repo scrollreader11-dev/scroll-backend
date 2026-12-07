@@ -20,7 +20,7 @@
   SC.profileListeners = [];
   SC.setProfile = function (p) { if (!p) return; state.profile = p; SC.profileListeners.forEach(function (f) { try { f(p); } catch (e) { console.error(e); } }); };
   var setProfile = SC.setProfile;
-  SC.errMsg = function (e) { return { broke: 'Not enough Scrolls', 'bad-bet': 'Enter a valid bet', 'bad-amount': 'Enter a valid amount', owned: 'You already own that', 'not-owned': "You don't own that", 'no-recipient': 'Could not find that player', 'already-owns': 'They already own that', self: "You can't tip yourself", 'bad-code': 'That code is not valid', 'already-redeemed': 'You already redeemed that code', 'code-exhausted': 'That code is all used up', 'no-id': 'Log in to ScrollHub first', network: 'Connection problem — try again' }[e] || ('Something went wrong' + (e ? ' (' + e + ')' : '')); };
+  SC.errMsg = function (e) { return { 'slow-down': 'Slow down a little', broke: 'Not enough Scrolls', 'bad-bet': 'Enter a valid bet', 'bad-amount': 'Enter a valid amount', owned: 'You already own that', 'not-owned': "You don't own that", 'no-recipient': 'Could not find that player', 'already-owns': 'They already own that', self: "You can't tip yourself", 'bad-code': 'That code is not valid', 'already-redeemed': 'You already redeemed that code', 'code-exhausted': 'That code is all used up', 'no-id': 'Log in to ScrollHub first', network: 'Connection problem — try again' }[e] || ('Something went wrong' + (e ? ' (' + e + ')' : '')); };
   var errMsg = SC.errMsg;
 
   // Inline input modal (prompt() is blocked inside the app's sandboxed iframe).

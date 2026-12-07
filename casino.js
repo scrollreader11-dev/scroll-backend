@@ -20,7 +20,7 @@ const DAILY_COINS = 750;
 const DAILY_MS = 20 * 3600 * 1000; // claimable every 20h
 
 const DEFAULT_MAX_BET = 0;        // 0 = no limit unless set in casino settings
-const DEFAULT_MAX_WIN = 0;        // 0 = no payout cap unless set in casino settings
+const DEFAULT_MAX_WIN = 100000000;   // one round pays at most 100 million unless the owner sets another cap (progressive jackpots aside)
 
 export function maxBetFor(game) {
   const cf = casino.cfg || {}, gc = (cf.games && game && cf.games[game]) || {};
@@ -1366,6 +1366,11 @@ function recordPlay(p, bet, payout) {
   if (playHook) { if (rigDry) rigPending.push(() => playHook(p, bet, payout)); else { try { playHook(p, bet, payout); } catch (e) {} } }
 }
 
+const roundRate = new Map();   // cid -> { last, win, n }
+setInterval(() => { const cut = Date.now() - 120000; for (const [k, v] of roundRate) if (v.last < cut) roundRate.delete(k); }, 60000).unref();
+function isRoundStart(path) {
+  return !!OLD_GAMES[path] || path === '/api/casino/petcase' || /^\/api\/casino\/vip\/(slots|dice|wheel|plinko|roulette|bj\/start|crash\/start|[a-z]+\/(start|play|spin|roll|drop|flip))$/.test(path);
+}
 const OLD_GAMES = { '/api/casino/slots': 'slots', '/api/casino/coinflip': 'coinflip', '/api/casino/dice': 'dice', '/api/casino/roulette': 'roulette', '/api/casino/plinko': 'plinko', '/api/casino/wheel': 'wheel', '/api/casino/bj/start': 'blackjack', '/api/casino/mines/start': 'mines', '/api/casino/crash/start': 'crash', '/api/casino/case': 'cases' };
 // ---- blackjack (transient per-user hands) ----
 const bj = {}; // cid -> {deck, player, dealer, bet, done}
@@ -1400,7 +1405,7 @@ function rollCrashPoint() {
   const r = Math.random();
   if (r < 0.03) return 1.00; // instant bust ~3% (the house edge)
   const pt = 0.99 / (1 - r); // heavy-tailed; most rounds 1.1x–5x, rare big ones
-  return Math.min(1000, Math.max(1.01, Math.floor(pt * 100) / 100));
+  return Math.min(100, Math.max(1.01, Math.floor(pt * 100) / 100));   // tops out at 100x
 }
 
 // ---- mines (reveal safe tiles, avoid bombs, cash out) ----
@@ -1567,6 +1572,13 @@ export async function handleCasino(url, req, res) {
   // Owner rigging (see the Rigging section): re-rolls this round until it fits an active rule.
   if (!req._rigSkip && casino.rigs.length) { const rk = rigKind(path, req.method); if (rk && await rigGate(url, req, res, cid, p, rk)) return true; }
 
+  // No spamming: a new round at most every 0.7 seconds, and 60 rounds a minute, across every game (VIP too).
+  if (req.method === 'POST' && !req._rigSkip && isRoundStart(path)) {
+    const now = Date.now(), r = roundRate.get(cid) || { last: 0, win: now, n: 0 };
+    if (now - r.win > 60000) { r.win = now; r.n = 0; }
+    if (now - r.last < 700 || r.n >= 60) { roundRate.set(cid, r); sendJson(res, 200, { error: 'slow-down', message: r.n >= 60 ? 'You’ve played 60 rounds this minute. Take a short break.' : 'Slow down a little.' }); return true; }
+    r.last = now; r.n++; roundRate.set(cid, r);
+  }
   // Owner table limits apply to every game, old and new.
   if (req.method === 'POST' && OLD_GAMES[path]) {
     const gid = OLD_GAMES[path], cf = casino.cfg || {}, gc = (cf.games && cf.games[gid]) || {}, bb = await readBody(req), bet = Math.floor(Number(bb.bet || bb.price || 0)) || 0;
