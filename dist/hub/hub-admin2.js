@@ -35,63 +35,6 @@
     load(); var t = setInterval(function () { if (!alive(host)) { clearInterval(t); return; } if (!document.hidden) load(); }, 4000);
   };
 
-  // ---------- Browse history (owners and co-owners) ----------
-  P.browse = function (host) {
-    var list = h('div'), q = inp('Search a username, word or site (example: minecraft)'), head = h('div', { class: 'hint', style: 'margin:6px 0 10px' });
-    var flagBtn = btn('Flagged only', function () { showFlagged(); }), allBtn = btn('Everyone', function () { q.value = ''; showPlayers(); });
-    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') showPlayers(); });
-    host.appendChild(card('Browse history', 'What players searched for and the sites they opened in Browse, for the last 14 days. Only owners and co-owners can see this. Players are told on the Browse page that it is saved.', [
-      h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:200px' }, q), btn('Search', function () { showPlayers(); }), allBtn, flagBtn]), head, list]));
-    function when(ms) { return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
-    function host_(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
-    function entryRow(e, who) {
-      var red = e.f ? 'background:rgba(255,80,80,.12);border-color:rgba(255,80,80,.45)' : '';
-      return h('div', { style: 'display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:9px 12px;border:1px solid var(--line,rgba(255,255,255,.08));border-radius:10px;margin-bottom:6px;' + red }, [
-        h('div', { class: 'ss', text: when(e.at) }),
-        h('div', { style: 'min-width:0' }, [
-          h('div', { style: 'font-weight:600;overflow-wrap:anywhere' }, [e.f ? h('span', { text: '⚠ Flagged  ', style: 'color:#ff8080' }) : null, (who ? who + ' · ' : '') + (e.k === 'search' ? 'Searched: “' + e.q + '”' : (e.t || host_(e.u)))]),
-          h('div', { class: 'ss', style: 'overflow-wrap:anywhere;user-select:all', text: e.u })
-        ])
-      ]);
-    }
-    function showPlayers() {
-      Hub.clear(list); list.appendChild(K.loading()); head.textContent = '';
-      Hub.api('/api/admin/browse?q=' + encodeURIComponent(q.value.trim())).then(function (r) {
-        Hub.clear(list); if (!r || !r.ok) { list.appendChild(empty((r && r.message) || 'Could not load Browse history.')); return; }
-        head.textContent = r.rows.length ? (q.value.trim() ? r.rows.length + ' players matched.' : r.rows.length + ' players used Browse. Players with flagged searches are first.') : '';
-        if (!r.rows.length) { list.appendChild(empty(q.value.trim() ? 'Nothing matched.' : 'Nobody has used Browse yet.')); return; }
-        r.rows.forEach(function (x) {
-          var b = h('button', { type: 'button', class: 'adm-row', style: 'width:100%;justify-content:space-between;text-align:left;padding:10px 12px;border:1px solid var(--line,rgba(255,255,255,.08));border-radius:10px;margin-bottom:6px;background:transparent;color:inherit;cursor:pointer' }, [
-            h('div', {}, [h('b', { text: x.name }), h('div', { class: 'ss', text: x.count + ' pages · ' + x.searches + ' searches · last ' + when(x.last) + (x.hits ? ' · ' + x.hits + ' matches' : '') })]),
-            x.flagged ? h('span', { text: '⚠ ' + x.flagged + ' flagged', style: 'color:#ff8080;font-weight:700;white-space:nowrap' }) : h('span')
-          ]);
-          b.addEventListener('click', function () { showUser(x.name); }); list.appendChild(b);
-        });
-      });
-    }
-    function showUser(name) {
-      Hub.clear(list); list.appendChild(K.loading());
-      Hub.api('/api/admin/browse?user=' + encodeURIComponent(name)).then(function (r) {
-        Hub.clear(list); if (!r || !r.ok) { list.appendChild(empty((r && r.message) || 'Could not load.')); return; }
-        var f = q.value.trim().toLowerCase(), items = f && f !== name.toLowerCase() ? r.items.filter(function (e) { return (e.u + ' ' + e.t + ' ' + e.q).toLowerCase().indexOf(f) >= 0; }) : r.items;
-        head.textContent = name + ': ' + items.length + ' of ' + r.items.length + ' entries, newest first.';
-        list.appendChild(h('div', { style: 'margin-bottom:10px' }, btn('← All players', showPlayers)));
-        if (!items.length) list.appendChild(empty('Nothing here.'));
-        items.forEach(function (e) { list.appendChild(entryRow(e)); });
-      });
-    }
-    function showFlagged() {
-      Hub.clear(list); list.appendChild(K.loading());
-      Hub.api('/api/admin/browse?flagged=1').then(function (r) {
-        Hub.clear(list); if (!r || !r.ok) { list.appendChild(empty((r && r.message) || 'Could not load.')); return; }
-        head.textContent = r.items.length ? r.items.length + ' flagged searches and pages, newest first. A flag only means it matched a word list, so check before acting.' : '';
-        if (!r.items.length) list.appendChild(empty('Nothing flagged.'));
-        r.items.forEach(function (e) { list.appendChild(entryRow(e, e.name)); });
-      });
-    }
-    showPlayers();
-  };
-
   // ---------- Server log ----------
   P.logs = function (host) {
     var out = h('pre', { class: 'logbox', tabindex: '0', 'aria-label': 'Server log' }), head = h('div', { class: 'hint' }), since = 0, paused = false, lvl = sel([['all', 'Everything'], ['warn', 'Warnings and errors'], ['error', 'Errors only']], 'all'), lines = [];
@@ -185,54 +128,6 @@
       Hub.clear(box); if (!r || !r.ok) { box.appendChild(empty('Could not load the list.')); return; }
       r.games.forEach(function (g) { box.appendChild(Hub.toggle(g.name, g.key === 'casino' ? 'Stops the casino world and every casino bet.' : 'Stops new matches from starting.', !g.off, function (on) { post({ action: 'games.set', key: g.key, off: !on }).then(function (x) { x && x.ok ? Hub.toast(g.name + (on ? ' is open' : ' is off')) : toastErr(x); Hub.loadSchool(); }); })); });
     });
-  };
-
-  // ---------- Proxy servers for Browse ----------
-  P.proxies = function (host) {
-    var rows = h('div'), list = [];
-    function probe(url) {
-      return new Promise(function (ok) {
-        var t0 = performance.now(), w, to = setTimeout(function () { end(-1); }, 5000);
-        function end(v) { clearTimeout(to); try { w.close(); } catch (e) {} ok(v); }
-        try { w = new WebSocket(url === 'self' ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/wisp/' : url); w.binaryType = 'arraybuffer'; } catch (e) { return end(-1); }
-        w.onmessage = function (m) { end(new Uint8Array(m.data)[0] === 3 ? Math.round(performance.now() - t0) : -1); };
-        w.onerror = w.onclose = function () { end(-1); };
-      });
-    }
-    function chk(label, val, set) { var c = h('input', { type: 'checkbox' }); c.checked = !!val; c.addEventListener('change', function () { set(c.checked); }); return h('label', { class: 'adm-row', style: 'gap:6px;font-size:13px;white-space:nowrap' }, [c, h('span', { text: label })]); }
-    function paint() {
-      Hub.clear(rows);
-      list.forEach(function (x, i) {
-        var nm = inp('Name'); nm.value = x.name || ''; nm.style.maxWidth = '130px'; nm.addEventListener('input', function () { x.name = nm.value; });
-        var u = inp('wss://example.com/wisp/'); u.value = x.url === 'self' ? 'ScrollHub’s own server' : x.url; u.disabled = x.url === 'self'; u.addEventListener('input', function () { x.url = u.value.trim(); });
-        var st = h('span', { class: 'ss', style: 'min-width:64px;text-align:right', text: '' });
-        var row = h('div', { class: 'adm-row wrap', style: 'gap:8px;padding:8px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.08))' }, [
-          nm, h('div', { style: 'flex:1;min-width:200px' }, u), chk('On', x.on, function (v) { x.on = v; }), chk('YouTube works', x.yt, function (v) { x.yt = v; }), st,
-          btn('Test', function () { st.textContent = 'testing…'; probe(x.url).then(function (ms) { st.textContent = ms >= 0 ? ms + ' ms' : 'down'; st.style.color = ms >= 0 ? '' : '#ff8080'; }); }),
-          x.url === 'self' ? null : btn('Remove', function () { list.splice(i, 1); paint(); })
-        ]);
-        rows.appendChild(row);
-      });
-    }
-    function load(r) { if (!r || !r.ok) { toastErr(r); return; } list = r.servers.map(function (x) { return { url: x.url, name: x.name, on: x.on, yt: x.yt }; }); paint(); }
-    host.appendChild(card('Proxy servers', 'Browse spreads players across these servers and switches by itself when YouTube says “confirm you’re not a bot”. Servers can’t read what players do: pages are encrypted inside the player’s browser before they reach the server. Players can also pick a server from the chip in the Browse address bar.', [
-      rows,
-      h('div', { class: 'adm-row wrap', style: 'margin-top:12px;gap:8px' }, [
-        btn('Add a server', function () { list.push({ url: '', name: 'Server ' + (list.length + 1), on: true, yt: false }); paint(); }),
-        btn('Test all', function () { [].forEach.call(rows.querySelectorAll('button'), function (b) { if (b.textContent === 'Test') b.click(); }); }),
-        btn('Save', function (b) { post({ action: 'proxy.set', servers: list }).then(function (r) { if (r && r.ok) { Hub.toast('Proxy servers saved'); load(r); } else toastErr(r); }); }, { primary: true }),
-        btn('Back to the defaults', function () { confirmBox('Go back to the default servers?', 'Your own added servers are removed from the list.', 'Use defaults').then(function (y) { if (y) post({ action: 'proxy.reset' }).then(load); }); })
-      ])
-    ]));
-    host.appendChild(card('Add your own free server', 'Each server you make gets its own internet address, so YouTube treats it as a different visitor. They cost nothing.', [
-      h('ol', { style: 'margin:0;padding-left:20px;line-height:1.7' }, [
-        h('li', { text: 'Make a free account on koyeb.com (or fly.io, or render.com with a different account).' }),
-        h('li', { text: 'Create a web service from the GitHub repo scrollreader11-dev/scroll-backend, folder relay. It runs one small file and needs no settings.' }),
-        h('li', { text: 'Copy the service address, change https:// to wss://, and add it here with “Add a server”. Press Test, then Save.' }),
-        h('li', { text: 'Open YouTube in Browse on that server. If videos play, tick “YouTube works”.' })
-      ])
-    ]));
-    post({ action: 'proxy.get' }).then(load);
   };
 
   // ---------- Branding ----------

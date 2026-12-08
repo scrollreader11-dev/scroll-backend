@@ -19,7 +19,6 @@ import { Readable } from 'node:stream';
 import sirv from 'sirv';
 import { withCompression } from './staticzip.js';
 import { brotliCompressSync, gzipSync, constants as zconst } from 'node:zlib';
-import { server as wisp } from '@mercuryworkshop/wisp-js/server';
 import { handleSkribblUpgrade } from './skribbl.js';
 import { handleWorldUpgrade, worldOnline, worldTouch } from './casinoworld.js';
 import './dist/arcade/bedwars/shared.js';
@@ -36,7 +35,6 @@ import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
 import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminMergeInfo } from './auth.js';
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
-import { logBrowse, browseOverview, browseOf, browseFlagged, flushBrowseLog } from './browselog.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
@@ -132,21 +130,6 @@ const PLAYER_TTL = 35000; // ms since last heartbeat before "offline"
 const KV_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
 const KV_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const kvEnabled = !!(KV_URL && KV_TOKEN);
-// Browse proxy servers (wisp relays). TLS runs inside the player's browser, so a relay only ever
-// passes encrypted bytes along. yt: YouTube played through it when last checked (Dec 2026).
-const DEFAULT_PROXIES = [
-  { url: 'wss://bare-server.fly.dev/wisp/', name: 'Fly', on: true, yt: true },
-  { url: 'wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/', name: 'Koyeb', on: true, yt: true },
-  { url: 'self', name: 'ScrollHub', on: true, yt: false },
-  { url: 'wss://anura.pro/', name: 'Anura', on: true, yt: false },
-  { url: 'wss://admin.proxy.hydrovolter.com/scramjet/wisp/', name: 'Hydro', on: true, yt: false },
-  { url: 'wss://definitelyscience.com/wisp/', name: 'Science', on: true, yt: false },
-];
-function proxyServers(all) {
-  const st = (typeof admin !== 'undefined' && admin.settings) || {};
-  const list = Array.isArray(st.proxies) && st.proxies.length ? st.proxies : DEFAULT_PROXIES;
-  return list.filter((x) => all || x.on).map((x, i) => ({ url: x.url, name: x.name || 'Server ' + (i + 1), on: x.on !== false, yt: !!x.yt }));
-}
 
 async function kvGet(key) {
   if (!kvEnabled) return null;
@@ -255,7 +238,7 @@ function addTraffic(path, bytes, cat) {
   _stateDirty = true;
 }
 function trackSocket(path, socket) {
-  const e = { path, cat: path === '/wisp/' || path.startsWith('/wisp') ? 'proxy' : 'games', last: 0 }; wsOpen.set(socket, e);
+  const e = { path, cat: 'games', last: 0 }; wsOpen.set(socket, e);
   const flush = () => { const d = socket.bytesWritten - e.last; if (d > 0) { e.last += d; addTraffic('ws:' + path, d, e.cat); } };
   e.flush = flush; socket.once('close', () => { flush(); wsOpen.delete(socket); });
 }
@@ -1116,19 +1099,9 @@ async function handleStaff(req, res) {
     if (out && out.ok && op !== 'get') audit(who, 'tour.' + op, op === 'reset' ? body.username : '', op === 'set' ? 'on=' + out.on + ', reward=' + out.reward : op === 'replay' ? 'version ' + out.version : (body.payAgain ? 'reward can be paid again' : ''));
     return sendJson(res, 200, out);
   }
-  if (/^(games|boost|sched|backup|log|rooms|live|brand|fun|proxy)\./.test(action)) {
+  if (/^(games|boost|sched|backup|log|rooms|live|brand|fun)\./.test(action)) {
     if (!owner) return needOwner();
     const st = admin.settings;
-    if (action === 'proxy.get') return sendJson(res, 200, { ok: true, servers: proxyServers(true) });
-    if (action === 'proxy.set') {
-      const list = (Array.isArray(body.servers) ? body.servers : []).slice(0, 30).map((x) => ({
-        url: x.url === 'self' ? 'self' : String(x.url || '').trim().slice(0, 300), name: String(x.name || '').replace(/[<>]/g, '').trim().slice(0, 30),
-        on: x.on !== false, yt: !!x.yt })).filter((x) => x.url === 'self' || /^wss:\/\/[^\s/]+(\/[^\s]*)?$/i.test(x.url));
-      if (!list.some((x) => x.on)) return sendJson(res, 200, { error: 'bad', message: 'Keep at least one server turned on.' });
-      st.proxies = list; audit(who, 'proxy.set', '', list.filter((x) => x.on).length + ' on'); await saveState().catch(() => {});
-      return sendJson(res, 200, { ok: true, servers: proxyServers(true) });
-    }
-    if (action === 'proxy.reset') { delete st.proxies; audit(who, 'proxy.set', '', 'defaults'); await saveState().catch(() => {}); return sendJson(res, 200, { ok: true, servers: proxyServers(true) }); }
     if (action === 'games.get') return sendJson(res, 200, { ok: true, games: GAME_KEYS.map(([k, n]) => ({ key: k, name: n, off: !!(st.gamesOff && st.gamesOff[k]) })) });
     if (action === 'games.set') {
       const k = String(body.key || ''); if (!GAME_KEYS.some((g) => g[0] === k)) return sendJson(res, 200, { error: 'bad', message: 'Unknown game.' });
@@ -2228,7 +2201,7 @@ function unreadCount(uid, friendId) {
   let n = 0; for (const m of msgs) if (m.from === friendId && m.at > last) n++;
   return n;
 }
-for (const sig of ['SIGTERM', 'SIGINT']) { try { process.on(sig, () => { socialFlush().catch(() => {}); flushBrowseLog().catch(() => {}); }); } catch (e) {} }
+for (const sig of ['SIGTERM', 'SIGINT']) { try { process.on(sig, () => { socialFlush().catch(() => {}); }); } catch (e) {} }
 
 function isOnline(id) { const p = players.get(id); return !!(p && Date.now() - p.lastSeen < PLAYER_TTL); }
 function friendBrief(x) {
@@ -3034,24 +3007,8 @@ const httpServer = createServer(async (req, res) => {
     catch (e) { return sendJson(res, 500, { error: 'backup-failed', message: e.message }); }
   }
   // Bring back old data from the RDB file Upstash lets you download (free) while the old database is locked.
-  // Browse history: the Browse page reports searches and page visits; owners and co-owners can read them.
-  if (url === '/api/browse/servers' && req.method === 'GET') return sendJson(res, 200, { ok: true, servers: proxyServers(false) });
-  if (url === '/api/browse/log' && req.method === 'POST') {
-    const body = await readBody(req).catch(() => ({}));
-    const who = await resolveSession(req).catch(() => null);
-    const c = parseCookies(req);
-    const name = who ? who.username : 'guest-' + String(c.sh_cid || clientIp(req)).replace(/[^a-zA-Z0-9]/g, '').slice(-8);
-    logBrowse(name, body.items).catch(() => {});
-    return sendJson(res, 200, { ok: true });
-  }
-  if (url === '/api/admin/browse' && req.method === 'GET') {
-    const who = await resolveSession(req).catch(() => null);
-    if (!who || (who.role !== 'owner' && who.role !== 'coowner')) return sendJson(res, 403, { error: 'owner only', message: 'Only owners and co-owners can see Browse history.' });
-    const q = new URL(req.url, 'http://x').searchParams;
-    if (q.get('user')) return sendJson(res, 200, { ok: true, user: q.get('user'), items: await browseOf(q.get('user')) });
-    if (q.get('flagged')) return sendJson(res, 200, { ok: true, items: await browseFlagged() });
-    return sendJson(res, 200, { ok: true, rows: await browseOverview(q.get('q') || '') });
-  }
+  // Browse was removed: old links to it go to the home page.
+  if (url === '/browse' || url.startsWith('/browse/')) { res.writeHead(302, { Location: '/hub/#/home', 'Cache-Control': 'no-store' }); res.end(); return; }
   if (url === '/api/admin/oldrdb' && req.method === 'POST') {
     const who = await resolveSession(req).catch(() => null);
     if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
@@ -3152,23 +3109,6 @@ const httpServer = createServer(async (req, res) => {
     return;
   }
 
-  // Browse proxy pages are handled by the visitor's own browser (sw.js). If one reaches the server, the proxy
-  // isn't running in that browser yet (it happens on iPads): start it and reload, and never ask PeteZah
-  // (its site answers these addresses with a captcha page).
-  if (url.startsWith('/browse/scramjet/')) {
-    const isDoc = /text\/html/.test(req.headers.accept || '') || req.headers['sec-fetch-dest'] === 'iframe' || req.headers['sec-fetch-dest'] === 'document';
-    if (!isDoc) { res.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('The proxy is starting. Try again in a moment.'); return; }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Starting…</title>' +
-      '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b1020;color:#cfd6ff;font:15px system-ui,sans-serif;text-align:center">' +
-      '<div id="m">Starting the proxy…</div><script>(function(){var k="sh_px_boot",n=0;try{n=+(sessionStorage.getItem(k)||0)}catch(e){}' +
-      'function fail(){document.getElementById("m").innerHTML="The proxy couldn\u2019t start in this browser.<br>Close this tab, open Browse again, and try once more.";}' +
-      'if(n>=3||!navigator.serviceWorker){fail();return}try{sessionStorage.setItem(k,n+1)}catch(e){}' +
-      'navigator.serviceWorker.register("/browse/sw.js",{scope:"/browse/"}).then(function(){return navigator.serviceWorker.ready}).then(function(){' +
-      'setTimeout(function(){location.reload()},n?1200:300)}).catch(fail);' +
-      'setTimeout(function(){try{sessionStorage.removeItem(k)}catch(e){}},20000)})();</script>');
-    return;
-  }
   serve(req, res, () => {
     if (looksLikeFile(url)) return proxyUpstream(req, res);
     req.url = '/hub/index.html';
@@ -3207,7 +3147,7 @@ function routeUpgrade(req, socket, head) {
   if ((req.url || '').split('?')[0] === '/dc-ws') return handleDiscordUpgrade(req, socket, head);
   // Watch parties: synced video playback and party chat.
   if ((req.url || '').split('?')[0] === '/watch-ws') return handleWatchUpgrade(req, socket, head);
-  wisp.routeRequest(req, socket, head);
+  socket.destroy();
  } catch (err) { try { console.error('upgrade error:', err && err.message); socket.destroy(); } catch (e) {} }
 }
 httpServer.on('clientError', (err, socket) => { try { socket.destroy(); } catch (e) {} });

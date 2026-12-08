@@ -1,5 +1,5 @@
 {
-  "name": "scroll-unblocker",
+  "name": "scrollhub",
   "version": "2.0.0",
   "type": "module",
   "main": "server.js",
@@ -7,9 +7,11 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "@mercuryworkshop/wisp-js": "^0.4.0",
     "sirv": "^2.0.4",
     "web-push": "^4.0.0",
     "youtubei.js": "^18.3.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

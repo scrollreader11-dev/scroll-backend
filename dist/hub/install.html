@@ -61,7 +61,7 @@
   <ol id="s-ios" class="on" role="tabpanel" aria-labelledby="t-ios">
     <li class="step"><div>
       <b>Open ScrollHub in Safari</b>
-      <span>This only works in Safari &mdash; not Chrome, not inside another app. If you got here from somewhere else, open <code>scrollhub-03g8.onrender.com</code> in Safari first.</span>
+      <span>This only works in Safari &mdash; not Chrome, not inside another app. If you got here from somewhere else, open <code class="sh-host">this site</code> in Safari first.</span>
     </div></li>
     <li class="step"><div>
       <b>Tap the Share button</b>
@@ -80,7 +80,7 @@
   <ol id="s-android" role="tabpanel" aria-labelledby="t-android">
     <li class="step"><div>
       <b>Open ScrollHub in Chrome</b>
-      <span>Go to <code>scrollhub-03g8.onrender.com</code> in the Chrome app.</span>
+      <span>Go to <code class="sh-host">this site</code> in the Chrome app.</span>
     </div></li>
     <li class="step"><div>
       <b>Tap the &vellip; menu</b>
@@ -122,5 +122,6 @@
     if (/Android/i.test(navigator.userAgent)) select('t-android');
   })();
 </script>
+<script>document.querySelectorAll(".sh-host").forEach(function (e) { e.textContent = location.host; });</script>
 </body>
 </html>

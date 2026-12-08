@@ -39,7 +39,6 @@
     ['insights', 'Insights', 'trending-up', 0, 'Monitor', 'analytics charts popular games traffic hours'],
     ['rooms', 'Live rooms', 'server', 1, 'Monitor', 'matches bedwars racing royale lobbies end match who is playing'],
     ['logs', 'Server log', 'list-checks', 1, 'Monitor', 'console errors debug output uptime memory'],
-    ['browse', 'Browse history', 'globe', 1, 'Monitor', 'proxy searches sites visited history browse web what did they search bad flagged'],
     ['staff', 'Roles and staff', 'shield', 0, 'People', 'owner coowner moderator promote demote'],
     ['moderation', 'Moderation', 'hammer', 0, 'People', 'reports bans mute filter words slow mode kick'],
     ['chats', 'Discord monitor', 'message-square', 0, 'People', 'chat messages servers dm channels delete read'],
@@ -53,7 +52,6 @@
     ['economy', 'Economy', 'coins', 1, 'Site', 'rigging casino limits bets payouts store daily merge accounts combine old account recovery'],
     ['site', 'Site controls', 'server', 1, 'Site', 'maintenance school mode bandwidth tour welcome look background accent theme'],
     ['brand', 'Branding', 'sparkles', 1, 'Site', 'name tagline title site name'],
-    ['proxies', 'Proxy servers', 'globe', 1, 'Site', 'browse proxy wisp servers youtube bot blocked relay tunnel'],
     ['backup', 'Backup and export', 'download', 1, 'Site', 'export import download save settings json'],
     ['audit', 'Audit log', 'list-checks', 1, 'Site', 'history who did what staff actions'],
   ];
@@ -99,7 +97,7 @@
   var PANES = {}; Hub.adminKit.PANES = PANES;
 
   // ---------- the two things every panel ends with: recent activity for that panel, and shared team notes ----------
-  var ACT = { subs: ['subs'], gamechat: ['gamechat', 'mute'], feedback: ['fb'], overview: [], players: ['player', 'coins', 'giveall', 'resetnicks', 'setnote'], insights: [], rooms: ['rooms'], logs: [], browse: [], proxies: ['proxy.set'],
+  var ACT = { subs: ['subs'], gamechat: ['gamechat', 'mute'], feedback: ['fb'], overview: [], players: ['player', 'coins', 'giveall', 'resetnicks', 'setnote'], insights: [], rooms: ['rooms'], logs: [],
     staff: ['staff', 'setowner'], moderation: ['ban', 'kick', 'mute', 'freeze', 'setslow', 'word', 'report', 'deletemsg'], chats: ['discord', 'dc.'], announce: ['announce', 'broadcast', 'sendall'],
     schedule: ['sched'], live: ['live'], events: ['boost'], fun: ['fun'], toolbox: ['takeover', 'command', 'code', 'game', 'gotd'], games: ['games'], economy: ['casino.cfg', 'store', 'account.merge'],
     site: ['theme', 'tour', 'settings', 'casino.cfg'], brand: ['brand'], backup: ['backup'], audit: [] };

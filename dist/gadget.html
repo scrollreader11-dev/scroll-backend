@@ -22,8 +22,8 @@
   if (!url) { showErr('No URL provided.'); return; }
 
   // Backend URL — where /cdn-proxy/ lives.
-  // Hardcoded so it works even when gadget.html is served from a different domain.
-  const BACKEND = 'https://scrollhub-03g8.onrender.com';
+  // The site this page is served from (works on any host).
+  const BACKEND = location.origin;
   const cdnProxyBase = BACKEND + '/cdn-proxy/';
   const CDN_HOSTS = ['cdn.jsdelivr.net', 'unpkg.com', 'cdnjs.cloudflare.com', 'raw.githubusercontent.com'];
   const CDN_RE = /https?:\/\/(cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|raw\.githubusercontent\.com)\//g;

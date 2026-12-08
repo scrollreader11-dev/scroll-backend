@@ -1,0 +1,22 @@
+SCROLLHUB ON KOYEB
+==================
+
+1. Sign in at koyeb.com with GitHub, then: Create Service -> Web service -> GitHub
+   -> pick scrollreader11-dev/scroll-backend, branch main.
+2. Builder: Buildpack (it finds package.json). Leave build and run commands empty;
+   it runs "npm start".
+3. Instance: Free. Region: Washington, D.C. (closest to the database).
+4. Exposed port: 8000, protocol HTTP, path /. Health check: TCP on 8000.
+5. Environment variables (type the values in Koyeb, never in chat or the repo):
+     PORT                       8000
+     UPSTASH_REDIS_REST_URL     your Upstash database's REST URL
+     UPSTASH_REDIS_REST_TOKEN   its REST token
+     OWNER_NAMES                your owner username(s), comma-separated
+   Copy any others you had on Render too (GITHUB_BACKUP_REPO, GITHUB_BACKUP_TOKEN,
+   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, TMDB_API_KEY, GROQ_API_KEY, ...).
+6. Deploy. The site lives at https://<service>-<your-name>.koyeb.app.
+   Every push to main deploys again by itself.
+
+Accounts, Scrolls and Discord all live in Upstash, so nothing is lost by moving.
+The free instance goes to sleep after an hour with nobody on it; the first visit
+after that takes a few seconds to wake it.
