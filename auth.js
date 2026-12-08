@@ -5,6 +5,7 @@
 // Identity for the rest of the app is derived from the signed session
 // cookie (sh_sid), so sh_cid/sh_nick can no longer be forged.
 // ============================================================
+import { realIp } from './ip.js';
 import crypto from 'node:crypto';
 import { kvMeter } from './kvguard.js';
 
@@ -230,7 +231,7 @@ function loadDevBans() {
 setTimeout(() => { loadDevBans(); }, 1500);
 async function saveDevBans() { await kvSet('sh:bans', JSON.stringify(devBans)); }
 export function deviceOf(req) { const c = parseCookies(req), d = String(c.sh_dev || req.headers['x-sh-dev'] || ''); return DEV_RE.test(d) ? d : ''; }
-export function ipOf(req) { return String((req.headers['x-forwarded-for'] || '').split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || '').slice(0, 64); }
+export function ipOf(req) { return realIp(req); }   // see ip.js
 // Is this request from a banned device or address? (Staff are never blocked.)
 // A whole school shares one internet address, so an address ban only stops NEW accounts being made there,
 // and only for 3 days. Players who already have accounts keep playing; device bans still block everything.
@@ -666,7 +667,7 @@ export async function handleAuth(url, req, res) {
   if (path === '/api/auth/recover' && req.method === 'POST') {
     const body = await readBody(req);
     const username = normUser(body.username), code = String(body.code || ''), pw = String(body.password || '');
-    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    const ip = realIp(req);
     const keys = ['u:' + username.toLowerCase(), 'ip:' + ip];
     if (recoverBlocked(keys)) { sendJson(res, 200, { error: 'slow-down', message: 'Too many tries. Wait 15 minutes and try again.' }); return true; }
     if (pw.length < 6 || pw.length > 100) { sendJson(res, 200, { error: 'bad-password', message: 'Password must be at least 6 characters.' }); return true; }

@@ -1,4 +1,5 @@
 import './kvguard.js';   // must stay first: guards and meters every database call
+import { realIp } from './ip.js';
 import { randomBytes, createHash } from 'node:crypto';
 import * as nfs from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -103,10 +104,7 @@ async function readBody(req) {
   if (!chunks.length) return {};
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return {}; }
 }
-function clientIp(req) {
-  const xff = (req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return xff || (req.socket && req.socket.remoteAddress) || '';
-}
+function clientIp(req) { return realIp(req); }   // see ip.js: the address can't be faked with a header
 
 // ============================================================
 // ADMIN + LIVE PRESENCE
@@ -2894,7 +2892,7 @@ const httpServer = createServer(async (req, res) => {
     if (req.method === 'POST') {
       const body = await readBody(req); const text = String(body.text || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, 600);
       if (text.length < 4) return sendJson(res, 400, { error: 'short', message: 'Write a little more first.' });
-      const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim(); const now = Date.now();
+      const ip = clientIp(req); const now = Date.now();
       globalThis.__hubFbRate = globalThis.__hubFbRate || new Map(); const last = globalThis.__hubFbRate.get(ip) || 0;
       if (now - last < 20000) return sendJson(res, 429, { error: 'slow', message: 'Please wait a moment before sending more.' });
       globalThis.__hubFbRate.set(ip, now); if (globalThis.__hubFbRate.size > 2000) globalThis.__hubFbRate.clear();
