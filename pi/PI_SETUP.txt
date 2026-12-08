@@ -1,0 +1,44 @@
+SCROLLHUB ON A RASPBERRY PI 3 (with your own domain through Cloudflare)
+=======================================================================
+
+You need: a Pi 3 (or newer) on ethernet if you can, a 16 GB+ microSD card, and your
+domain added to a free Cloudflare account (its nameservers set to Cloudflare's).
+
+1. PUT THE SYSTEM ON THE CARD
+   Raspberry Pi Imager -> Raspberry Pi OS Lite (64-bit). In the settings (gear icon) turn on SSH,
+   set a username and password, and Wi-Fi if you won't use a cable. Boot the Pi with the card.
+
+2. INSTALL SCROLLHUB (on the Pi, over SSH:  ssh yourname@raspberrypi.local)
+     curl -fsSL https://raw.githubusercontent.com/scrollreader11-dev/scroll-backend/main/pi/setup.sh | sudo bash
+   Takes about 10 minutes on a Pi 3.
+
+3. FILL IN THE SETTINGS
+     sudo nano /etc/scrollhub.env
+   Paste your Upstash REST URL and token and your owner name (the same values you had on Render).
+   Save with Ctrl+O, Enter, Ctrl+X. Then:
+     sudo systemctl restart scrollhub
+     curl -s localhost:8000/api/version        <- should print a commit; the site works on the Pi now
+
+4. PUT IT ON YOUR DOMAIN (Cloudflare Tunnel: no router changes, your home address stays hidden)
+   In Cloudflare: Zero Trust -> Networks -> Tunnels -> Create a tunnel -> Cloudflared -> name it "scrollhub".
+   It shows an install command for Debian. Run only the line that starts with
+     sudo cloudflared service install ...
+   on the Pi (cloudflared is already installed). Then, still in Cloudflare, add a Public Hostname:
+     Subdomain: (empty)   Domain: yourname.com   Service: HTTP  localhost:8000
+   Add a second one with Subdomain "www" the same way. Open https://yourname.com.
+
+UPDATES: the Pi checks GitHub every 5 minutes and restarts with the newest version by itself.
+
+USEFUL COMMANDS
+   sudo systemctl status scrollhub          is it running?
+   sudo journalctl -u scrollhub -f          live log (Ctrl+C to stop)
+   sudo systemctl restart scrollhub         restart it
+   sudo systemctl start scrollhub-update    update right now
+
+NOTES
+   - Accounts, Scrolls and Discord are stored in Upstash, not on the Pi, so nothing is lost if the
+     card dies; set up a new card the same way.
+   - Everything players load comes through your home internet's UPLOAD speed. Lots of players at
+     once on a slow upload will feel laggy; ethernet helps.
+   - The Pi has to stay on and online. If your home internet or power drops, the site is down
+     until it's back (it starts by itself after a power cut).

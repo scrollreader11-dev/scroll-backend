@@ -27,6 +27,9 @@ export function realIp(req) {
   let peer = plain(req.socket && req.socket.remoteAddress);
   for (let i = hops.length - 1; i >= 0; i--) { if (!isPrivate(hops[i])) { peer = hops[i]; break; } }
   if (!hops.length && !peer) return '';
-  if (isCloudflare(peer)) { const cf = plain(req.headers['cf-connecting-ip']); if (cf) return cf.slice(0, 64); }
+  // Through Cloudflare: either a Cloudflare server connected (proxied DNS), or cloudflared on this same machine
+  // (a Cloudflare Tunnel, e.g. on a Raspberry Pi) connected over loopback, which nobody outside can reach.
+  const local = plain(req.socket && req.socket.remoteAddress), viaTunnel = !hops.length && (local === '127.0.0.1' || local === '::1');
+  if (isCloudflare(peer) || viaTunnel || (process.env.CF_TUNNEL === '1' && isPrivate(local))) { const cf = plain(req.headers['cf-connecting-ip']); if (cf) return cf.slice(0, 64); }
   return String(peer || '').slice(0, 64);
 }

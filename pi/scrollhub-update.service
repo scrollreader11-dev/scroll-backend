@@ -1,0 +1,6 @@
+[Unit]
+Description=Update ScrollHub from GitHub
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/scrollhub-update

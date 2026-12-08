@@ -1,0 +1,15 @@
+[Unit]
+Description=ScrollHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=scrollhub
+WorkingDirectory=/opt/scrollhub
+EnvironmentFile=/etc/scrollhub.env
+ExecStart=/usr/bin/node --max-old-space-size=600 server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
