@@ -5,7 +5,7 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
 APP=/opt/scrollhub; ENVF=/etc/scrollhub.env; REPO=https://github.com/scrollreader11-dev/scroll-backend.git
 
-echo "==> Updating the Pi and installing git"
+echo "==> Updating the system and installing git"
 apt-get update -y && apt-get install -y git curl ca-certificates
 
 echo "==> More swap space (small machines only have 1 GB of memory)"
