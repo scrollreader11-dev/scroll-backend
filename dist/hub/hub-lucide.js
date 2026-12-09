@@ -134,11 +134,20 @@
   var SN = 4096, SIN = new Float32Array(SN), K = SN / (Math.PI * 2);
   for (var q = 0; q < SN; q++) SIN[q] = Math.sin(q / K);
   function sn(x) { return SIN[(x * K | 0) & (SN - 1)]; }   // fast sine (good enough for a background)
+  // The swirl's eye sits right behind the "scrollhub" wordmark (the page area beside the sidebar, not the whole window).
+  var eyeX = -1, eyeY = -1;
+  function eye() {
+    var m = document.querySelector('.lx-mark h1'), sc = document.getElementById('scroll');
+    if (!m) return [innerWidth / 2, innerHeight * .42];
+    var r = m.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2 + (sc ? sc.scrollTop : 0)];
+  }
   function swirlSize() {
-    var s = 8, w = Math.max(60, Math.ceil(innerWidth / s)), hh = Math.max(45, Math.ceil(innerHeight / s));
-    if (w === W && hh === H) return;
-    W = w; H = hh; cv.width = W; cv.height = H; img = cx.createImageData(W, H);
-    var n = W * H, cxp = W * .5, cyp = H * .42, sc = 1 / Math.max(W, H), p = 0;
+    var s = 8, w = Math.max(60, Math.ceil(innerWidth / s)), hh = Math.max(45, Math.ceil(innerHeight / s)), e = eye();
+    var ex = Math.round(e[0] / s), ey = Math.round(e[1] / s);
+    if (w === W && hh === H && ex === eyeX && ey === eyeY) return;
+    if (w !== W || hh !== H) { W = w; H = hh; cv.width = W; cv.height = H; img = cx.createImageData(W, H); }
+    eyeX = ex; eyeY = ey;
+    var n = W * H, cxp = ex, cyp = ey, sc = 1 / Math.max(W, H), p = 0;
     TW = new Float32Array(n); RR = new Float32Array(n); FADE = new Float32Array(n); COLX = new Float32Array(W); ROWY = new Float32Array(H);
     for (var x = 0; x < W; x++) COLX[x] = (x - cxp) * sc * 7;
     for (var y = 0; y < H; y++) ROWY[y] = (y - cyp) * sc * 6;
@@ -194,7 +203,7 @@
 
   // Home gets the swirl; other pages keep their usual background.
   var render = Hub.render;
-  Hub.render = function (k) { var r = render.apply(this, arguments), home = Hub.parse().name === 'home'; document.documentElement.classList.toggle('lx', home); swirlOn(home); return r; };
+  Hub.render = function (k) { var r = render.apply(this, arguments), home = Hub.parse().name === 'home'; document.documentElement.classList.toggle('lx', home); swirlOn(home); if (home && cv) { eyeX = -1; requestAnimationFrame(function () { if (cv) swirlSize(); }); } return r; };
   // "/" jumps to the search bar from anywhere on Home
   document.addEventListener('keydown', function (e) {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || Hub.parse().name !== 'home') return;
