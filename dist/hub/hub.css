@@ -1301,9 +1301,14 @@ html.lx .side { background: linear-gradient(180deg, rgba(4, 12, 36, .72), rgba(2
 html.lx .topbar .search { visibility: hidden; }
 .lx-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; gap: 28px;
   padding: clamp(56px, 13vh, 140px) 16px clamp(40px, 8vh, 80px); margin: 0 0 18px; text-align: center; }
-.lx-mark { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.lx-mark { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+/* a soft dark-blue pool behind the wordmark, so white streaks in the swirl never wash it out */
+.lx-mark::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 46%; width: 150%; height: 190%; transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgba(2, 10, 38, .72), rgba(2, 10, 38, .42) 55%, transparent); pointer-events: none; }
 .lx-mark h1 { margin: 0; font: 700 clamp(52px, 9vw, 108px)/1 Inter, var(--font); letter-spacing: -.045em; color: #fff;
-  text-shadow: 0 2px 0 rgba(30, 64, 175, .35), 0 0 34px rgba(147, 197, 253, .55), 0 0 80px rgba(59, 130, 246, .45); }
+  -webkit-text-stroke: 1.5px rgba(8, 26, 84, .55); paint-order: stroke fill;
+  text-shadow: 0 2px 2px rgba(2, 8, 34, .75), 0 4px 18px rgba(2, 10, 40, .8), 0 0 46px rgba(59, 130, 246, .55); }
+.lx-bar { position: relative; }
 .lx-bar { width: min(190px, 46%); height: 4px; border-radius: 4px; background: #fff; box-shadow: 0 0 18px rgba(255,255,255,.9), 0 0 42px rgba(96,165,250,.9); }
 .lx-search { position: relative; width: min(680px, 100%); display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 56px; border-radius: 14px;
   background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 20px 60px rgba(2, 8, 30, .45), inset 0 1px 0 rgba(255,255,255,.25);
