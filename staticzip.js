@@ -7,7 +7,9 @@
 //   2. image requests for <file>.png / .jpg get the pre-made <file>.png.webp
 //      sibling when the browser accepts WebP (URLs in pages/JSON stay unchanged).
 // Anything else (Range requests, unknown types, missing files) falls through to sirv.
-import { stat } from 'node:fs/promises';
+import { stat, mkdir, writeFile, rename } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { createReadStream } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve, sep, extname } from 'node:path';
@@ -26,7 +28,30 @@ const TEXT = {
 };
 const WEBP_SRC = { '.png': 1, '.jpg': 1, '.jpeg': 1 };
 const MIN_SIZE = 1024;
-const CACHE_MAX = 28 * 1024 * 1024;   // RAM budget for compressed copies (the box has 512 MB)
+const CACHE_MAX = 28 * 1024 * 1024;   // RAM budget for compressed copies of small files
+const INLINE_MAX = 160 * 1024;        // files bigger than this are never compressed while a visitor waits
+// Big files are compressed once in the background, one at a time, and kept on disk (survives restarts and updates).
+// Until a file's compressed copy is ready it is sent as-is straight away, so a small server never stalls a page.
+const ZDIR = resolve(process.env.ZCACHE_DIR || join(process.cwd(), '.zcache'));
+let zdirOk = null;
+async function zdir() { if (zdirOk === null) { try { await mkdir(ZDIR, { recursive: true }); zdirOk = true; } catch (e) { zdirOk = false; } } return zdirOk; }
+const zname = (file, sig, kind) => join(ZDIR, createHash('sha1').update(file + '|' + sig).digest('hex') + '.' + kind);
+const queue = [], queued = new Set(); let busy = false;
+function enqueue(file, sig, kind) {
+  const k = file + '|' + sig + '|' + kind; if (queued.has(k)) return; queued.add(k); queue.push([file, sig, kind, k]); pump();
+}
+async function pump() {
+  if (busy || !queue.length) return; busy = true;
+  const [file, sig, kind, k] = queue.shift();
+  try {
+    if (await zdir()) {
+      const raw = await readFile(file);
+      const out = kind === 'br' ? await brotli(raw, { params: { [Z.BROTLI_PARAM_QUALITY]: 9, [Z.BROTLI_PARAM_SIZE_HINT]: raw.length } }) : await gz(raw, { level: 9 });
+      const dest = zname(file, sig, kind), tmp = dest + '.' + process.pid + '.tmp';
+      await writeFile(tmp, out); await rename(tmp, dest);
+    }
+  } catch (e) {} finally { queued.delete(k); busy = false; setTimeout(pump, 30); }   // a short gap keeps the CPU free for players
+}
 const cache = new Map();              // key -> { sig, br, gz, size }
 const pending = new Map();
 let cacheBytes = 0;
@@ -114,6 +139,14 @@ export function withCompression(sirvHandler, distDir, setHeaders) {
     setHeaders(res, maybeImg ? pathname : '/' + file.slice(root.length + 1).split(sep).join('/'));
     if (kind) res.setHeader('Content-Encoding', kind === 'br' ? 'br' : 'gzip');
     if (req.headers['if-none-match'] === etag) { res.writeHead(304); res.end(); return true; }
+    if (kind && st.size > INLINE_MAX) {
+      const sig = st.size + ':' + Math.floor(st.mtimeMs), zf = zname(file, sig, kind);
+      const zs = zdirOk !== false && existsSync(zf) ? await stat(zf).catch(() => null) : null;
+      if (zs) { res.setHeader('Content-Length', zs.size); res.writeHead(200); if (req.method === 'HEAD') res.end(); else createReadStream(zf).on('error', () => res.destroy()).pipe(res); return true; }
+      enqueue(file, sig, kind);
+      for (const h of ['Content-Encoding', 'ETag', 'Vary', 'Content-Type', 'Last-Modified']) res.removeHeader(h);
+      return false;   // sent as-is by sirv this time; compressed from the next visit on
+    }
     if (kind) {
       const body = await compressed(file, file, st.size + ':' + Math.floor(st.mtimeMs), kind);
       res.setHeader('Content-Length', body.length);

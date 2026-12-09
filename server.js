@@ -88,7 +88,14 @@ function sendPageWithMeta(req, res, path) {
   res.end(req.method === 'HEAD' ? undefined : body); return true;
 }
 const sirvServe = sirv(distDir, { dev: false, etag: true, setHeaders: SERVE_HEADERS });
-const serve = withCompression(sirvServe, distDir, SERVE_HEADERS);
+const serveZ = withCompression(sirvServe, distDir, SERVE_HEADERS);
+// Scripts and styles loaded with ?v=N change their URL whenever they change, so browsers can keep them for good
+// instead of asking the server again on every page load (a big win on a small server).
+const serve = (req, res, next) => {
+  const u = req.url || '';
+  if (/\.(m?js|css)\?(.*&)?v=/.test(u)) res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+  return serveZ(req, res, next);
+};
 
 function sendJson(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
