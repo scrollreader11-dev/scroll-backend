@@ -1,0 +1,56 @@
+SCROLLHUB ON AMAZON AWS (free for up to 6 months on the AWS Free plan's credits)
+==============================================================================
+
+1. MAKE THE ACCOUNT
+   aws.amazon.com -> Create an AWS account -> pick the FREE plan.
+   Top right of the console, set the region to "US West (Oregon)" (closest to the Upstash database).
+
+2. MAKE THE SERVER
+   Search "EC2" -> Launch instance.
+     Name:            scrollhub
+     Image:           Ubuntu Server 24.04 LTS, 64-bit (Arm)
+     Instance type:   t4g.micro   (t4g.small if it ever runs out of memory)
+     Key pair:        "Proceed without a key pair" (you'll use the browser terminal)
+     Network:         keep "Allow SSH traffic" on. Nothing else needs to be open;
+                      the Cloudflare Tunnel connects outward.
+     Storage:         16 GB gp3
+   Launch instance.
+
+3. OPEN THE SERVER'S TERMINAL
+   EC2 -> Instances -> tick scrollhub -> Connect -> "EC2 Instance Connect" -> Connect.
+   A black terminal opens in your browser.
+
+4. INSTALL SCROLLHUB (paste into that terminal; takes about 5 minutes)
+     curl -fsSL https://raw.githubusercontent.com/scrollreader11-dev/scroll-backend/main/pi/setup.sh | sudo bash
+
+5. FILL IN THE SETTINGS
+     sudo nano /etc/scrollhub.env
+   Paste your Upstash REST URL and token and your owner name (the same values you had on Render).
+   Save with Ctrl+O, Enter, Ctrl+X. Then:
+     sudo systemctl restart scrollhub
+     curl -s localhost:8000/api/version        <- prints a commit when it's running
+
+6. PUT IT ON THE INTERNET
+   A) With your own domain (it's on a free Cloudflare account):
+      Cloudflare -> Zero Trust -> Networks -> Tunnels -> Create a tunnel -> Cloudflared -> name "scrollhub".
+      Run only its "sudo cloudflared service install ..." line in the server terminal.
+      Add a Public Hostname:  Domain yourname.com,  Service HTTP  localhost:8000.
+      Add another with Subdomain "www". Open https://yourname.com.
+   B) No domain yet, just to try it:
+        cloudflared tunnel --url http://localhost:8000
+      It prints an https://....trycloudflare.com address. That address changes every time it
+      restarts and stops when you close the terminal, so it's only for testing.
+
+UPDATES: the server checks GitHub every 5 minutes and restarts with the newest version by itself.
+
+USEFUL COMMANDS (same as the Pi)
+   sudo systemctl status scrollhub          is it running?
+   sudo journalctl -u scrollhub -f          live log (Ctrl+C to stop)
+   sudo systemctl restart scrollhub         restart it
+
+COST
+   On the Free plan nothing is charged; it uses the credits. A t4g.micro with its public address and
+   disk uses roughly $10 of credit a month, so the credits outlast the 6 months.
+   After 6 months, AWS asks you to switch to a paid plan (about $10 a month for this) or the account
+   is paused. Your players' accounts and Scrolls live in Upstash, so you can move to Oracle or a Pi
+   then with the same setup script and lose nothing.

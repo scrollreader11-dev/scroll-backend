@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ScrollHub on a Raspberry Pi (Pi 3 or newer, 64-bit Raspberry Pi OS Lite).
+# ScrollHub on a Raspberry Pi (Pi 3 or newer, 64-bit Raspberry Pi OS Lite) or a cloud server (Ubuntu or Debian, e.g. AWS).
 # Run once:  curl -fsSL https://raw.githubusercontent.com/scrollreader11-dev/scroll-backend/main/pi/setup.sh | sudo bash
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
@@ -8,8 +8,12 @@ APP=/opt/scrollhub; ENVF=/etc/scrollhub.env; REPO=https://github.com/scrollreade
 echo "==> Updating the Pi and installing git"
 apt-get update -y && apt-get install -y git curl ca-certificates
 
-echo "==> More swap space (a Pi 3 only has 1 GB of memory)"
-if [ -f /etc/dphys-swapfile ]; then sed -i 's/^#\?CONF_SWAPSIZE=.*/CONF_SWAPSIZE=1024/' /etc/dphys-swapfile; systemctl restart dphys-swapfile || true; fi
+echo "==> More swap space (small machines only have 1 GB of memory)"
+if [ -f /etc/dphys-swapfile ]; then sed -i 's/^#\?CONF_SWAPSIZE=.*/CONF_SWAPSIZE=1024/' /etc/dphys-swapfile; systemctl restart dphys-swapfile || true
+elif [ "$(swapon --show --noheadings | wc -l)" = 0 ]; then   # cloud servers (AWS, Oracle) come with no swap
+  fallocate -l 1G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=1024; chmod 600 /swapfile; mkswap /swapfile && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
 
 echo "==> Installing Node.js 22"
 if ! command -v node >/dev/null || [ "$(node -v | cut -c2- | cut -d. -f1)" -lt 22 ]; then
@@ -57,4 +61,4 @@ echo
 echo "Done. Next:"
 echo "  1. sudo nano $ENVF      (fill in the Upstash URL and token and your owner name)"
 echo "  2. sudo systemctl restart scrollhub && curl -s localhost:8000/api/version"
-echo "  3. Make the Cloudflare Tunnel (see pi/PI_SETUP.txt) and run the 'cloudflared service install ...' line it gives you."
+echo "  3. Make the Cloudflare Tunnel (see pi/PI_SETUP.txt or pi/AWS_SETUP.txt) and run the 'cloudflared service install ...' line it gives you."
