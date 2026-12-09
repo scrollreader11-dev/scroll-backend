@@ -44,11 +44,25 @@ async function flush() {
   } catch (e) { _dirty = true; }
 }
 
+// Names for ids Discord never stored (accounts that were merged or restored get a new id): looked up from the accounts.
+let namesSrc = null, idNames = new Map();
+async function refreshNames() {
+  if (!namesSrc) return;
+  try {
+    idNames = await namesSrc();
+    let fixed = 0;   // fill in missing member and DM names so they stay right
+    for (const g of Object.values(dc.guilds || {})) { if (!g || !Array.isArray(g.memberIds)) continue; g.names = g.names || {}; for (const uid of g.memberIds) if (!g.names[uid] && idNames.get(uid)) { g.names[uid] = idNames.get(uid); fixed++; } }
+    for (const d of Object.values(dc.dms || {})) { if (!d || !Array.isArray(d.userIds)) continue; d.otherName = d.otherName || {}; for (const uid of d.userIds) if (!d.otherName[uid] && idNames.get(uid)) { d.otherName[uid] = idNames.get(uid); fixed++; } }
+    if (fixed) { console.log('discord: filled in ' + fixed + ' missing names'); markDirty(); }
+  } catch (e) {}
+}
+function nameOf(uid, stored) { return stored || idNames.get(uid) || 'User'; }
 export async function initDiscord(deps) {
   getCosmetics = deps.getCosmetics || getCosmetics;
   kvGet = deps.kvGet || kvGet;
   kvSet = deps.kvSet || kvSet;
   pushTo = deps.push || pushTo;
+  if (deps.namesById) { namesSrc = deps.namesById; setTimeout(refreshNames, 8000); setInterval(refreshNames, 120000).unref?.(); }   // after the saved data has loaded
   try {
     const raw = await kvGet('sh:discord');
     if (raw) {
@@ -447,7 +461,7 @@ export async function handleDiscord(url, req, res) {
       const other = d.userIds.find((u) => u !== me.id) || me.id;
       const msgs = dc.messages[d.id] || [];
       const oc = cosFull(other);
-      return { id: d.id, user: { id: other, username: d.otherName && d.otherName[other] || 'User', color: oc.color, avatarFx: oc.avatarFx, avatar: oc.avatar }, lastTs: msgs.length ? msgs[msgs.length - 1].ts : d.ts };
+      return { id: d.id, user: { id: other, username: nameOf(other, d.otherName && d.otherName[other]), color: oc.color, avatarFx: oc.avatarFx, avatar: oc.avatar }, lastTs: msgs.length ? msgs[msgs.length - 1].ts : d.ts };
     }).sort((a, b) => b.lastTs - a.lastTs);
     const mc = cosFull(me.id);
     return sendJson(res, 200, { me: { id: me.id, username: me.username, role: me.role || null, color: mc.color, title: mc.title, titleFx: mc.titleFx, avatarFx: mc.avatarFx, avatar: mc.avatar }, guilds, dms });
@@ -536,7 +550,7 @@ export async function handleDiscord(url, req, res) {
   if ((m = path.match(/^\/api\/dc\/guild\/([^/]+)\/members$/))) {
     const g = dc.guilds[m[1]];
     if (!g || !isMember(g, me.id)) return sendJson(res, 403, { error: 'not-member' });
-    const members = g.memberIds.map((uid) => { const c = cosFull(uid); return { id: uid, username: g.names && g.names[uid] || 'User', owner: uid === g.ownerId, staff: !!(g.names && g.names[uid] && staffNames.has(String(g.names[uid]).toLowerCase())), color: c.color, title: c.title, titleFx: c.titleFx, avatarFx: c.avatarFx, avatar: c.avatar }; });
+    const members = g.memberIds.map((uid) => { const c = cosFull(uid); return { id: uid, username: nameOf(uid, g.names && g.names[uid]), owner: uid === g.ownerId, staff: !!(g.names && g.names[uid] && staffNames.has(String(g.names[uid]).toLowerCase())), color: c.color, title: c.title, titleFx: c.titleFx, avatarFx: c.avatarFx, avatar: c.avatar }; });
     return sendJson(res, 200, { members });
   }
 

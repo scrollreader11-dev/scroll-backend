@@ -2255,6 +2255,7 @@
   [].forEach.call(document.querySelectorAll('.voiceBtn'), function (b) {
     b.onclick = function () {
       var V = window.BWV; if (!V) return;
+      if (!window.isSecureContext) { toast('Voice chat needs the https:// version of the site (browsers only allow the mic on https)', 3200); return; }
       if (!V.supported()) { toast('Voice chat isn’t supported in this browser', 2200); return; }
       if (!V.on) {
         b.textContent = '…';

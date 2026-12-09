@@ -366,6 +366,12 @@ export async function allAccounts(force) {
   return scanning;
 }
 export function invalidateAccounts() { scanAt = 0; }
+// id -> username for every account (merged-away accounts keep their own name), for places that only stored ids
+export async function namesById(force) {
+  const list = await allAccounts(force); const m = new Map();
+  for (const a of list) if (a && a.id && a.username) m.set(a.id, a.username);
+  return m;
+}
 export async function listStaff() {
   await loadNames();
   const out = [];

@@ -480,6 +480,7 @@
     opts = opts || {};
     if (S.voice && S.voice.cid === c.id) { leaveVoice(); return; }
     if (S.voice) leaveVoice();
+    if (!window.isSecureContext) { Hub.toast('Voice calls need the https:// version of the site. Browsers only allow the microphone on secure (https) links.', { bad: true }); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) { Hub.toast('Voice is not supported on this browser', { bad: true }); return; }
     if (!S.wsOpen) { Hub.toast('Still connecting. Try again in a moment.', { bad: true }); return; }
     var v = S.voice = { cid: c.id, name: opts.label || (g.name + ' / ' + c.name), stream: null, peers: {}, rooms: {}, connected: false, muted: false, ice: null, audioBox: h('div', { style: 'display:none' }) };

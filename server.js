@@ -34,7 +34,7 @@ import { setChatCheck, setIpFn, recent as chatRecent } from './chatguard.js';
 import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trustList, isTrusted, questEvent, questsView, questClaim, surveyState, surveySubmit, surveyAdmin, surveySet, subBlockSet, subBlockList, hallSprites, hallMapSubs, subPending, subLatest, subList, subGet, subDecide, tourAdmin, rigList, rigAdd, rigDelete, rigClear, rigToggle, casinoCfgGet, casinoCfgSet, adminPlayerOp, PLAYER_OPS, handleCasino, initCasino, getCosmetics, handleBattleUpgrade, grantCoins, buildAchievements, setGotdOverride, getGotdOverride, createEventCode, listEventCodes, deleteEventCode, grantEveryone, setTourPrizes, endTournamentNow, tournamentState, publicUserCard, coinRank, setProfileImage, setProfileMeta, getProfileMeta, adminStoreList, adminProfile, adminSetCoins, adminGiveItem, adminGiveAllItems, adminTakeItem, adminClearInventory, adminSetField, adminResetProfile, walletCoins, ecoAdmin, grantGold, casinoBackups, casinoRestore, profilesByNick } from './casino.js';
 import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
-import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminMergeInfo } from './auth.js';
+import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminMergeInfo, namesById } from './auth.js';
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans } from './auth.js';
@@ -53,6 +53,16 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // real __dirname to resolve from — the code runs out of a packed snapshot. The build places the
 // unpacked website files in a `dist/` folder next to the executable itself instead, so look there.
 const distDir = process.pkg ? join(dirname(process.execPath), 'dist') : join(__dirname, 'dist');
+// The commit this checkout is on (for /api/version on servers that aren't Render).
+let _gitHead = null;
+function gitHead() {
+  if (_gitHead !== null) return _gitHead;
+  try { const head = nfs.readFileSync(join(process.cwd(), '.git', 'HEAD'), 'utf8').trim(); if (!head.startsWith('ref: ')) _gitHead = head; else { const ref = head.slice(5);
+      try { _gitHead = nfs.readFileSync(join(process.cwd(), '.git', ref), 'utf8').trim(); }
+      catch (e2) { const line = nfs.readFileSync(join(process.cwd(), '.git', 'packed-refs'), 'utf8').split('\n').find((l) => l.endsWith(' ' + ref)); _gitHead = line ? line.split(' ')[0] : ''; } } }
+  catch (e) { _gitHead = ''; }
+  return _gitHead;
+}
 const SERVER_STARTED = Date.now();
 const UPSTREAM = process.env.UPSTREAM_ORIGIN || 'https://petezahgames.com';
 const TMDB_BASE = 'https://api.themoviedb.org/3';
@@ -296,7 +306,7 @@ async function staffAlert(o) {
   } catch (e) {}
 }
 try { await initVideos({ kvGet, kvSet, logEvent, durable: kvEnabled }); } catch (e) { console.log('videos init failed:', e.message); }
-try { await initDiscord({ getCosmetics, kvGet, kvSet, push: (uid, kind, p) => push.send(uid, kind, p) }); } catch (e) { console.log('discord init failed:', e.message); }
+try { await initDiscord({ getCosmetics, kvGet, kvSet, push: (uid, kind, p) => push.send(uid, kind, p), namesById }); } catch (e) { console.log('discord init failed:', e.message); }
 async function saveState() {
   _stateDirty = true;
   try {
@@ -3036,9 +3046,10 @@ const httpServer = createServer(async (req, res) => {
   }
   if (url.startsWith('/ci/')) return serveGameImg(req, res, url);
   // Which commit is live (Render sets RENDER_GIT_COMMIT). Open /api/version to check a deploy.
+  // On our own server it's read from the git checkout.
   if (url === '/api/version') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ commit: (process.env.RENDER_GIT_COMMIT || 'unknown').slice(0, 7), startedAt: new Date(SERVER_STARTED).toISOString() }));
+    res.end(JSON.stringify({ commit: (process.env.RENDER_GIT_COMMIT || gitHead() || 'unknown').slice(0, 7), startedAt: new Date(SERVER_STARTED).toISOString() }));
     return;
   }
 

@@ -100,8 +100,8 @@
   }
 
   // ---------- shell: sidebar / topbar / tabbar ----------
-  var NAV = [['home', 'Home', 'house'], ['originals', 'Originals', 'crown'], ['library', 'My Library', 'library-big'], ['store', 'Store', 'shopping-bag'], ['discord', 'Discord', 'message-square'], ['watch', 'Watch', 'tv'], ['friends', 'Friends', 'users'], ['admin', 'Admin tools', 'shield']];
-  function navItems(tabbar) { return NAV.filter(function (n) { return !(n[0] === 'casino' && !Hub.canCasino()) && !(n[0] === 'store' && !Hub.canStore()) && !(n[0] === 'discord' && Hub.me.kind !== 'user') && !(n[0] === 'friends' && (Hub.me.kind !== 'user' || tabbar)) && !((n[0] === 'hall' || n[0] === 'trophies') && tabbar) && !(n[0] === 'news' && tabbar) && !(n[0] === 'browse' && tabbar) && !(n[0] === 'admin' && (!Hub.me.role || tabbar)); }); }
+  var NAV = [['home', 'Home', 'house'], ['originals', 'Originals', 'crown'], ['games', 'Games', 'gamepad-2'], ['library', 'My Library', 'library-big'], ['store', 'Store', 'shopping-bag'], ['discord', 'Discord', 'message-square'], ['watch', 'Watch', 'tv'], ['friends', 'Friends', 'users'], ['admin', 'Admin tools', 'shield']];
+  function navItems(tabbar) { return NAV.filter(function (n) { return !(n[0] === 'casino' && !Hub.canCasino()) && !(n[0] === 'store' && !Hub.canStore()) && !(n[0] === 'games' && !Hub.canStore()) && !(n[0] === 'games' && tabbar) && !(n[0] === 'discord' && Hub.me.kind !== 'user') && !(n[0] === 'friends' && (Hub.me.kind !== 'user' || tabbar)) && !((n[0] === 'hall' || n[0] === 'trophies') && tabbar) && !(n[0] === 'news' && tabbar) && !(n[0] === 'browse' && tabbar) && !(n[0] === 'admin' && (!Hub.me.role || tabbar)); }); }
   function curRoot() { var r = Hub.parse().name; return r === 'genre' || r === 'search' ? 'store' : (r === 'game' ? Hub.lastRoot || 'home' : r); }
   function avatarEl(cls, who) {
     var m = who || Hub.me, a = h('span', { class: 'avatar' + (cls ? ' ' + cls : '') });
@@ -222,9 +222,9 @@
   var firstRoute = true, lastKey = '';
   Hub.render = function (keepScroll) {
     var r = Hub.parse(), name = r.name, view = Hub.views[name]; if (!view) { location.replace('#/home'); return; }
-    if (['home', 'originals', 'library', 'casino', 'store', 'discord', 'watch', 'friends', 'hall', 'trophies', 'admin'].indexOf(name) >= 0) Hub.lastRoot = name;
+    if (['home', 'originals', 'games', 'library', 'casino', 'store', 'discord', 'watch', 'friends', 'hall', 'trophies', 'admin'].indexOf(name) >= 0) Hub.lastRoot = name;
     if (name === 'casino') { location.replace('#/game/scrollhub-casino'); return; }
-    if ((name === 'casino' && !Hub.canCasino()) || (name === 'store' && !Hub.canStore()) || (name === 'genre' && !Hub.canStore())) { location.replace('#/home'); return; }
+    if ((name === 'casino' && !Hub.canCasino()) || (name === 'store' && !Hub.canStore()) || (name === 'genre' && !Hub.canStore()) || (name === 'games' && !Hub.canStore())) { location.replace('#/home'); return; }
     Hub.closeMenu(); Hub.closeFly();
     var host = $('#view'), sc = $('#scroll'), top = sc.scrollTop; Hub.clear(host);
     var node; try { node = view(r.args); } catch (e) { if (window.console) console.error(e); node = emptyState('triangle-alert', 'Something went wrong', 'This page could not be shown. Try again.', h('a', { class: 'btn primary', href: '#/home', text: 'Back to Home' })); }
@@ -234,7 +234,7 @@
       try { host.getAnimations().forEach(function (a) { a.cancel(); }); host.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' }); } catch (e) {}
     }
     sc.scrollTop = keepScroll ? top : 0; renderTop(); renderSide(); renderTabbar();
-    var ttl = { home: 'Home', originals: 'Originals', library: 'My Library', casino: 'Casino', store: 'Store', profile: 'Profile', search: 'Search', discord: 'Discord', watch: 'Watch', friends: 'Friends', hall: 'Hall of creations', trophies: 'Trophy room', admin: 'Admin tools', news: "What's New", status: 'Site status', apply: 'Apply to be a mod' }[name];
+    var ttl = { home: 'Home', originals: 'Originals', games: 'Games', library: 'My Library', casino: 'Casino', store: 'Store', profile: 'Profile', search: 'Search', discord: 'Discord', watch: 'Watch', friends: 'Friends', hall: 'Hall of creations', trophies: 'Trophy room', admin: 'Admin tools', news: "What's New", status: 'Site status', apply: 'Apply to be a mod' }[name];
     if (!Hub.playing) document.title = (name === 'game' && Hub.byId[r.args[0]] ? Hub.byId[r.args[0]].title : (ttl || (Hub.siteName ? Hub.siteName() : 'ScrollHub'))) + ' - ' + (Hub.siteName ? Hub.siteName() : 'ScrollHub');
   };
   window.addEventListener('hashchange', function () { if (!firstRoute) Hub.hasPrev = true; firstRoute = false; if (!Hub.ready) return; Hub.render(false); });
@@ -396,6 +396,7 @@
 
   // ---------- store ----------
   var QUICK_LIST = null;
+  Hub.views.games = function (a) { return storeAll(a[0] || '', 'games'); };
   Hub.views.store = function (a) {
     if (a[0] === 'all') return storeAll(a[1] || '');
     var v = h('div'), web = Hub.webGames; v.appendChild(h('h1', { class: 'page', text: 'Store' })); v.appendChild(h('h2', { style: 'margin:6px 0 14px;font-size:24px;font-weight:600', text: 'Featured' }));
@@ -407,18 +408,27 @@
     v.appendChild(lazy('genres', genrePanel)); return v;
   };
   var allState = { genre: '', sort: 'pop' };
-  function storeAll(genre) {
+  function storeAll(genre, mode) {
+    var gamesTab = mode === 'games', base = gamesTab ? '#/games' : '#/store/all'; allState.filter = gamesTab ? allState.filter || '' : '';
     allState.genre = genre ? decodeURIComponent(genre) : ''; var v = h('div'), SORTS = [['pop', 'Popular'], ['az', 'Name (A to Z)'], ['za', 'Name (Z to A)'], ['new', 'Recently updated']];
-    v.appendChild(h('h1', { class: 'page', text: allState.genre ? allState.genre + ' games' : 'All games' }));
+    v.appendChild(h('h1', { class: 'page', text: gamesTab ? (allState.genre ? allState.genre + ' games' : 'Games') : (allState.genre ? allState.genre + ' games' : 'All games') }));
+    if (gamesTab) v.appendChild(h('p', { class: 'sub', style: 'margin:-6px 0 14px;color:var(--text2)', text: 'Every game on ScrollHub that isn\u2019t a ScrollHub Original.' }));
     var bar = h('div', { class: 'toolbar' }), gens = Hub.genres();
     var chG = h('button', { class: 'chip' + (allState.genre ? ' on' : ''), type: 'button', 'aria-haspopup': 'menu' }, [allState.genre || 'All genres', icon('chevron-down')]);
-    chG.addEventListener('click', function () { Hub.menu(chG, [{ label: 'All genres', on: !allState.genre, fn: function () { location.hash = '#/store/all'; } }].concat(gens.map(function (g) { return { label: g, right: String(Hub.genreCounts[g]), on: allState.genre === g, fn: function () { location.hash = '#/store/all/' + encodeURIComponent(g); } }; }))); });
+    chG.addEventListener('click', function () { Hub.menu(chG, [{ label: 'All genres', on: !allState.genre, fn: function () { location.hash = base; } }].concat(gens.map(function (g) { return { label: g, right: String(Hub.genreCounts[g]), on: allState.genre === g, fn: function () { location.hash = base + '/' + encodeURIComponent(g); } }; }))); });
     var cur = SORTS.filter(function (s) { return s[0] === allState.sort; })[0], chS = h('button', { class: 'chip', type: 'button', 'aria-haspopup': 'menu' }, [icon('trending-up'), cur[1], icon('chevron-down')]);
     var countEl = h('span', { class: 'count' });
-    bar.appendChild(chG); bar.appendChild(chS); bar.appendChild(countEl); v.appendChild(bar);
+    var fIn = null;
+    if (gamesTab) {   // filter the list as you type
+      fIn = h('input', { class: 'input', type: 'search', placeholder: 'Filter games', 'aria-label': 'Filter games', value: allState.filter, style: 'max-width:240px;height:38px' });
+      var ft = 0; fIn.addEventListener('input', function () { clearTimeout(ft); ft = setTimeout(function () { allState.filter = fIn.value; build(); }, 120); });
+    }
+    if (fIn) bar.appendChild(fIn); bar.appendChild(chG); bar.appendChild(chS); bar.appendChild(countEl); v.appendChild(bar);
     var grid = h('div', { class: 'grid' }), sentinel = h('div', { style: 'height:1px' }), list = [], shown = 0;
     function build() {
-      list = Hub.visible().filter(function (g) { return g.kind === 'web' || true; }).filter(function (g) { return !allState.genre || g.cats.indexOf(allState.genre) >= 0; });
+      var fq = gamesTab ? String(allState.filter || '').trim().toLowerCase() : '';
+      list = Hub.visible().filter(function (g) { return gamesTab ? g.kind !== 'original' : true; }).filter(function (g) { return !allState.genre || g.cats.indexOf(allState.genre) >= 0; })
+        .filter(function (g) { return !fq || g.title.toLowerCase().indexOf(fq) >= 0; });
       if (allState.sort === 'az') list = list.slice().sort(function (a, b) { return a.title.localeCompare(b.title); }); else if (allState.sort === 'za') list = list.slice().sort(function (a, b) { return b.title.localeCompare(a.title); }); else if (allState.sort === 'new') list = list.slice().sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
       Hub.clear(grid); shown = 0; countEl.textContent = Hub.num(list.length) + ' games'; more();
     }
