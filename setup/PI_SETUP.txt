@@ -9,7 +9,7 @@ domain added to a free Cloudflare account (its nameservers set to Cloudflare's).
    set a username and password, and Wi-Fi if you won't use a cable. Boot the Pi with the card.
 
 2. INSTALL SCROLLHUB (on the Pi, over SSH:  ssh yourname@raspberrypi.local)
-     curl -fsSL https://raw.githubusercontent.com/scrollreader11-dev/scroll-backend/main/pi/setup.sh | sudo bash
+     curl -fsSL https://raw.githubusercontent.com/scrollreader11-dev/scroll-backend/main/setup/setup.sh | sudo bash
    Takes about 10 minutes on a Pi 3.
 
 3. FILL IN THE SETTINGS

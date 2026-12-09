@@ -21,7 +21,7 @@ SCROLLHUB ON AMAZON AWS (free for up to 6 months on the AWS Free plan's credits)
    A black terminal opens in your browser.
 
 4. INSTALL SCROLLHUB (paste into that terminal; takes about 5 minutes)
-     curl -fsSL https://raw.githubusercontent.com/scrollreader11-dev/scroll-backend/main/pi/setup.sh | sudo bash
+     curl -fsSL https://raw.githubusercontent.com/scrollreader11-dev/scroll-backend/main/setup/setup.sh | sudo bash
 
 5. FILL IN THE SETTINGS
      sudo nano /etc/scrollhub.env

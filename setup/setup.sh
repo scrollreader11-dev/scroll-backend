@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ScrollHub on a Raspberry Pi (Pi 3 or newer, 64-bit Raspberry Pi OS Lite) or a cloud server (Ubuntu or Debian, e.g. AWS).
-# Run once:  curl -fsSL https://raw.githubusercontent.com/scrollreader11-dev/scroll-backend/main/pi/setup.sh | sudo bash
+# Run once:  curl -fsSL https://raw.githubusercontent.com/scrollreader11-dev/scroll-backend/main/setup/setup.sh | sudo bash
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
 APP=/opt/scrollhub; ENVF=/etc/scrollhub.env; REPO=https://github.com/scrollreader11-dev/scroll-backend.git
@@ -42,9 +42,9 @@ ENV
 fi
 
 echo "==> Start on boot, restart if it crashes"
-cp "$APP/pi/scrollhub.service" /etc/systemd/system/scrollhub.service
-cp "$APP/pi/scrollhub-update.service" "$APP/pi/scrollhub-update.timer" /etc/systemd/system/
-install -m 755 "$APP/pi/update.sh" /usr/local/bin/scrollhub-update
+cp "$APP/setup/scrollhub.service" /etc/systemd/system/scrollhub.service
+cp "$APP/setup/scrollhub-update.service" "$APP/setup/scrollhub-update.timer" /etc/systemd/system/
+install -m 755 "$APP/setup/update.sh" /usr/local/bin/scrollhub-update
 systemctl daemon-reload
 systemctl enable --now scrollhub-update.timer
 systemctl enable scrollhub
@@ -61,4 +61,4 @@ echo
 echo "Done. Next:"
 echo "  1. sudo nano $ENVF      (fill in the Upstash URL and token and your owner name)"
 echo "  2. sudo systemctl restart scrollhub && curl -s localhost:8000/api/version"
-echo "  3. Make the Cloudflare Tunnel (see pi/PI_SETUP.txt or pi/AWS_SETUP.txt) and run the 'cloudflared service install ...' line it gives you."
+echo "  3. Make the Cloudflare Tunnel (see setup/PI_SETUP.txt or setup/AWS_SETUP.txt) and run the 'cloudflared service install ...' line it gives you."
