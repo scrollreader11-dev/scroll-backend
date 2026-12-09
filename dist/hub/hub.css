@@ -1337,3 +1337,18 @@ html.lx .topbar .search { visibility: hidden; }
 html.lx .nw-pill { background: rgba(6, 16, 46, .6); border-color: rgba(191, 219, 254, .22); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 @media (max-width: 560px) { .lx-pin { width: calc(33.333% - 7px); } .lx-search { height: 52px; } }
 @media (prefers-reduced-motion: reduce) { .lx-pin { transition: none; } }
+/* quick settings bar on Home */
+.lx-set { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 10px; max-width: 980px; margin-top: 4px; padding: 10px 12px; border-radius: 16px;
+  background: rgba(4, 14, 44, .5); border: 1px solid rgba(191, 219, 254, .22); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+.lx-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 11px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .12); }
+.lx-sl { font-size: 12px; font-weight: 600; color: #bcd3ff; padding: 0 8px 0 6px; white-space: nowrap; }
+.lx-seg button { font: 600 12.5px var(--font); color: #e6efff; background: none; border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; min-width: 32px; }
+.lx-seg button:hover { background: rgba(255, 255, 255, .12); }
+.lx-seg button.on { background: #fff; color: #0b2a78; box-shadow: 0 2px 10px rgba(2, 10, 40, .35); }
+.lx-seg button:focus-visible, .lx-all:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.lx-all { display: inline-flex; align-items: center; gap: 6px; font: 600 12.5px var(--font); color: #fff; background: rgba(59, 130, 246, .55); border: 1px solid rgba(255, 255, 255, .3); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+.lx-all:hover { background: rgba(59, 130, 246, .8); }
+.lx-all svg { width: 15px; height: 15px; }
+html.lx.lx-plain #swirl { display: none; }
+html.lx.lx-plain body { background: radial-gradient(1200px 700px at 50% 20%, #0b2a78, #030817 70%); }
+@media (max-width: 560px) { .lx-set { padding: 8px; gap: 6px; } .lx-sl { padding: 0 4px; } .lx-seg button { padding: 6px 8px; } }

@@ -80,8 +80,42 @@
       pins.appendChild(a);
     });
     wrap.appendChild(pins);
+    wrap.appendChild(settingsBar());
     setTimeout(function () { if (Hub.parse().name === 'home' && !('ontouchstart' in window)) try { input.focus({ preventScroll: true }); } catch (e) {} }, 60);
     return wrap;
+  }
+
+  // ---------------------------------------------------------------- quick settings on Home
+  // The settings people change most, one tap each. Everything else is behind "All settings".
+  function seg(label, opts, cur, onPick) {
+    var g = h('div', { class: 'lx-seg', role: 'radiogroup', 'aria-label': label }, [h('span', { class: 'lx-sl', text: label })]);
+    opts.forEach(function (o) {
+      var b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(o[0] === cur), class: o[0] === cur ? 'on' : '', text: o[1] });
+      b.addEventListener('click', function () {
+        Array.prototype.forEach.call(g.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); });
+        onPick(o[0]);
+      });
+      g.appendChild(b);
+    });
+    return g;
+  }
+  function settingsBar() {
+    var P = Hub.prefs || {}, bar = h('div', { class: 'lx-set', role: 'group', 'aria-label': 'Quick settings' });
+    bar.appendChild(seg('Background', [['swirl', 'Swirl'], ['still', 'Still'], ['off', 'Off']], P.homeBg || 'swirl', function (v) { Hub.setPref('homeBg', v); applyBg(); }));
+    bar.appendChild(seg('Animations', [['auto', 'On'], ['reduce', 'Off']], P.motion === 'reduce' ? 'reduce' : 'auto', function (v) { Hub.setPref('motion', v); applyBg(); }));
+    var snd = (Hub.sounds || [['off', 'Off']]).filter(function (x) { return x[0] === 'off' || x[0] === 'soft' || x[0] === 'arcade'; });
+    bar.appendChild(seg('Sounds', snd, P.sound || 'off', function (v) { Hub.setPref('sound', v); if (v !== 'off' && Hub.sfxPreview) Hub.sfxPreview(v); }));
+    bar.appendChild(seg('Size', [['sm', 'S'], ['md', 'M'], ['lg', 'L']], P.size || 'md', function (v) { Hub.setPref('size', v); }));
+    bar.appendChild(seg('Smooth mode', [['auto', 'Auto'], ['lite', 'On']], P.perf === 'lite' ? 'lite' : 'auto', function (v) { Hub.setPref('perf', v); }));
+    bar.appendChild(h('button', { class: 'lx-all', type: 'button', onclick: function () { Hub.settingsModal && Hub.settingsModal('app'); } }, [icon('settings'), 'All settings']));
+    return bar;
+  }
+  function motionOff() { return (Hub.prefs && Hub.prefs.motion === 'reduce') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function applyBg() {
+    var mode = (Hub.prefs && Hub.prefs.homeBg) || 'swirl';
+    document.documentElement.classList.toggle('lx-plain', mode === 'off');
+    still = mode === 'still' || motionOff();
+    if (mode !== 'off') { if (raf) { cancelAnimationFrame(raf); raf = 0; } last = 0; swirlOn(true); }
   }
 
   var base = Hub.views.home;
@@ -95,7 +129,7 @@
   // angle are worked out once, sine comes from a table, ~24 frames a second, paused when Home isn't showing or the
   // tab is hidden, and held still for people who turn off animations.
   var cv = null, cx = null, img = null, W = 0, H = 0, raf = 0, last = 0, t0 = performance.now();
-  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var still = false;
   var TW = null, RR = null, FADE = null, COLX = null, ROWY = null;
   var SN = 4096, SIN = new Float32Array(SN), K = SN / (Math.PI * 2);
   for (var q = 0; q < SN; q++) SIN[q] = Math.sin(q / K);
@@ -149,6 +183,7 @@
     if (!still) raf = requestAnimationFrame(loop);
   }
   function swirlOn(on) {
+    if (on) { var m = (Hub.prefs && Hub.prefs.homeBg) || 'swirl'; still = m === 'still' || motionOff(); document.documentElement.classList.toggle('lx-plain', m === 'off'); if (m === 'off') return; }
     if (on && !cv) {
       cv = document.createElement('canvas'); cv.id = 'swirl'; cv.setAttribute('aria-hidden', 'true'); cx = cv.getContext('2d');
       document.body.insertBefore(cv, document.body.firstChild); addEventListener('resize', function () { if (cv) { swirlSize(); if (still) drawSwirl(performance.now()); } });
