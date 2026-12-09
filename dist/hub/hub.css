@@ -1288,3 +1288,53 @@ button.nav-g .ic { width: 14px; height: 14px; transition: transform .18s var(--e
   .nav-more { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--stroke); }
   .nav-more .nav-g { margin-top: 4px; }
 }
+
+/* ---------------------------------------------------------------- Home, Lucide style (hub-lucide.js) */
+html.lx #bgv, html.lx #bgweb, html.lx #bgfx, html.lx #mood { visibility: hidden; }
+html.lx body, html.lx #app { background: #000; }
+html.lx { --lx-violet: #7c3aed; --lx-violet2: #a855f7; --lx-ink: #0b0b0f; --lx-line: rgba(255,255,255,.09); --lx-line2: rgba(255,255,255,.16); }
+.lx-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; gap: 28px;
+  padding: clamp(56px, 13vh, 140px) 16px clamp(40px, 8vh, 80px); margin: calc(-1 * var(--pad, 0px)) 0 18px; text-align: center; }
+.lx-aurora { position: absolute; inset: -140px -10vw auto; height: 520px; z-index: -1; pointer-events: none; overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 58%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 58%, transparent); filter: blur(60px) saturate(1.2); }
+.lx-aurora i { position: absolute; border-radius: 50%; opacity: .75; }
+.lx-aurora i:nth-child(1) { width: 62%; height: 70%; left: 4%; top: 6%; background: radial-gradient(closest-side, #6d28d9, transparent); animation: lx-drift 18s ease-in-out infinite alternate; }
+.lx-aurora i:nth-child(2) { width: 54%; height: 60%; right: 2%; top: 0; background: radial-gradient(closest-side, #9333ea, transparent); animation: lx-drift 23s ease-in-out infinite alternate-reverse; }
+.lx-aurora i:nth-child(3) { width: 40%; height: 50%; left: 32%; top: 28%; background: radial-gradient(closest-side, #3b0764, transparent); opacity: .9; animation: lx-drift 15s ease-in-out infinite alternate; }
+@keyframes lx-drift { from { transform: translate3d(-4%, -3%, 0) scale(1); } to { transform: translate3d(5%, 4%, 0) scale(1.12); } }
+.lx-mark { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.lx-mark h1 { margin: 0; font: 600 clamp(52px, 9vw, 104px)/1 Inter, var(--font); letter-spacing: -.045em; color: #fff; text-shadow: 0 0 40px rgba(168, 85, 247, .25); }
+.lx-bar { width: min(190px, 46%); height: 4px; border-radius: 4px; background: #fff; box-shadow: 0 0 18px rgba(255,255,255,.8), 0 0 42px rgba(168,85,247,.7); }
+.lx-search { position: relative; width: min(680px, 100%); display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 56px; border-radius: 12px;
+  background: rgba(14, 14, 18, .82); border: 1px solid var(--lx-line2); box-shadow: 0 20px 60px rgba(0,0,0,.55); backdrop-filter: blur(14px); color: #a1a1aa; transition: border-color .2s, box-shadow .2s; }
+.lx-search:focus-within { border-color: rgba(168, 85, 247, .65); box-shadow: 0 0 0 4px rgba(124, 58, 237, .18), 0 20px 60px rgba(0,0,0,.55); }
+.lx-search > svg { flex: none; width: 20px; height: 20px; }
+.lx-search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: #fafafa; font: 400 17px var(--font); }
+.lx-search input::placeholder { color: #71717a; }
+.lx-search input::-webkit-search-cancel-button { display: none; }
+.lx-kbd { flex: none; font: 600 12px/1 var(--font); color: #a1a1aa; border: 1px solid var(--lx-line2); border-radius: 6px; padding: 4px 7px; }
+.lx-sugg { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 40; text-align: left; padding: 6px; border-radius: 12px;
+  background: rgba(12, 12, 16, .97); border: 1px solid var(--lx-line2); box-shadow: 0 24px 70px rgba(0,0,0,.7); }
+.lx-opt { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; color: #e4e4e7; text-decoration: none; }
+.lx-opt:hover, .lx-opt.on { background: rgba(124, 58, 237, .22); }
+.lx-opt img, .lx-oi { flex: none; width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: #18181b; display: grid; place-items: center; }
+.lx-oi svg { width: 18px; height: 18px; color: #c4b5fd; }
+.lx-ot { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.lx-ok { flex: none; font-size: 12px; color: #a1a1aa; }
+.lx-pins { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 680px; }
+.lx-pin { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 92px; padding: 14px 6px 10px; border-radius: 12px; text-decoration: none; color: #d4d4d8;
+  background: rgba(24, 24, 27, .7); border: 1px solid var(--lx-line); transition: transform .18s var(--ease), border-color .18s, background .18s; }
+.lx-pin:hover, .lx-pin:focus-visible { transform: translateY(-2px); border-color: rgba(168,85,247,.5); background: rgba(39, 39, 42, .8); outline: none; }
+.lx-pi { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 18%, #09090b); color: var(--c); }
+.lx-pi svg { width: 22px; height: 22px; }
+.lx-pt { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+html.lx .row h2, html.lx .sec-h h2 { letter-spacing: -.01em; }
+@media (max-width: 560px) { .lx-pin { width: calc(33.333% - 7px); } .lx-search { height: 52px; } }
+@media (prefers-reduced-motion: reduce) { .lx-aurora i { animation: none; } .lx-pin { transition: none; } }
+/* Home, Lucide style: neutral black instead of navy, and the big search replaces the small one at the top */
+html.lx { --surface: rgba(18, 18, 22, .82); --surface2: rgba(24, 24, 28, .88); --surface3: rgba(39, 39, 46, .8); --stroke: rgba(255, 255, 255, .08); --stroke2: rgba(255, 255, 255, .15);
+  --glass: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02)), rgba(12, 12, 15, .72); --blue: #8b5cf6; --blue-hi: #a78bfa; --blue-lo: #6d28d9; }
+html.lx .side { background: linear-gradient(180deg, rgba(10, 10, 12, .96), rgba(4, 4, 6, .98)); border-right-color: rgba(255, 255, 255, .06); }
+html.lx .topbar .search { visibility: hidden; }
+html.lx .nw-pill { background: rgba(20, 20, 24, .78); border-color: rgba(255, 255, 255, .09); }
+html.lx .nw-pill.mod { background: linear-gradient(90deg, rgba(124, 58, 237, .14), rgba(20, 20, 24, .78)); border-color: rgba(168, 85, 247, .25); }
