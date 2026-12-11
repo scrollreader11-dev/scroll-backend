@@ -57,7 +57,11 @@
   #chat.open #chatLog div { animation: none; opacity: 1; }
   @keyframes chatfade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
   #chatLog .sys { color: #f2c27a; } #chatLog b { color: #ffcf96; }
-  #chatIn { pointer-events: auto; background: rgba(0,0,0,.65); border: 1px solid var(--line); color: var(--ink); border-radius: 4px; padding: 7px 9px; font: inherit; outline: none; }
+  #chatForm { display: flex; gap: 6px; pointer-events: auto; } #chatForm.hidden { display: none; }
+  #chatSend { pointer-events: auto; background: #e0752b; color: #fff; border: 0; border-radius: 4px; padding: 0 14px; font: inherit; font-weight: 700; }
+  html.sh-touch #chatSend { padding: 0 18px; font-size: 16px; } html.sh-touch #chatIn { font-size: 16px; padding: 10px 12px; }
+  #tChat { left: max(30px, env(safe-area-inset-left)); bottom: 420px; }
+  #chatIn { flex: 1; min-width: 0; pointer-events: auto; background: rgba(0,0,0,.65); border: 1px solid var(--line); color: var(--ink); border-radius: 4px; padding: 7px 9px; font: inherit; outline: none; }
   /* panels */
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
   #inv { inset: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 60px 16px 100px; background: rgba(8,10,12,.5); z-index: 8; flex-wrap: wrap; overflow: auto; }
@@ -162,7 +166,7 @@
   <span id="privTag" class="hidden"></span>
   <span id="wipeTag" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:var(--panel);border:1px solid var(--line)"></span>
   <span id="safeTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:rgba(46,109,180,.85);border:1px solid var(--line)"></span>
-  <button id="mapBtn">Map (M)</button>
+  <button id="mapBtn">Map (M)</button><button id="chatBtn">Chat</button>
 </div>
 <div id="minimap" class="ui"><canvas id="mm" width="340" height="340"></canvas></div>
 <div id="prompt" class="ui hidden"></div>
@@ -174,7 +178,7 @@
   <div class="bar" id="foodBar"><i></i><b>🍖 <span id="foodTxt">0</span></b></div>
   <div class="bar" id="hpBar"><i></i><b>✚ <span id="hpTxt">0</span> <span id="bleedTag">BLEEDING</span></b></div>
 </div>
-<div id="chat" class="ui"><div id="chatLog"></div><input id="chatIn" class="hidden" maxlength="200" placeholder="Say something… (Enter to send, Esc to close)"></div>
+<div id="chat" class="ui"><div id="chatLog"></div><form id="chatForm" class="hidden" autocomplete="off"><input id="chatIn" maxlength="200" enterkeyhint="send" placeholder="Say something…"><button type="submit" id="chatSend">Send</button></form></div>
 <div id="toasts" class="ui"></div>
 
 <div id="inv" class="ui hidden">
@@ -201,7 +205,7 @@
   <button class="tbtn" id="tReload">RELOAD</button>
   <button class="tbtn" id="tInv">BAG</button>
   <button class="tbtn" id="tRun">RUN</button>
-  <button class="tbtn" id="tMap">MAP</button>
+  <button class="tbtn" id="tMap">MAP</button><button class="tbtn" id="tChat">CHAT</button>
 </div>
 
 <div id="start" class="ui hidden">
@@ -224,7 +228,7 @@
 <script src="/casino/art.js?v=22"></script>
 <script src="/scrapfall/sfdata.js?v=3"></script>
 <script src="/scrapfall/render.js?v=3"></script>
-<script src="/scrapfall/ui.js?v=3"></script>
+<script src="/scrapfall/ui.js?v=4"></script>
 <script src="/scrapfall/game.js?v=3"></script>
 </body>
 </html>

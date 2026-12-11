@@ -38,17 +38,24 @@
     $('respawnBeach').onclick = function () { G.send({ t: 'respawn' }); };
     $('mapBtn').onclick = function () { U.toggleMap(); };
     $('bigmap').onclick = function () { U.toggleMap(false); };
-    var ci = $('chatIn');
+    var ci = $('chatIn'), cf = $('chatForm');
+    var sendChat = function () { var v = ci.value.trim(); if (v) G.send({ t: 'chat', text: v }); ci.value = ''; U.closeChat(); };
+    cf.addEventListener('submit', function (e) { e.preventDefault(); sendChat(); });
     ci.addEventListener('keydown', function (e) {
       e.stopPropagation();
-      if (e.key === 'Enter') { var v = ci.value.trim(); if (v) G.send({ t: 'chat', text: v }); ci.value = ''; U.closeChat(); }
-      else if (e.key === 'Escape') U.closeChat();
+      if (e.key === 'Escape') U.closeChat();
     });
+    ci.addEventListener('keyup', function (e) { e.stopPropagation(); });
+    // Tapping or clicking away closes chat, so movement and keys never stay stuck.
+    ci.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== ci && document.activeElement !== $('chatSend')) U.closeChat(); }, 150); });
+    $('chatSend').addEventListener('pointerdown', function (e) { e.preventDefault(); });
+    $('chatBtn').onclick = function () { if (U.typing) U.closeChat(); else U.openChat(); };
+    var tc = $('tChat'); if (tc) tc.addEventListener('touchend', function (e) { e.preventDefault(); if (U.typing) U.closeChat(); else U.openChat(); });
     document.addEventListener('pointermove', dragMove);
     document.addEventListener('pointerup', dragEnd);
   };
-  U.openChat = function () { var ci = $('chatIn'); ci.classList.remove('hidden'); $('chat').classList.add('open'); ci.focus(); U.typing = true; };
-  U.closeChat = function () { var ci = $('chatIn'); ci.blur(); ci.classList.add('hidden'); $('chat').classList.remove('open'); U.typing = false; };
+  U.openChat = function () { var ci = $('chatIn'); $('chatForm').classList.remove('hidden'); $('chat').classList.add('open'); ci.focus(); U.typing = true; };
+  U.closeChat = function () { if (!U.typing) return; var ci = $('chatIn'); U.typing = false; ci.blur(); $('chatForm').classList.add('hidden'); $('chat').classList.remove('open'); U.typing = false; };
 
   // ---------- slots ----------
   function slotEl(where, i, isBelt) {
