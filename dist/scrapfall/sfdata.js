@@ -1,0 +1,277 @@
+/* Scrapfall shared data: items, recipes, building, raiding, loot and the map generator.
+   Loaded by the server (import) and the browser (<script>), so both agree exactly. */
+(function (G) {
+  'use strict';
+  var SF = {};
+  SF.TILE = 64;                 // world units per tile / building cell
+  SF.MAP = 176;                 // tiles per side
+  SF.CHUNK = 16;                // tiles per chunk
+  SF.WORLD = SF.TILE * SF.MAP;
+  SF.TICK = 20;
+  SF.PR = 17;                   // player radius
+  SF.WALK = 150; SF.RUN = 228; SF.SWIM = 80;
+  SF.BELT = 6; SF.MAIN = 24; SF.WEAR = 3;
+  SF.DAY_LEN = 40 * 60 * 1000;  // one full day/night
+  SF.NIGHT_FROM = 0.72;         // fraction of the day when night starts
+  SF.PRIV = 9;                  // tool cupboard reach, in cells
+  SF.VIEW = 1700;               // how far a player can see (units)
+
+  // Character sheet: 9 characters x 6 poses, 180px cells (3x art).
+  SF.CHARS = ['brown', 'blue', 'green', 'hitman', 'zombie', 'soldier', 'old', 'robot', 'survivor'];
+  SF.POSE = { stand: 0, hold: 1, long: 2, gun: 3, reload: 4, rifle: 5 };
+  SF.PLAYER_CHARS = [0, 1, 2, 3, 6, 8];
+
+  // ---------- items ----------
+  // k: res, tool, melee, gun, bow, throw, ammo, med, food, wear, deploy, plan, hammer, door, lock
+  var I = SF.ITEMS = {
+    wood: { n: 'Wood', k: 'res', st: 1000 },
+    stone: { n: 'Stones', k: 'res', st: 1000 },
+    metal_ore: { n: 'Metal Ore', k: 'res', st: 1000 },
+    sulfur_ore: { n: 'Sulfur Ore', k: 'res', st: 1000 },
+    hqm_ore: { n: 'High Quality Ore', k: 'res', st: 100 },
+    metal: { n: 'Metal Fragments', k: 'res', st: 1000 },
+    hqm: { n: 'High Quality Metal', k: 'res', st: 100 },
+    sulfur: { n: 'Sulfur', k: 'res', st: 1000 },
+    charcoal: { n: 'Charcoal', k: 'res', st: 1000 },
+    cloth: { n: 'Cloth', k: 'res', st: 1000 },
+    scrap: { n: 'Scrap', k: 'res', st: 1000 },
+    gunpowder: { n: 'Gunpowder', k: 'res', st: 1000 },
+    berries: { n: 'Berries', k: 'food', st: 20, food: 12, heal: 2 },
+    beans: { n: 'Can of Beans', k: 'food', st: 10, food: 45, heal: 5 },
+    bandage: { n: 'Bandage', k: 'med', st: 3, heal: 15, stopBleed: true, use: 1.6 },
+    medkit: { n: 'Medkit', k: 'med', st: 2, heal: 60, stopBleed: true, use: 3.2 },
+
+    rock: { n: 'Rock', k: 'tool', st: 1, dmg: 10, rate: 0.75, reach: 54, gather: { wood: 1, ore: 1 }, keep: true },
+    torch: { n: 'Torch', k: 'tool', st: 1, dmg: 8, rate: 0.7, reach: 50, light: 260, gather: {} },
+    stone_hatchet: { n: 'Stone Hatchet', k: 'tool', st: 1, dmg: 14, rate: 0.8, reach: 56, gather: { wood: 2, ore: 0.5 } },
+    stone_pick: { n: 'Stone Pickaxe', k: 'tool', st: 1, dmg: 14, rate: 0.85, reach: 56, gather: { wood: 0.5, ore: 2 }, soft: 1 },
+    metal_hatchet: { n: 'Hatchet', k: 'tool', st: 1, dmg: 20, rate: 0.7, reach: 58, gather: { wood: 3.2, ore: 0.6 } },
+    metal_pick: { n: 'Pickaxe', k: 'tool', st: 1, dmg: 20, rate: 0.8, reach: 58, gather: { wood: 0.6, ore: 3.2 }, soft: 2 },
+    spear: { n: 'Wooden Spear', k: 'melee', st: 1, dmg: 35, rate: 1.0, reach: 74, gather: { wood: 0.3, ore: 0.2 } },
+    machete: { n: 'Machete', k: 'melee', st: 1, dmg: 42, rate: 0.75, reach: 62, gather: { wood: 0.8, ore: 0.2 } },
+    plan: { n: 'Building Plan', k: 'plan', st: 1 },
+    hammer: { n: 'Hammer', k: 'hammer', st: 1, dmg: 6, rate: 0.6, reach: 54, gather: {} },
+
+    bow: { n: 'Hunting Bow', k: 'bow', st: 1, ammo: 'arrow', dmg: 50, rate: 1.1, speed: 900, range: 900, mag: 1, reload: 0.2, spread: 0.02 },
+    revolver: { n: 'Revolver', k: 'gun', st: 1, ammo: 'pistol_ammo', dmg: 34, rate: 0.28, range: 900, mag: 8, reload: 2.4, spread: 0.035, pose: 'gun' },
+    smg: { n: 'Custom SMG', k: 'gun', st: 1, ammo: 'pistol_ammo', dmg: 22, rate: 0.1, range: 800, mag: 24, reload: 3.0, spread: 0.07, auto: true, pose: 'gun' },
+    shotgun: { n: 'Pump Shotgun', k: 'gun', st: 1, ammo: 'shell', dmg: 14, pellets: 8, rate: 1.0, range: 420, mag: 6, reload: 4.2, spread: 0.16, pose: 'rifle' },
+    rifle: { n: 'Assault Rifle', k: 'gun', st: 1, ammo: 'rifle_ammo', dmg: 40, rate: 0.12, range: 1300, mag: 30, reload: 3.8, spread: 0.05, auto: true, pose: 'rifle' },
+    bolt: { n: 'Bolt Action Rifle', k: 'gun', st: 1, ammo: 'rifle_ammo', dmg: 85, rate: 1.6, range: 1700, mag: 4, reload: 4.0, spread: 0.004, pose: 'rifle' },
+    launcher: { n: 'Rocket Launcher', k: 'gun', st: 1, ammo: 'rocket', dmg: 0, rate: 1.0, range: 1200, mag: 1, reload: 5.5, spread: 0.01, pose: 'rifle', rocket: true },
+
+    arrow: { n: 'Arrow', k: 'ammo', st: 64 },
+    pistol_ammo: { n: 'Pistol Bullet', k: 'ammo', st: 128 },
+    shell: { n: 'Shotgun Shell', k: 'ammo', st: 64 },
+    rifle_ammo: { n: '5.56 Rifle Ammo', k: 'ammo', st: 128 },
+    rocket: { n: 'Rocket', k: 'ammo', st: 3, boom: 'rocket' },
+
+    beancan: { n: 'Beancan Grenade', k: 'throw', st: 10, boom: 'beancan', fuse: 2.2, dud: 0.15 },
+    satchel: { n: 'Satchel Charge', k: 'throw', st: 10, boom: 'satchel', fuse: 5, dud: 0.15, stick: true },
+    c4: { n: 'Timed Explosive', k: 'throw', st: 10, boom: 'c4', fuse: 10, stick: true },
+
+    burlap_shirt: { n: 'Burlap Shirt', k: 'wear', st: 1, slot: 1, prot: 0.08 },
+    burlap_pants: { n: 'Burlap Trousers', k: 'wear', st: 1, slot: 2, prot: 0.06 },
+    hood: { n: 'Hide Hood', k: 'wear', st: 1, slot: 0, prot: 0.06 },
+    wood_armor: { n: 'Wood Chestplate', k: 'wear', st: 1, slot: 1, prot: 0.18 },
+    roadsign: { n: 'Road Sign Jacket', k: 'wear', st: 1, slot: 1, prot: 0.28 },
+    coffee_can: { n: 'Coffee Can Helmet', k: 'wear', st: 1, slot: 0, prot: 0.16 },
+    metal_mask: { n: 'Metal Facemask', k: 'wear', st: 1, slot: 0, prot: 0.3 },
+    metal_chest: { n: 'Metal Chest Plate', k: 'wear', st: 1, slot: 1, prot: 0.36 },
+    rs_kilt: { n: 'Road Sign Kilt', k: 'wear', st: 1, slot: 2, prot: 0.16 },
+
+    tc: { n: 'Tool Cupboard', k: 'deploy', st: 1, dep: 'tc' },
+    box: { n: 'Wooden Box', k: 'deploy', st: 1, dep: 'box' },
+    large_box: { n: 'Large Wood Box', k: 'deploy', st: 1, dep: 'large_box' },
+    furnace: { n: 'Furnace', k: 'deploy', st: 1, dep: 'furnace' },
+    campfire: { n: 'Camp Fire', k: 'deploy', st: 1, dep: 'campfire' },
+    wb1: { n: 'Workbench Level 1', k: 'deploy', st: 1, dep: 'wb1' },
+    wb2: { n: 'Workbench Level 2', k: 'deploy', st: 1, dep: 'wb2' },
+    wb3: { n: 'Workbench Level 3', k: 'deploy', st: 1, dep: 'wb3' },
+    bag: { n: 'Sleeping Bag', k: 'deploy', st: 1, dep: 'bag' },
+    wood_door: { n: 'Wooden Door', k: 'door', st: 1, door: 'wood' },
+    metal_door: { n: 'Sheet Metal Door', k: 'door', st: 1, door: 'metal' },
+    garage_door: { n: 'Garage Door', k: 'door', st: 1, door: 'garage' },
+    armored_door: { n: 'Armored Door', k: 'door', st: 1, door: 'armored' },
+    code_lock: { n: 'Code Lock', k: 'lock', st: 1 }
+  };
+  for (var id in I) I[id].id = id;
+
+  // ---------- crafting ----------
+  // [result, qty, ingredients, seconds, workbench level]
+  SF.RECIPES = [
+    ['rock', 1, { stone: 10 }, 1, 0], ['torch', 1, { wood: 20, cloth: 5 }, 2, 0],
+    ['plan', 1, { wood: 20 }, 2, 0], ['hammer', 1, { wood: 100 }, 3, 0],
+    ['stone_hatchet', 1, { wood: 200, stone: 100 }, 8, 0], ['stone_pick', 1, { wood: 200, stone: 100 }, 8, 0],
+    ['spear', 1, { wood: 300 }, 6, 0], ['bow', 1, { wood: 200, cloth: 50 }, 10, 0], ['arrow', 2, { wood: 25, stone: 10 }, 2, 0],
+    ['bandage', 1, { cloth: 4 }, 2, 0], ['burlap_shirt', 1, { cloth: 20 }, 5, 0], ['burlap_pants', 1, { cloth: 20 }, 5, 0], ['hood', 1, { cloth: 15 }, 4, 0],
+    ['wood_armor', 1, { wood: 300, cloth: 20 }, 8, 0],
+    ['campfire', 1, { wood: 100 }, 3, 0], ['furnace', 1, { stone: 200, wood: 50 }, 8, 0],
+    ['box', 1, { wood: 100 }, 4, 0], ['tc', 1, { wood: 1000 }, 10, 0], ['bag', 1, { cloth: 30 }, 5, 0],
+    ['wood_door', 1, { wood: 300 }, 6, 0], ['code_lock', 1, { metal: 100 }, 6, 0],
+    ['wb1', 1, { wood: 500, metal: 100, scrap: 50 }, 15, 0],
+    ['large_box', 1, { wood: 250, metal: 50 }, 8, 1], ['metal_hatchet', 1, { wood: 100, metal: 75 }, 8, 1], ['metal_pick', 1, { wood: 100, metal: 125 }, 8, 1],
+    ['machete', 1, { metal: 100, wood: 50 }, 8, 1], ['metal_door', 1, { metal: 150 }, 10, 1], ['medkit', 1, { bandage: 2, cloth: 20 }, 6, 1],
+    ['gunpowder', 10, { charcoal: 30, sulfur: 20 }, 3, 1], ['beancan', 1, { gunpowder: 60, metal: 20 }, 6, 1], ['satchel', 1, { beancan: 4, cloth: 10 }, 8, 1],
+    ['revolver', 1, { metal: 125, cloth: 10 }, 15, 1], ['pistol_ammo', 4, { metal: 10, gunpowder: 5 }, 3, 1], ['shell', 2, { metal: 10, gunpowder: 10 }, 3, 1],
+    ['coffee_can', 1, { metal: 100 }, 8, 1], ['roadsign', 1, { metal: 150, cloth: 10 }, 10, 1], ['rs_kilt', 1, { metal: 100 }, 8, 1],
+    ['wb2', 1, { metal: 500, hqm: 20, scrap: 500 }, 25, 1],
+    ['smg', 1, { metal: 250, hqm: 8, scrap: 30 }, 25, 2], ['shotgun', 1, { metal: 250, hqm: 15, wood: 100 }, 25, 2],
+    ['rifle_ammo', 3, { metal: 10, gunpowder: 5 }, 3, 2], ['garage_door', 1, { metal: 300 }, 15, 2],
+    ['metal_mask', 1, { hqm: 15, metal: 50 }, 15, 2], ['metal_chest', 1, { hqm: 25, metal: 100 }, 20, 2],
+    ['rocket', 1, { gunpowder: 650, sulfur: 100, metal: 50 }, 10, 2], ['launcher', 1, { hqm: 40, metal: 200 }, 30, 2],
+    ['wb3', 1, { metal: 1000, hqm: 100, scrap: 1250 }, 40, 2],
+    ['rifle', 1, { hqm: 50, wood: 200, metal: 150 }, 40, 3], ['bolt', 1, { hqm: 40, wood: 150, metal: 150 }, 40, 3],
+    ['c4', 1, { gunpowder: 1000, sulfur: 200, metal: 100, cloth: 10 }, 30, 3], ['armored_door', 1, { hqm: 20, metal: 100 }, 20, 3]
+  ];
+  SF.RECIPE = {}; SF.RECIPES.forEach(function (r) { SF.RECIPE[r[0]] = { id: r[0], qty: r[1], cost: r[2], time: r[3], wb: r[4] }; });
+
+  // ---------- building ----------
+  SF.PIECES = { foundation: { n: 'Foundation' }, wall: { n: 'Wall' }, doorway: { n: 'Doorway' }, window: { n: 'Window' } };
+  SF.TIERS = ['twig', 'wood', 'stone', 'metal', 'armored'];
+  SF.TIER = {
+    twig: { n: 'Twig', hp: 10, cost: { wood: 50 } },
+    wood: { n: 'Wood', hp: 250, cost: { wood: 200 } },
+    stone: { n: 'Stone', hp: 500, cost: { stone: 300 } },
+    metal: { n: 'Sheet Metal', hp: 1000, cost: { metal: 200 } },
+    armored: { n: 'Armored', hp: 2000, cost: { hqm: 25 } }
+  };
+  SF.DOOR = { wood: { hp: 200 }, metal: { hp: 250 }, garage: { hp: 600 }, armored: { hp: 1000 } };
+  // Explosives needed to break one piece (from the Rust raid chart). Damage per explosive = hp / count.
+  SF.RAID = {
+    c4: { twig: 1, wood: 1, stone: 2, metal: 4, armored: 8, d_wood: 1, d_metal: 1, d_garage: 2, d_armored: 3, player: 220, radius: 130, dep: 600 },
+    rocket: { twig: 1, wood: 2, stone: 4, metal: 8, armored: 15, d_wood: 1, d_metal: 2, d_garage: 3, d_armored: 5, player: 160, radius: 110, dep: 400 },
+    satchel: { twig: 1, wood: 3, stone: 10, metal: 23, armored: 46, d_wood: 2, d_metal: 4, d_garage: 9, d_armored: 15, player: 90, radius: 100, dep: 160 },
+    beancan: { twig: 1, wood: 18, stone: 64, metal: 131, armored: 262, d_wood: 7, d_metal: 21, d_garage: 49, d_armored: 82, player: 55, radius: 90, dep: 40 }
+  };
+  SF.SULFUR = { c4: 2200, rocket: 1400, satchel: 480, beancan: 120 };
+  SF.raidDamage = function (boom, tierOrDoor, maxHp) {
+    var r = SF.RAID[boom]; if (!r) return 0; var c = r[tierOrDoor]; if (!c) return 0;
+    return Math.ceil(maxHp / c) + 0.01;
+  };
+  // Upkeep per piece per hour, paid from the cupboard.
+  SF.UPKEEP = { twig: { wood: 1 }, wood: { wood: 3 }, stone: { stone: 4 }, metal: { metal: 3 }, armored: { hqm: 0.3 } };
+
+  SF.DEPLOY = {
+    tc: { n: 'Tool Cupboard', hp: 250, r: 22, slots: 12, solid: true },
+    box: { n: 'Wooden Box', hp: 150, r: 20, slots: 12, solid: true },
+    large_box: { n: 'Large Wood Box', hp: 300, r: 26, slots: 30, solid: true },
+    furnace: { n: 'Furnace', hp: 500, r: 24, slots: 6, solid: true, light: 150 },
+    campfire: { n: 'Camp Fire', hp: 100, r: 18, slots: 4, light: 300 },
+    wb1: { n: 'Workbench 1', hp: 500, r: 28, solid: true, wb: 1 },
+    wb2: { n: 'Workbench 2', hp: 750, r: 28, solid: true, wb: 2 },
+    wb3: { n: 'Workbench 3', hp: 1000, r: 28, solid: true, wb: 3 },
+    bag: { n: 'Sleeping Bag', hp: 50, r: 18 },
+    recycler: { n: 'Recycler', hp: 0, r: 30, slots: 12, solid: true, fixed: true },
+    stash: { n: 'Backpack', hp: 30, r: 16, slots: 36 }
+  };
+  SF.SMELT = { metal_ore: 'metal', sulfur_ore: 'sulfur', hqm_ore: 'hqm' };
+
+  // ---------- loot ----------
+  // [item, min, max, weight]
+  SF.LOOT = {
+    barrel: [['scrap', 2, 6, 10], ['metal', 15, 40, 5], ['cloth', 5, 15, 4], ['pistol_ammo', 4, 10, 2], ['beans', 1, 1, 3], ['gunpowder', 5, 15, 1], ['bandage', 1, 1, 2]],
+    crate: [['scrap', 6, 14, 10], ['metal', 50, 120, 6], ['revolver', 1, 1, 2], ['pistol_ammo', 10, 24, 5], ['shell', 6, 12, 3], ['bandage', 1, 2, 4], ['metal_hatchet', 1, 1, 2],
+      ['metal_pick', 1, 1, 2], ['coffee_can', 1, 1, 2], ['roadsign', 1, 1, 1], ['beancan', 1, 2, 2], ['hqm', 2, 6, 2], ['medkit', 1, 1, 2], ['code_lock', 1, 1, 2], ['smg', 1, 1, 1]],
+    military: [['scrap', 18, 30, 8], ['hqm', 10, 25, 6], ['rifle_ammo', 20, 60, 6], ['rifle', 1, 1, 2], ['bolt', 1, 1, 1], ['shotgun', 1, 1, 2], ['smg', 1, 1, 3], ['metal_mask', 1, 1, 2],
+      ['metal_chest', 1, 1, 2], ['rocket', 1, 2, 1], ['launcher', 1, 1, 0.6], ['c4', 1, 1, 0.5], ['satchel', 1, 3, 2], ['medkit', 1, 2, 4]],
+    feral: [['cloth', 8, 20, 6], ['beans', 1, 1, 3], ['scrap', 1, 4, 4], ['bandage', 1, 1, 2]],
+    scientist: [['rifle_ammo', 10, 30, 6], ['smg', 1, 1, 2], ['rifle', 1, 1, 0.8], ['medkit', 1, 1, 4], ['hqm', 2, 8, 3], ['scrap', 6, 14, 6], ['pistol_ammo', 12, 30, 4]]
+  };
+
+  // ---------- deterministic map ----------
+  function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  SF.rng = mulberry;
+  function hash2(x, y, s) { var h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  function smooth(t) { return t * t * (3 - 2 * t); }
+  function vnoise(x, y, s) {
+    var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    var a = hash2(xi, yi, s), b = hash2(xi + 1, yi, s), c = hash2(xi, yi + 1, s), d = hash2(xi + 1, yi + 1, s);
+    var u = smooth(xf), v = smooth(yf);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  function fbm(x, y, s) { var t = 0, amp = 0.5, f = 1; for (var o = 0; o < 4; o++) { t += vnoise(x * f, y * f, s + o * 17) * amp; f *= 2; amp *= 0.5; } return t / 0.9375; }
+  // Ground: 0 deep water, 1 shallow, 2 sand, 3 grass, 4 forest grass, 5 rocky, 6 asphalt (monument), 7 orange concrete
+  SF.G = { DEEP: 0, SHALLOW: 1, SAND: 2, GRASS: 3, FOREST: 4, ROCKY: 5, ROAD: 6, PAD: 7 };
+  SF.genMap = function (seed) {
+    var N = SF.MAP, g = new Uint8Array(N * N), c = N / 2;
+    var rnd = mulberry(seed * 7 + 3);
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var dx = (x - c) / c, dy = (y - c) / c, d = Math.sqrt(dx * dx + dy * dy);
+      var e = fbm(x / 26, y / 26, seed) * 0.55 + 0.62 - d * 0.78;
+      var m = fbm(x / 18 + 50, y / 18 + 50, seed + 99);
+      var v;
+      if (e < 0.18) v = 0; else if (e < 0.24) v = 1; else if (e < 0.29) v = 2;
+      else if (e > 0.62) v = 5; else v = m > 0.53 ? 4 : 3;
+      g[y * N + x] = v;
+    }
+    // monuments
+    var mons = [];
+    var wants = [{ kind: 'scrapyard', w: 18, h: 18 }, { kind: 'station', w: 9, h: 8 }, { kind: 'station', w: 9, h: 8 }, { kind: 'market', w: 11, h: 9 }, { kind: 'market', w: 11, h: 9 }];
+    var tries = 0;
+    wants.forEach(function (wnt) {
+      for (var t = 0; t < 400; t++) {
+        tries++;
+        var mx = 10 + Math.floor(rnd() * (N - 20 - wnt.w)), my = 10 + Math.floor(rnd() * (N - 20 - wnt.h));
+        if (wnt.kind === 'scrapyard') { mx = Math.floor(c - wnt.w / 2 + (rnd() - 0.5) * 20); my = Math.floor(c - wnt.h / 2 + (rnd() - 0.5) * 20); }
+        var ok = true;
+        for (var yy = my - 2; yy < my + wnt.h + 2 && ok; yy++) for (var xx = mx - 2; xx < mx + wnt.w + 2; xx++) { var gv = g[yy * N + xx]; if (gv < 3) { ok = false; break; } }
+        for (var k = 0; k < mons.length && ok; k++) { var o = mons[k]; if (mx < o.x + o.w + 12 && mx + wnt.w + 12 > o.x && my < o.y + o.h + 12 && my + wnt.h + 12 > o.y) ok = false; }
+        if (!ok) continue;
+        mons.push({ kind: wnt.kind, x: mx, y: my, w: wnt.w, h: wnt.h });
+        for (var y2 = my; y2 < my + wnt.h; y2++) for (var x2 = mx; x2 < mx + wnt.w; x2++) g[y2 * N + x2] = (wnt.kind === 'scrapyard' ? ((x2 + y2) % 7 === 0 ? 7 : 6) : 7);
+        break;
+      }
+    });
+    return { g: g, mons: mons, N: N };
+  };
+  SF.ground = function (map, tx, ty) { if (tx < 0 || ty < 0 || tx >= map.N || ty >= map.N) return 0; return map.g[ty * map.N + tx]; };
+  SF.walkable = function (gv) { return gv !== 0; };
+
+  // ---------- shared movement (server simulates, client predicts with the same code) ----------
+  // W: { solid(tx,ty) -> bool, circles(x,y,r) -> [{x,y,r}], ground(tx,ty) -> ground type }
+  SF.speedAt = function (W, x, y, run) {
+    var gv = W.ground(Math.floor(x / SF.TILE), Math.floor(y / SF.TILE));
+    var s = run ? SF.RUN : SF.WALK;
+    if (gv === 0) return SF.SWIM; if (gv === 1) return s * 0.7;
+    return s;
+  };
+  function pushCells(W, p, r) {
+    var T = SF.TILE, x0 = Math.floor((p.x - r) / T), x1 = Math.floor((p.x + r) / T), y0 = Math.floor((p.y - r) / T), y1 = Math.floor((p.y + r) / T);
+    for (var ty = y0; ty <= y1; ty++) for (var tx = x0; tx <= x1; tx++) {
+      if (!W.solid(tx, ty)) continue;
+      var bx = tx * T, by = ty * T, cx = Math.max(bx, Math.min(p.x, bx + T)), cy = Math.max(by, Math.min(p.y, by + T));
+      var dx = p.x - cx, dy = p.y - cy, d2 = dx * dx + dy * dy;
+      if (d2 >= r * r) continue;
+      if (d2 > 1e-6) { var d = Math.sqrt(d2), k = (r - d) / d; p.x += dx * k; p.y += dy * k; }
+      else { // centre inside the block: push out the shortest way
+        var l = p.x - bx, rr = bx + T - p.x, u = p.y - by, dd = by + T - p.y, m = Math.min(l, rr, u, dd);
+        if (m === l) p.x = bx - r; else if (m === rr) p.x = bx + T + r; else if (m === u) p.y = by - r; else p.y = by + T + r;
+      }
+    }
+  }
+  function pushCircles(W, p, r) {
+    var cs = W.circles(p.x, p.y, r + 40);
+    for (var i = 0; i < cs.length; i++) {
+      var c = cs[i], dx = p.x - c.x, dy = p.y - c.y, rr = r + c.r, d2 = dx * dx + dy * dy;
+      if (d2 >= rr * rr) continue;
+      var d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * rr; p.y = c.y + dy / d * rr;
+    }
+  }
+  SF.move = function (W, x, y, mx, my, run, dt) {
+    var l = Math.sqrt(mx * mx + my * my); if (l > 1) { mx /= l; my /= l; }
+    var sp = SF.speedAt(W, x, y, run), p = { x: x, y: y }, r = SF.PR;
+    var steps = Math.max(1, Math.ceil(sp * dt / 12)), sdt = dt / steps;
+    for (var i = 0; i < steps; i++) {
+      p.x += mx * sp * sdt; pushCells(W, p, r); pushCircles(W, p, r);
+      p.y += my * sp * sdt; pushCells(W, p, r); pushCircles(W, p, r);
+    }
+    p.x = Math.max(r, Math.min(SF.WORLD - r, p.x)); p.y = Math.max(r, Math.min(SF.WORLD - r, p.y));
+    return p;
+  };
+  SF.cellKey = function (tx, ty) { return tx * 4096 + ty; };
+  SF.chunkOf = function (x, y) { var C = SF.CHUNK * SF.TILE; return Math.floor(x / C) * 64 + Math.floor(y / C); };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = SF;
+  G.SF = SF;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

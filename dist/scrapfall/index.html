@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/shims/compat.js?v=1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Rust 2D · ScrollHub</title>
+<link rel="icon" href="/scrapfall/img/ic/pick.png">
+<style>
+  :root { --bg: #14171b; --panel: rgba(22,26,31,.92); --panel2: rgba(34,40,47,.95); --line: rgba(255,255,255,.09); --ink: #e9e4da; --dim: #9aa3ad; --rust: #e0752b; --rust2: #ff9248; --good: #7bd36a; --bad: #ff5a4f; --food: #e8b84a; --slot: rgba(255,255,255,.06); --sel: #ffb35c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.35 "Barlow", "Segoe UI", system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; }
+  canvas#cv { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; cursor: crosshair; }
+  .hidden { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .ui { position: fixed; z-index: 5; user-select: none; -webkit-user-select: none; }
+  /* status bars */
+  #stats { right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: 220px; display: grid; gap: 5px; }
+  .bar { position: relative; height: 24px; background: var(--panel); border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
+  .bar i { position: absolute; inset: 0; width: 50%; transition: width .25s; }
+  .bar b { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 9px; font-weight: 700; font-size: 13px; letter-spacing: .02em; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  #hpBar i { background: linear-gradient(90deg, #4f9e3e, #7bd36a); } #hpBar.low i { background: linear-gradient(90deg, #a52a20, #ff5a4f); }
+  #foodBar i { background: linear-gradient(90deg, #b07e1e, #e8b84a); }
+  #bleedTag { color: #ff8a80; font-size: 12px; font-weight: 700; display: none; } #bleedTag.on { display: inline; }
+  /* belt */
+  #belt { left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 6px; }
+  .slot { position: relative; width: 62px; height: 62px; background: var(--slot); border: 1px solid var(--line); border-radius: 5px; display: grid; place-items: center; touch-action: none; }
+  .slot img { width: 78%; height: 78%; object-fit: contain; pointer-events: none; image-rendering: auto; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+  .slot .q { position: absolute; right: 4px; bottom: 2px; font-size: 12px; font-weight: 700; text-shadow: 0 1px 2px #000; pointer-events: none; }
+  .slot .k { position: absolute; left: 4px; top: 2px; font-size: 10px; color: var(--dim); pointer-events: none; }
+  .slot .am { position: absolute; left: 4px; bottom: 2px; font-size: 11px; color: #ffd27f; font-weight: 700; pointer-events: none; }
+  #belt .slot { background: var(--panel); }
+  #belt .slot.sel { border-color: var(--sel); box-shadow: 0 0 0 2px rgba(255,179,92,.35) inset; background: rgba(60,48,34,.92); }
+  .slot.drag-over { border-color: var(--rust2); background: rgba(224,117,43,.18); }
+  /* tool menus above belt */
+  #toolbar { left: 50%; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px); display: flex; gap: 6px; }
+  #toolbar button { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 7px 12px; font-weight: 700; font-size: 13px; }
+  #toolbar button.on { border-color: var(--sel); background: rgba(60,48,34,.95); color: #ffd7a8; }
+  #toolbar button small { display: block; font-weight: 500; color: var(--dim); font-size: 11px; }
+  /* prompt + hints */
+  #prompt { left: 50%; top: 58%; transform: translateX(-50%); background: rgba(0,0,0,.55); padding: 6px 12px; border-radius: 4px; font-weight: 700; pointer-events: none; }
+  #prompt kbd { background: #fff; color: #111; border-radius: 3px; padding: 0 6px; margin-right: 6px; }
+  #gather { left: 50%; top: 64%; transform: translateX(-50%); pointer-events: none; display: grid; gap: 3px; justify-items: center; }
+  #gather div { background: rgba(0,0,0,.45); padding: 3px 10px; border-radius: 3px; font-weight: 700; font-size: 13px; animation: up 1.6s forwards; }
+  @keyframes up { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-26px); } }
+  #topLeft { left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); display: flex; gap: 8px; align-items: center; }
+  #topLeft a, #topLeft button { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 11px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 13px; }
+  #clock { font-weight: 700; font-size: 13px; color: var(--dim); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 10px; }
+  #privTag { font-weight: 700; font-size: 12px; border-radius: 5px; padding: 6px 10px; border: 1px solid var(--line); }
+  #privTag.ok { background: rgba(79,158,62,.85); } #privTag.no { background: rgba(165,42,32,.9); }
+  #minimap { right: max(12px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); width: 170px; height: 170px; border-radius: 6px; border: 1px solid var(--line); overflow: hidden; background: #123; }
+  #minimap canvas { width: 100%; height: 100%; display: block; }
+  /* chat */
+  #chat { left: max(12px, env(safe-area-inset-left)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 4px); width: min(380px, 40vw); display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
+  #chatLog div { font-size: 13px; text-shadow: 0 1px 2px #000, 0 0 3px #000; padding: 1px 0; animation: chatfade 14s forwards; }
+  #chat.open #chatLog div { animation: none; opacity: 1; }
+  @keyframes chatfade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+  #chatLog .sys { color: #f2c27a; } #chatLog b { color: #ffcf96; }
+  #chatIn { pointer-events: auto; background: rgba(0,0,0,.65); border: 1px solid var(--line); color: var(--ink); border-radius: 4px; padding: 7px 9px; font: inherit; outline: none; }
+  /* panels */
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
+  #inv { inset: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 60px 16px 100px; background: rgba(8,10,12,.5); z-index: 8; flex-wrap: wrap; overflow: auto; }
+  #inv h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .08em; color: var(--dim); text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(6, 58px); gap: 5px; }
+  .grid .slot { width: 58px; height: 58px; }
+  #invMain, #invCraft, #invCont { padding: 14px; }
+  #wearRow { display: flex; gap: 5px; margin-bottom: 12px; } #wearRow .slot { width: 58px; height: 58px; }
+  #wearRow .slot.empty::after { content: attr(data-l); font-size: 10px; color: var(--dim); }
+  #invCraft { width: min(430px, 92vw); max-height: 70vh; display: flex; flex-direction: column; }
+  #craftTabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+  #craftTabs button { background: var(--slot); border: 1px solid var(--line); border-radius: 4px; padding: 4px 9px; font-size: 12px; font-weight: 700; }
+  #craftTabs button.on { background: var(--rust); border-color: var(--rust); color: #fff; }
+  #craftList { overflow: auto; display: grid; gap: 4px; padding-right: 4px; }
+  .rec { display: grid; grid-template-columns: 42px 1fr auto; gap: 8px; align-items: center; padding: 5px; border-radius: 5px; background: var(--slot); border: 1px solid transparent; }
+  .rec img { width: 40px; height: 40px; object-fit: contain; }
+  .rec .nm { font-weight: 700; font-size: 13px; } .rec .cs { font-size: 12px; color: var(--dim); } .rec .cs .no { color: var(--bad); }
+  .rec.lock { opacity: .45; } .rec button { background: var(--rust); border: 0; border-radius: 4px; padding: 6px 10px; font-weight: 800; color: #fff; }
+  .rec button:disabled { background: #444; color: #888; cursor: default; }
+  .rec .wb { font-size: 11px; color: #ffb35c; }
+  #craftQ { display: flex; gap: 5px; margin-top: 8px; flex-wrap: wrap; } #craftQ .slot { width: 46px; height: 46px; }
+  #craftQ .t { position: absolute; top: 2px; right: 3px; font-size: 10px; color: #ffd27f; }
+  #invCont .acts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .btn { background: var(--rust); border: 0; color: #fff; border-radius: 5px; padding: 8px 14px; font-weight: 800; }
+  .btn.alt { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); }
+  #invClose { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 9; }
+  #tip { position: fixed; z-index: 12; pointer-events: none; background: #0d0f12; border: 1px solid var(--line); border-radius: 5px; padding: 6px 9px; font-size: 12px; max-width: 240px; }
+  #tip b { display: block; font-size: 13px; }
+  /* modal */
+  #modal { inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.55); z-index: 20; }
+  #modal .panel { padding: 20px; width: min(360px, 92vw); text-align: center; }
+  #modal h2 { margin: 0 0 6px; font-size: 20px; } #modal p { color: var(--dim); margin: 0 0 14px; }
+  #codeIn { font: 800 28px/1 ui-monospace, Menlo, monospace; letter-spacing: .4em; text-align: center; width: 100%; padding: 10px; background: #0d0f12; border: 1px solid var(--line); color: #ffd27f; border-radius: 6px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; } .pad button { padding: 12px; font-size: 18px; font-weight: 800; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+  #modal .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  /* death + start */
+  #death { inset: 0; z-index: 15; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(70,10,8,.6), rgba(0,0,0,.92)); }
+  #death .panel { padding: 26px; width: min(440px, 92vw); text-align: center; }
+  #death h1 { margin: 0; font-size: 44px; letter-spacing: .12em; color: #ff6a5c; }
+  #death .bags { display: grid; gap: 6px; margin: 14px 0; }
+  #start { inset: 0; z-index: 30; display: grid; place-items: center; background: #0e1012 url('/scrapfall/cover.png') center/cover; }
+  #start::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,12,14,.35), rgba(10,12,14,.92)); }
+  #start .inner { position: relative; text-align: center; padding: 24px; max-width: 560px; }
+  #start h1 { font-size: clamp(46px, 9vw, 92px); margin: 0; letter-spacing: .06em; line-height: .95; font-weight: 900; color: #f3e9d8; text-shadow: 0 6px 0 #6b2e0d, 0 10px 30px rgba(0,0,0,.6); }
+  #start h1 span { color: var(--rust2); }
+  #start p { color: #cdc4b5; font-size: 16px; }
+  #start .keys { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; text-align: left; margin: 16px auto; max-width: 380px; font-size: 13px; color: var(--dim); }
+  #start .keys kbd { background: #2a3038; border: 1px solid var(--line); border-radius: 3px; padding: 1px 6px; color: var(--ink); font-size: 12px; }
+  #playBtn { font-size: 20px; padding: 14px 40px; letter-spacing: .06em; }
+  #startMsg { color: #ffb38a; min-height: 20px; margin-top: 10px; }
+  /* map */
+  #bigmap { inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(0,0,0,.7); }
+  #bigmap canvas { width: min(86vh, 92vw); height: min(86vh, 92vw); border-radius: 8px; border: 1px solid var(--line); }
+  /* toasts + alerts */
+  #toasts { left: 50%; top: 70px; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; pointer-events: none; z-index: 25; }
+  #toasts div { background: rgba(14,16,19,.94); border: 1px solid var(--line); border-left: 3px solid var(--rust); padding: 8px 14px; border-radius: 4px; font-weight: 600; animation: tfade 3.4s forwards; }
+  #toasts div.raid { border-left-color: #ff3b30; background: rgba(80,12,10,.95); font-size: 16px; }
+  @keyframes tfade { 0% { opacity: 0; transform: translateY(-6px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  #reload { left: 50%; top: 54%; transform: translateX(-50%); width: 120px; height: 5px; background: rgba(0,0,0,.5); border-radius: 3px; overflow: hidden; pointer-events: none; }
+  #reload i { display: block; height: 100%; background: #ffd27f; width: 0; }
+  #hurt { inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(ellipse at center, transparent 55%, rgba(200,20,10,.55)); opacity: 0; transition: opacity .3s; }
+  /* touch */
+  #touch { inset: 0; pointer-events: none; z-index: 6; }
+  .stick { position: fixed; width: 150px; height: 150px; border-radius: 50%; background: rgba(255,255,255,.06); border: 2px solid rgba(255,255,255,.14); pointer-events: auto; touch-action: none; }
+  .stick i { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%; background: rgba(255,255,255,.22); border: 2px solid rgba(255,255,255,.35); }
+  #stickL { left: max(26px, env(safe-area-inset-left)); bottom: 120px; } #stickR { right: max(26px, env(safe-area-inset-right)); bottom: 150px; }
+  .tbtn { position: fixed; pointer-events: auto; width: 64px; height: 64px; border-radius: 50%; background: rgba(20,24,28,.75); border: 2px solid rgba(255,255,255,.18); font-weight: 800; font-size: 12px; touch-action: none; }
+  .tbtn.big { width: 84px; height: 84px; background: rgba(224,117,43,.8); font-size: 14px; }
+  #tFire { right: 200px; bottom: 120px; } #tUse { right: 110px; bottom: 300px; } #tReload { right: 30px; bottom: 320px; } #tInv { right: 200px; bottom: 220px; } #tRun { left: 200px; bottom: 270px; } #tMap { left: max(26px, env(safe-area-inset-left)); bottom: 290px; }
+  html.sh-touch #chat { bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 52px); } html.sh-touch #stats { width: 180px; }
+  @media (max-width: 760px) { .slot { width: 50px; height: 50px; } .grid { grid-template-columns: repeat(6, 48px); } .grid .slot, #wearRow .slot { width: 48px; height: 48px; } #minimap { width: 120px; height: 120px; } #stats { width: 160px; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hurt" class="ui"></div>
+
+<div id="topLeft" class="ui">
+  <a href="/hub/#/originals" id="exitBtn">← ScrollHub</a>
+  <span id="clock">Day</span>
+  <span id="privTag" class="hidden"></span>
+  <button id="mapBtn">Map (M)</button>
+</div>
+<div id="minimap" class="ui"><canvas id="mm" width="340" height="340"></canvas></div>
+<div id="prompt" class="ui hidden"></div>
+<div id="gather" class="ui"></div>
+<div id="reload" class="ui hidden"><i></i></div>
+<div id="toolbar" class="ui hidden"></div>
+<div id="belt" class="ui"></div>
+<div id="stats" class="ui">
+  <div class="bar" id="foodBar"><i></i><b>🍖 <span id="foodTxt">0</span></b></div>
+  <div class="bar" id="hpBar"><i></i><b>✚ <span id="hpTxt">0</span> <span id="bleedTag">BLEEDING</span></b></div>
+</div>
+<div id="chat" class="ui"><div id="chatLog"></div><input id="chatIn" class="hidden" maxlength="200" placeholder="Say something… (Enter to send, Esc to close)"></div>
+<div id="toasts" class="ui"></div>
+
+<div id="inv" class="ui hidden">
+  <div id="invMain" class="panel">
+    <h3>Clothing</h3><div id="wearRow"></div>
+    <h3>Inventory</h3><div class="grid" id="mainGrid"></div>
+    <h3 style="margin-top:12px">Belt</h3><div class="grid" id="beltGrid"></div>
+  </div>
+  <div id="invCont" class="panel hidden"><h3><span id="contTitle">Box</span><span id="contInfo"></span></h3><div class="grid" id="contGrid"></div><div class="acts" id="contActs"></div></div>
+  <div id="invCraft" class="panel"><h3>Crafting <span id="wbTag"></span></h3><div id="craftTabs"></div><div id="craftList"></div><div id="craftQ"></div></div>
+</div>
+<button id="invClose" class="btn alt ui hidden">Close (Tab)</button>
+<div id="tip" class="hidden"></div>
+<div id="modal" class="ui hidden"><div class="panel" id="modalBox"></div></div>
+<div id="bigmap" class="ui hidden"><canvas id="bm" width="1100" height="1100"></canvas></div>
+<div id="death" class="ui hidden"><div class="panel"><h1>YOU DIED</h1><p id="deathTxt" style="color:var(--dim)"></p><div class="bags" id="deathBags"></div><button class="btn" id="respawnBeach">Respawn on a random beach</button></div></div>
+
+<div id="touch" class="ui hidden">
+  <div class="stick" id="stickL"><i></i></div>
+  <div class="stick" id="stickR"><i></i></div>
+  <button class="tbtn big" id="tFire">USE</button>
+  <button class="tbtn" id="tUse">E</button>
+  <button class="tbtn" id="tReload">RELOAD</button>
+  <button class="tbtn" id="tInv">BAG</button>
+  <button class="tbtn" id="tRun">RUN</button>
+  <button class="tbtn" id="tMap">MAP</button>
+</div>
+
+<div id="start" class="ui hidden">
+  <div class="inner">
+    <h1>RUST <span>2D</span></h1>
+    <p>You wake up on a beach with a rock and a torch. Everyone else on the island wants what you have.</p>
+    <div class="keys" id="keysHelp">
+      <kbd>WASD</kbd><span>Move · <kbd>Shift</kbd> run</span>
+      <kbd>Mouse</kbd><span>Aim · click to swing, shoot or build</span>
+      <kbd>1–6</kbd><span>Pick a belt slot · <kbd>R</kbd> reload / change piece</span>
+      <kbd>E</kbd><span>Open, pick up, use doors</span>
+      <kbd>Tab</kbd><span>Inventory and crafting</span>
+      <kbd>M</kbd><span>Map · <kbd>Enter</kbd> chat</span>
+    </div>
+    <button class="btn" id="playBtn">WAKE UP</button>
+    <div id="startMsg"></div>
+  </div>
+</div>
+
+<script src="/casino/art.js?v=22"></script>
+<script src="/scrapfall/sfdata.js?v=1"></script>
+<script src="/scrapfall/render.js?v=1"></script>
+<script src="/scrapfall/ui.js?v=1"></script>
+<script src="/scrapfall/game.js?v=1"></script>
+</body>
+</html>

@@ -26,6 +26,7 @@ import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
 import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom } from './bedwars.js';
+import { initScrapfall, handleScrapfallUpgrade, scrapfallOnline } from './scrapfall.js';
 import { worldIdentity, bwStats, hasProfile, grantPyramid, grantBoss, bossQuests } from './casino.js';
 import { oldProfileInfo, combineProfiles } from './casino.js';
 setOldAccountHook({ info: oldProfileInfo, combine: combineProfiles });
@@ -306,6 +307,7 @@ async function staffAlert(o) {
   } catch (e) {}
 }
 try { await initVideos({ kvGet, kvSet, logEvent, durable: kvEnabled }); } catch (e) { console.log('videos init failed:', e.message); }
+try { await initScrapfall(); } catch (e) { console.log('scrapfall init failed:', e.message); }
 try { await initDiscord({ getCosmetics, kvGet, kvSet, push: (uid, kind, p) => push.send(uid, kind, p), namesById }); } catch (e) { console.log('discord init failed:', e.message); }
 async function saveState() {
   _stateDirty = true;
@@ -1899,6 +1901,9 @@ const HUB_ORIGINALS = [
   { id: 'scrollhub-royale', title: 'Scroll Royale', dev: 'ScrollHub Studios', tagline: 'Drop in. Loot up. Outlast the storm.',
     desc: 'Jump from the battle bus onto a huge island of towns, farms and forests. Loot chests for rarity-tiered weapons, grab a jeep, a sports car or a tank, and outlast the closing storm. Up to 24 players, with bots filling empty slots.',
     tags: ['Battle Royale', 'Multiplayer', 'Shooter'], players: '1 to 24', url: '/arcade?play=royale', entry: '/arcade/bedwars/index.html', art: '/hub/art/royale.jpg', accent: '#3b82f6' },
+  { id: 'scrollhub-rust2d', title: 'Rust 2D', dev: 'ScrollHub Studios', tagline: 'Wake up on the beach. Build. Raid. Survive.',
+    desc: 'One shared island that never resets until a wipe. Gather wood and ore, craft tools and guns, build a base from twig up to armored walls, lock it with a code and a Tool Cupboard, then raid other bases with satchels, rockets and C4. Log off and your sleeping body stays in the world. A fan-made 2D take on Rust, not affiliated with Facepunch Studios.',
+    tags: ['Survival', 'Multiplayer', 'Open World'], players: '1 to 60', url: '/scrapfall/', entry: '/scrapfall/index.html', art: '/scrapfall/cover.png', accent: '#e0752b' },
   { id: 'scrollhub-bedwars', title: 'Bedwars 2D', dev: 'ScrollHub Studios', tagline: 'Guard your bed. Break theirs.',
     desc: 'Solo, Duos and Squads on floating islands. Mine resources, buy gear and upgrades, bridge to the middle for diamonds, and keep your bed alive. Big maps, bots, and party voice chat.',
     tags: ['Multiplayer', 'Strategy', 'Action'], players: '2 to 16', url: '/arcade?play=bw&mode=solo', entry: '/arcade/bedwars/index.html', art: '/arcade/bedwars/cover.png', accent: '#22b8cf' },
@@ -3155,6 +3160,11 @@ function routeUpgrade(req, socket, head) {
   // Bedwars 2D (Games section): same login resolution as the casino world.
   if ((req.url || '').split('?')[0] === '/bw-ws') {
     resolveSession(req).then((a) => { req._auth = a; }, () => { req._auth = null; }).then(() => handleBedwarsUpgrade(req, socket, head));
+    return;
+  }
+  // Scrapfall survival island.
+  if ((req.url || '').split('?')[0] === '/sf-ws') {
+    resolveSession(req).then((a) => { req._auth = a; }, () => { req._auth = null; }).then(() => handleScrapfallUpgrade(req, socket, head));
     return;
   }
   // Casino case battles have theirs.

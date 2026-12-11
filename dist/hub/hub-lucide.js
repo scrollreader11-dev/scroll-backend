@@ -19,7 +19,7 @@
     ['Originals', 'crown', '#/originals', 'originals scrollhub games']
   ];
   var PINS = [['Casino', 'dices', '#/game/scrollhub-casino', '#ffc14d'], ['Game Hub', 'gamepad-2', '#/game/scrollhub-arcade', '#7dd3fc'], ['Boss Gate', 'skull', '/arcade?boss=1', '#c39bff'],
-    ['Discord', 'message-square', '#/discord', '#8b93ff'], ['Racing', 'flag', '#/game/scrollhub-racing', '#86efac'], ['Games', 'layout-grid', '#/games', '#93c5fd']];
+    ['Discord', 'message-square', '#/discord', '#8b93ff'], ['Rust 2D', 'pickaxe', '#/game/scrollhub-rust2d', '#ff9248'], ['Games', 'layout-grid', '#/games', '#93c5fd']];
 
   function allowed(href) {
     if (href.indexOf('casino') >= 0 && Hub.canCasino && !Hub.canCasino()) return false;

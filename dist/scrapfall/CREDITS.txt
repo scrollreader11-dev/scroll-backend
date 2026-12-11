@@ -1,0 +1,8 @@
+Rust 2D game assets (img/, snd/) are from Kenney (www.kenney.nl), CC0 public domain:
+- Top-down Shooter pack (characters, tiles, crates, trees, rocks, floors)
+- Smoke Particles pack (explosions, smoke)
+- Weapon Pack (weapon and ammo icons)
+- Generic Items pack (tool and medical icons)
+- Foliage Sprites pack (ground pebbles)
+- Impact Sounds pack (chopping, mining, footsteps, hits)
+Thanks, Kenney!
