@@ -32,7 +32,8 @@ import { chatSay, ipOf } from './chatguard.js';
 const SUB = { add: subAdd, mine: subMine, get: subGet, removeOwn: subRemoveOwn };
 const OWNERS = new Set(['scrollreader11', 'pakajo', 'hihihi', 'SuperCoolAdminDude25']);
 ;
-globalThis.SH_NAME_BANNED = (n) => (GMS.store.nameBans || []).includes(String(n || '').toLowerCase()); // only Scrollreader11 gets the owner panel
+const nameBanList = () => Array.isArray(GMS.store.nameBans) ? GMS.store.nameBans : (GMS.store.nameBans = GMS.store.nameBans && typeof GMS.store.nameBans === 'object' ? Object.values(GMS.store.nameBans).filter((x) => typeof x === 'string') : []);
+globalThis.SH_NAME_BANNED = (n) => nameBanList().includes(String(n || '').toLowerCase()); // only Scrollreader11 gets the owner panel
 let LOCKED = false; // owners can pause new matches
 // ---- proximity voice: mic audio (12 kHz mu-law frames) goes through the server, which only
 // forwards it to players standing near the speaker. Works on any network (no peer-to-peer).
@@ -506,7 +507,7 @@ function classInfo() {
   if (CLASS.vote) { const v = CLASS.vote; vote = { left: Math.max(0, Math.ceil((v.endAt - Date.now()) / 1000)), counts: voteCounts(), voters: v.votes.size }; }
   const online = [...conns].filter((x) => !x.spectator && !x.owner).map((x) => ({ pid: x.pid, nick: x.nick, where: x.room ? (x.room.state === 'play' ? '' + (x.room.game === 'bw' ? 'Bedwars' : MG.GAMES[x.room.game].name) : 'waiting') : x.watch ? 'watching' : 'hub' })).sort((a, b) => a.nick.localeCompare(b.nick));
   const live = [...rooms.values()].filter((r) => r.state === 'play' && r.ents).map((r) => ({ id: r.id, game: r.game, n: [...r.ents.values()].filter((e) => e.conn).length, mins: Math.floor((Date.now() - r.goAt) / 60000) }));
-  const bannedNames = (GMS.store.nameBans || []).slice(-30);
+  const bannedNames = nameBanList().slice(-30);
   return { online, live, bannedNames, since: CLASS.since, kids, miss, set: set.items.map((it, i) => ({ i, q: it.q.slice(0, 90) })), setName: set.name, cq, vote, until: sc && sc.until || 0 };
 }
 function sendClassQuestion(by, qi) {
@@ -1309,7 +1310,7 @@ export function handleBedwarsUpgrade(req, socket, head) {
       ws.on('message', (buf, bin) => { if (bin) return; let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; } if (!m) return; if (m.t === 'ping') return send(c, { t: 'pong', c: m.c, n: Date.now() }); if (m.t === 'mb') { try { mbMsg(c, m); } catch (err) { send(c, { t: 'mbs', ok: false, msg: 'Error: ' + (err && err.message) }); } } });
       return;
     }
-    const nameBan = !c.owner && !c.teacher && (GMS.store.nameBans || []).includes(c.nick.toLowerCase());
+    const nameBan = !c.owner && !c.teacher && nameBanList().includes(c.nick.toLowerCase());
     const banned = GMS.banInfo(cid) || (nameBan ? { until: 0 } : null);
     if (banned && !c.owner) { try { ws.send(JSON.stringify({ t: 'err', code: 'kicked', msg: 'You’re banned from Games' + (banned.until ? ' until ' + new Date(banned.until).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') + '.' })); ws.close(4001); } catch (e) {} return; }
     // One session per account: the newest tab wins and takes over the old one's seat.
@@ -1625,13 +1626,13 @@ function adminMsg(c, m, now) {
   if (a === 'class') { const d = classInfo(); if (c.owner && globalThis.SH_TEACHER_KEY) d.tkey = globalThis.SH_TEACHER_KEY(); return send(c, { t: 'cls', d }); }
   if (a === 'newteacher' && c.owner) { if (globalThis.SH_NEW_TEACHER_KEY) globalThis.SH_NEW_TEACHER_KEY(); return ok('New teacher link made — the old one stopped working.'); }
   if (a === 'skick' || a === 'sban' || a === 'srename' || a === 'swatch' || a === 'sunban') {
-    if (a === 'sunban') { const n = String(m.name || '').toLowerCase(); GMS.store.nameBans = (GMS.store.nameBans || []).filter((x) => x !== n); for (const [cid, b] of Object.entries(GMS.store.bans)) if ((b.nick || '').toLowerCase() === n) GMS.unban(cid); GMS.save(); return ok('Unbanned ' + (m.name || '')); }
+    if (a === 'sunban') { const n = String(m.name || '').toLowerCase(); GMS.store.nameBans = nameBanList().filter((x) => x !== n); for (const [cid, b] of Object.entries(GMS.store.bans)) if ((b.nick || '').toLowerCase() === n) GMS.unban(cid); GMS.save(); return ok('Unbanned ' + (m.name || '')); }
     if (a === 'swatch') { const r = rooms.get(Number(m.room)); if (!r || r.state !== 'play') return no('That match isn’t running.'); startWatch(c, r); return ok('Watching match #' + r.id); }
     const x = [...conns].find((y) => y.pid === Number(m.pid)); if (!x) return no('Student not found.');
     if (x.owner || x.teacher) return no('You can’t do that to them.');
     if (a === 'skick') { send(x, { t: 'err', code: 'kicked', msg: 'Your teacher removed you from the game.' }); setTimeout(() => { try { x.ws.close(4001); } catch (e) {} }, 150); GMS.log('' + c.nick + ' kicked ' + x.nick); return ok('Kicked ' + x.nick); }
     if (a === 'sban') {
-      const n = x.nick.toLowerCase(); GMS.store.nameBans = [...new Set([...(GMS.store.nameBans || []), n])];
+      const n = x.nick.toLowerCase(); GMS.store.nameBans = [...new Set([...nameBanList(), n])];
       GMS.ban(x.cid, x.nick, 0, c.nick); GMS.save();
       send(x, { t: 'err', code: 'kicked', msg: 'That name is banned by your teacher.' }); setTimeout(() => { try { x.ws.close(4001); } catch (e) {} }, 150);
       GMS.log('' + c.nick + ' banned the name ' + x.nick); return ok('Banned “' + x.nick + '”');

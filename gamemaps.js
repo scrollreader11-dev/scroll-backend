@@ -29,10 +29,16 @@ function load(raw) {
     if (d.logs) store.logs = d.logs.slice(-150);
     if (d.elo) store.elo = d.elo;
     if (d.gstats) store.gstats = d.gstats;
-    if (d.nameBans) store.nameBans = d.nameBans;
+    if (d.nameBans) store.nameBans = toNameList(d.nameBans);
     if (d.renames) store.renames = d.renames;
   } catch (e) {}
   applySettings();
+}
+// The banned-names list must be an array of lowercase names. An old data merge saved it as an
+// object ({"0":"name",...} or {}), which made every Game Hub join throw.
+function toNameList(v) {
+  const arr = Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : []);
+  return [...new Set(arr.filter((x) => typeof x === 'string' && x).map((x) => x.toLowerCase()))];
 }
 try { if (fs.existsSync(FILE)) load(fs.readFileSync(FILE, 'utf8')); } catch (e) {}
 kvGet(KEY).then((s) => { if (s) load(s); }).catch((e) => console.log('gamemaps kv load failed:', e.message));

@@ -89,7 +89,8 @@ function planKey(k, type, oldV, newV, ctx) {
   }
   if (k === 'sh:gamemaps') {
     const n = J(newV), o = J(oldV); if (!o) return []; if (!n) { ctx.stats.creations += Object.keys(o.maps || {}).length; return S(oldV); }
-    for (const f of ['maps', 'bans', 'elo', 'gstats', 'nameBans', 'renames']) { n[f] = n[f] || {}; const c = addMissing(n[f], o[f]); if (f === 'maps') ctx.stats.creations += c; }
+    { const a = (x) => Array.isArray(x) ? x : (x && typeof x === 'object' ? Object.values(x) : []); n.nameBans = [...new Set([...a(n.nameBans), ...a(o.nameBans)].filter((x) => typeof x === 'string'))]; }
+    for (const f of ['maps', 'bans', 'elo', 'gstats', 'renames']) { n[f] = n[f] || {}; const c = addMissing(n[f], o[f]); if (f === 'maps') ctx.stats.creations += c; }
     n.logs = unionList(n.logs, o.logs, 150, true).list;
     return S(n);
   }
