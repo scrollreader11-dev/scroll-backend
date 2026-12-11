@@ -65,6 +65,7 @@ function depOut(d) {
   const o = { id: d.id, t: d.type, x: Math.round(d.x), y: Math.round(d.y), r: d.rot || 0 };
   if (d.on) o.on = 1;
   if (d.type === 'bag') o.o = d.owner;
+  if (d.lock) o.lk = d.lock.code ? 1 : 2;
   if (SF.DEPLOY[d.type] && SF.DEPLOY[d.type].hp) o.hp = Math.ceil(d.hp);
   return o;
 }
@@ -95,7 +96,7 @@ function cellSolid(tx, ty) {
 }
 function cellBlocksShot(tx, ty) {
   const b = blockAt(tx, ty); if (!b || !b.s) return false;
-  if (b.s.kind === 'window') return false;
+  if (b.s.kind === 'window' || b.s.kind === 'low') return false;
   if (b.s.kind === 'doorway') return !!(b.door && !b.door.open);
   return true;
 }
@@ -148,7 +149,7 @@ function los(ax, ay, bx, by) {
 function mkInv(n) { return new Array(n).fill(null); }
 function newPlayer(cid, nick) {
   const sp = beachSpot();
-  const p = { cid, nick, x: sp.x, y: sp.y, hp: 60, food: 70, bleed: 0, belt: mkInv(SF.BELT), main: mkInv(SF.MAIN), wear: mkInv(SF.WEAR), sel: 0, sleep: false, dead: false, team: 0, born: now(), kills: 0, deaths: 0, crafting: [] };
+  const p = { cid, nick, x: sp.x, y: sp.y, hp: 60, food: 70, bleed: 0, belt: mkInv(SF.BELT), main: mkInv(SF.MAIN), wear: mkInv(SF.WEAR), sel: 0, sleep: false, dead: false, team: 0, born: now(), kills: 0, deaths: 0, crafting: [], bps: [], safeUntil: now() + 4 * 60000 };
   p.belt[0] = { id: 'rock', q: 1 }; p.belt[1] = { id: 'torch', q: 1 }; p.main[0] = { id: 'bandage', q: 1 };
   return p;
 }
@@ -196,7 +197,7 @@ function inMonument(tx, ty, pad) {
   return map.mons.some((m) => tx >= m.x - pad && tx < m.x + m.w + pad && ty >= m.y - pad && ty < m.y + m.h + pad);
 }
 const NODE_INFO = {
-  tree: { amt: [260, 380], res: 'wood' }, stone: { amt: [900, 1100], res: 'stone' }, metal: { amt: [550, 650], res: 'metal_ore' }, sulfur: { amt: [450, 550], res: 'sulfur_ore' },
+  tree: { amt: [1000, 1000], res: 'wood' }, stone: { amt: [1000, 1000], res: 'stone' }, metal: { amt: [1000, 1000], res: 'metal_ore' }, sulfur: { amt: [1000, 1000], res: 'sulfur_ore' }, mushroom: { amt: [1, 1] },
   hemp: { amt: [1, 1] }, berry: { amt: [1, 1] }, barrel: { amt: [50, 50] }, crate: { amt: [1, 1] }, military: { amt: [1, 1] }
 };
 function spawnNode(kind, x, y) {
@@ -209,7 +210,8 @@ function freeSpot(x, y, r) {
   const tx = Math.floor(x / T), ty = Math.floor(y / T);
   if (blockAt(tx, ty)) return false;
   if (circlesNear(x, y, r).length) return false;
-  for (const n of W.nodes.values()) if (dist2(n.x, n.y, x, y) < (r + 30) * (r + 30)) { if (Math.abs(n.x - x) < 200 && Math.abs(n.y - y) < 200) return false; }
+  const cx = Math.floor(x / CH), cy = Math.floor(y / CH), rr = (r + 30) * (r + 30);
+  for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) { const ch = chunkIdx.get((cx + ox) * 64 + (cy + oy)); if (!ch) continue; for (const id of ch.n) { const n = W.nodes.get(id); if (n && dist2(n.x, n.y, x, y) < rr) return false; } }
   return true;
 }
 function wildSpot(kinds, avoidMon) {
@@ -223,10 +225,10 @@ function wildSpot(kinds, avoidMon) {
   }
   return null;
 }
-const QUOTA = { tree: 1300, stone: 210, metal: 170, sulfur: 140, hemp: 170, berry: 120, barrel: 120, crate: 26 };
+const QUOTA = { tree: 4200, stone: 700, metal: 560, sulfur: 460, hemp: 650, berry: 380, mushroom: 260, barrel: 420, crate: 80 };
 function nodeKinds(kind) {
   const G = SF.G;
-  return { tree: [G.FOREST, G.FOREST, G.FOREST, G.GRASS], stone: [G.ROCKY, G.ROCKY, G.GRASS, G.SAND], metal: [G.ROCKY, G.ROCKY, G.FOREST], sulfur: [G.ROCKY, G.GRASS], hemp: [G.GRASS, G.FOREST], berry: [G.FOREST, G.GRASS], barrel: [G.GRASS, G.SAND, G.ROCKY], crate: [G.GRASS, G.FOREST] }[kind];
+  return { tree: [G.FOREST, G.FOREST, G.FOREST, G.GRASS], stone: [G.ROCKY, G.ROCKY, G.GRASS, G.SAND], metal: [G.ROCKY, G.ROCKY, G.FOREST], sulfur: [G.ROCKY, G.GRASS], hemp: [G.GRASS, G.FOREST, G.GRASS], berry: [G.FOREST, G.GRASS], mushroom: [G.FOREST], barrel: [G.GRASS, G.SAND, G.ROCKY], crate: [G.GRASS, G.FOREST] }[kind];
 }
 function populate(full) {
   const counts = {}; for (const n of W.nodes.values()) counts[n.kind] = (counts[n.kind] || 0) + 1;
@@ -241,7 +243,7 @@ function populate(full) {
   for (const m of map.mons) {
     const inside = (n) => n.x >= m.x * T && n.x < (m.x + m.w) * T && n.y >= m.y * T && n.y < (m.y + m.h) * T;
     const here = [...W.nodes.values()].filter(inside);
-    const want = m.kind === 'scrapyard' ? { military: 6, crate: 8, barrel: 10 } : m.kind === 'market' ? { crate: 4, barrel: 5, military: 1 } : { crate: 3, barrel: 5 };
+    const want = m.kind === 'scrapyard' ? { military: 6, crate: 8, barrel: 10 } : m.kind === 'yard2' ? { military: 3, crate: 6, barrel: 8 } : m.kind === 'market' ? { crate: 4, barrel: 5, military: 1 } : { crate: 3, barrel: 5 };
     for (const k in want) {
       let have = here.filter((n) => n.kind === k).length;
       let tries = 0;
@@ -272,11 +274,11 @@ function rollLoot(table, nmin, nmax) {
 function buildMonuments() {
   for (const m of map.mons) {
     const wall = (tx, ty, tier) => { if (!blockAt(tx, ty)) setBlock({ x: tx, y: ty, f: null, s: { kind: 'wall', tier, hp: 1e9 }, mon: true }); };
-    if (m.kind === 'scrapyard') {
+    if (m.kind === 'scrapyard' || m.kind === 'yard2') {
       for (let x = m.x; x < m.x + m.w; x++) { if (x % 5 !== 2) { wall(x, m.y, 'metal'); wall(x, m.y + m.h - 1, 'metal'); } }
       for (let y = m.y; y < m.y + m.h; y++) { if (y % 5 !== 2) { wall(m.x, y, 'metal'); wall(m.x + m.w - 1, y, 'metal'); } }
       // inner sheds
-      for (let k = 0; k < 4; k++) { const bx = m.x + 3 + (k % 2) * 8, by = m.y + 3 + Math.floor(k / 2) * 8; for (let i = 0; i < 4; i++) { wall(bx + i, by, 'stone'); if (i !== 1) wall(bx, by + i, 'stone'); wall(bx + 3, by + i, 'stone'); } }
+      const step = m.w > 15 ? 8 : 6; for (let k = 0; k < 4; k++) { const bx = m.x + 3 + (k % 2) * step, by = m.y + 3 + Math.floor(k / 2) * step; for (let i = 0; i < 4; i++) { wall(bx + i, by, 'stone'); if (i !== 1) wall(bx, by + i, 'stone'); wall(bx + 3, by + i, 'stone'); } }
     } else {
       for (let x = m.x + 1; x < m.x + m.w - 1; x++) { wall(x, m.y + 1, 'stone'); if (x !== m.x + (m.w >> 1)) wall(x, m.y + m.h - 2, 'stone'); }
       for (let y = m.y + 1; y < m.y + m.h - 1; y++) { wall(m.x + 1, y, 'stone'); wall(m.x + m.w - 2, y, 'stone'); }
@@ -286,12 +288,12 @@ function buildMonuments() {
 
 // ---------------- persistence ----------------
 function serialize() {
-  const o = { v: 1, seed: W.seed, t0: W.t0, nextId: W.nextId, wipe: W.wipe, blocks: [...W.blocks.values()], deps: [...W.deps.values()], nodes: [...W.nodes.values()], players: [...W.players.values()].map((p) => { const q = { ...p }; delete q.id; delete q.invDirty; delete q.crafting; return q; }) };
+  const o = { v: 1, mapN: SF.MAP, seed: W.seed, t0: W.t0, nextId: W.nextId, wipe: W.wipe, blocks: [...W.blocks.values()], deps: [...W.deps.values()], nodes: [...W.nodes.values()], players: [...W.players.values()].map((p) => { const q = { ...p }; delete q.id; delete q.invDirty; delete q.crafting; return q; }) };
   return zlib.gzipSync(JSON.stringify(o));
 }
 function deserialize(buf) {
   const o = JSON.parse(zlib.gunzipSync(buf).toString('utf8'));
-  const w = freshWorld(o.seed); w.t0 = o.t0; w.nextId = o.nextId; w.wipe = o.wipe || o.t0;
+  const w = freshWorld(o.seed); w.t0 = o.t0; w.nextId = o.nextId; w.wipe = o.wipe || o.t0; w.mapN = o.mapN || 176;
   for (const b of o.blocks) w.blocks.set(SF.cellKey(b.x, b.y), b);
   for (const d of o.deps) w.deps.set(d.id, d);
   for (const n of o.nodes) w.nodes.set(n.id, n);
@@ -310,8 +312,11 @@ async function load() {
   startWorld(w);
 }
 function startWorld(w) {
+  if (w && w.mapN && w.mapN !== SF.MAP) { console.log('scrapfall: map size changed, starting a fresh island'); w = null; }
   W = w || freshWorld();
+  W.mapN = SF.MAP;
   map = SF.genMap(W.seed);
+  computeInland();
   indexAll();
   byPid.clear(); npcs.clear(); projs = [];
   for (const p of W.players.values()) { p.id = pidSeq++; p.crafting = p.crafting || []; byPid.set(p.id, p); p.sleep = true; }
@@ -376,8 +381,8 @@ function subscribe(c, force) {
 }
 function sendMe(c, full) {
   const p = c.p;
-  const o = { t: 'me', hp: Math.ceil(p.hp), food: Math.round(p.food), bleed: p.bleed > 0 ? 1 : 0, sel: p.sel, dead: p.dead ? 1 : 0, sleep: p.sleep ? 1 : 0, wb: wbLevel(p), priv: privState(p), team: p.team || 0 };
-  if (full || p.invDirty) { o.belt = p.belt; o.main = p.main; o.wear = p.wear; o.craft = (p.crafting || []).map((q) => [q.id, q.n, Math.max(0, q.end - now())]); p.invDirty = false; }
+  const o = { t: 'me', hp: Math.ceil(p.hp), food: Math.round(p.food), bleed: p.bleed > 0 ? 1 : 0, sel: p.sel, dead: p.dead ? 1 : 0, sleep: p.sleep ? 1 : 0, wb: wbLevel(p), priv: privState(p), team: p.team || 0, safe: Math.max(0, Math.round(((p.safeUntil || 0) - now()) / 1000)) };
+  if (full || p.invDirty) { o.belt = p.belt; o.main = p.main; o.wear = p.wear; o.craft = (p.crafting || []).map((q) => [q.id, q.n, Math.max(0, q.end - now())]); o.bps = p.bps || []; p.invDirty = false; }
   if (p.dead) o.bags = bagsOf(p.cid).map((b) => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y), cd: Math.max(0, (b.cd || 0) - now()) }));
   send(c, o);
 }
@@ -415,6 +420,7 @@ function onMsg(c, m) {
   if (t === 'toggle') return toggle(c, m);
   if (t === 'team') return team(c, m);
   if (t === 'eat') return eat(c, m);
+  if (t === 'learn') return learn(c, String(m.id));
 }
 function chat(c, raw) {
   const p = c.p, text = String(raw || '').slice(0, 200);
@@ -430,6 +436,8 @@ function ownerCmd(c, text) {
   if (cmd === '/wipe' && a === 'yes') { sysChat('The island is being wiped. Fresh start!'); setTimeout(() => wipeScrapfall(), 1500); return; }
   if (cmd === '/wipe') return toast(c, 'Type /wipe yes to wipe the whole island (all bases and inventories).');
   if (cmd === '/tp') { let x, y; const m = map.mons.find((q) => q.kind === (a === 'yard' ? 'scrapyard' : a)); if (m) { x = (m.x + m.w / 2) * T; y = (m.y - 2) * T; } else { x = (parseInt(a, 10) || 0) * T; y = (parseInt(b, 10) || 0) * T; } if (x > 0 && y > 0) { c.p.x = x; c.p.y = y; c.inputs = []; send(c, { t: 'tp', x, y }); subscribe(c, true); } return; }
+  if (cmd === '/stats') { const k = {}; for (const n of npcs.values()) k[n.kind] = (k[n.kind] || 0) + 1; return toast(c, 'tick ' + scrapfallTickMs() + 'ms, nodes ' + W.nodes.size + ', mobs ' + JSON.stringify(k)); }
+  if (cmd === '/spawn' && NPC[a]) { for (let i = 0; i < clamp(parseInt(b || '1', 10) || 1, 1, 10); i++) addMob(a, c.p.x + 120 + rnd() * 120, c.p.y + (rnd() - 0.5) * 200); return; }
   if (cmd === '/god') { c.p.god = !c.p.god; return toast(c, c.p.god ? 'God mode on.' : 'God mode off.'); }
   if (cmd === '/day') { W.t0 = now() - SF.DAY_LEN * 0.25; for (const o of conns) send(o, { t: 'time', t0: W.t0 }); return; }
   if (cmd === '/night') { W.t0 = now() - SF.DAY_LEN * 0.8; for (const o of conns) send(o, { t: 'time', t0: W.t0 }); return; }
@@ -439,6 +447,7 @@ function ownerCmd(c, text) {
 // ---------------- crafting ----------------
 function craft(c, id, n) {
   const p = c.p, r = SF.RECIPE[id]; if (!r) return; p.crafting = p.crafting || [];
+  if (!SF.knows(p.bps, id)) return toast(c, 'You don\'t know how to make that yet. Learn it at a Workbench.');
   if (wbLevel(p) < r.wb) return toast(c, 'You need a Workbench Level ' + r.wb + ' nearby.');
   if ((p.crafting || []).length >= 8) return toast(c, 'Your crafting queue is full.');
   let can = 0; for (let i = 0; i < n; i++) { if (!pay(p, r.cost)) break; can++; }
@@ -446,6 +455,14 @@ function craft(c, id, n) {
   const start = p.crafting.length ? p.crafting[p.crafting.length - 1].end : now();
   p.crafting.push({ id, n: can, each: r.time * 1000, end: start + r.time * 1000 });
   p.invDirty = true;
+}
+function learn(c, id) {
+  const p = c.p, tech = SF.TECH_OF[id]; if (!tech) return;
+  p.bps = p.bps || [];
+  if (p.bps.includes(id)) return toast(c, 'You already know ' + I[id].n + '.');
+  if (wbLevel(p) < tech.wb) return toast(c, 'Stand next to a Workbench Level ' + tech.wb + ' to learn this.');
+  if (!pay(p, { scrap: tech.cost })) return toast(c, 'You need ' + tech.cost + ' scrap.');
+  p.bps.push(id); p.invDirty = true; fx(p.x, p.y, 'learn'); toast(c, 'Learned ' + I[id].n + '!');
 }
 function cancelCraft(c, i) {
   const p = c.p, q = p.crafting[i]; if (!q) return; const r = SF.RECIPE[q.id];
@@ -525,7 +542,7 @@ function useMed(p, inv, i) {
 }
 
 // ---------------- building ----------------
-const PIECE_COST = { foundation: { wood: 50 }, wall: { wood: 50 }, doorway: { wood: 35 }, window: { wood: 35 } };
+const PIECE_COST = { foundation: { wood: 50 }, wall: { wood: 50 }, doorway: { wood: 35 }, window: { wood: 35 }, low: { wood: 25 } };
 function reachOk(p, x, y, r) { return dist2(p.x, p.y, x, y) <= (r || 4.5 * T) * (r || 4.5 * T); }
 function playerInCell(tx, ty) {
   for (const q of byPid.values()) { if (q.dead) continue; const cx = clamp(q.x, tx * T, tx * T + T), cy = clamp(q.y, ty * T, ty * T + T); if (dist2(cx, cy, q.x, q.y) < SF.PR * SF.PR) return true; }
@@ -594,8 +611,19 @@ function place(c, m) {
   const p = c.p, h = held(p); if (!h) return; const it = I[h.id];
   const x = +m.x, y = +m.y; if (!isFinite(x) || !isFinite(y)) return;
   const tx = Math.floor(x / T), ty = Math.floor(y / T);
+  if (it.k === 'lock') { // a code lock can also go on a box, large box or tool cupboard
+    let best = null, bd = 50 * 50;
+    for (const d of W.deps.values()) if ((d.type === 'box' || d.type === 'large_box' || d.type === 'tc') && dist2(d.x, d.y, x, y) < bd) { bd = dist2(d.x, d.y, x, y); best = d; }
+    if (best) {
+      if (!reachOk(p, best.x, best.y, 3 * T)) return toast(c, 'Too far away.');
+      if (best.lock) return toast(c, 'That already has a lock.');
+      if (best.type === 'tc' ? !best.auth.includes(p.cid) : blockedByPriv(p.cid, best.x, best.y)) return toast(c, 'You need building privilege here.');
+      best.lock = { code: '', auth: [p.cid], owner: p.cid }; updDep(best);
+      h.q--; if (h.q <= 0) p.belt[p.sel] = null; p.invDirty = true; send(c, { t: 'setcode', dep: best.id }); fx(best.x, best.y, 'build'); return;
+    }
+  }
   if (it.k === 'door' || it.k === 'lock') {
-    const b = blockAt(tx, ty); if (!b || !b.s || b.s.kind !== 'doorway') return toast(c, 'Place it on a doorway.');
+    const b = blockAt(tx, ty); if (!b || !b.s || b.s.kind !== 'doorway') return toast(c, it.k === 'lock' ? 'Put it on a door, box or Tool Cupboard.' : 'Place it on a doorway.');
     if (!reachOk(p, tx * T + T / 2, ty * T + T / 2, 3.5 * T)) return toast(c, 'Too far away.');
     if (!privileged(p.cid, x, y)) return toast(c, 'You need building privilege here.');
     if (it.k === 'door') {
@@ -646,11 +674,14 @@ function use(c, m) {
     const n = W.nodes.get(m.node | 0); if (!n || !reachOk(p, n.x, n.y, 100)) return;
     if (n.kind === 'hemp') { give(p, 'cloth', 10 + Math.floor(rnd() * 5)); delNode(n); respawnQueue.push({ kind: 'hemp', at: now() + 4 * 60000 }); fx(n.x, n.y, 'pick'); return; }
     if (n.kind === 'berry') { give(p, 'berries', 2 + Math.floor(rnd() * 3)); delNode(n); respawnQueue.push({ kind: 'berry', at: now() + 5 * 60000 }); fx(n.x, n.y, 'pick'); return; }
+    if (n.kind === 'mushroom') { give(p, 'mushroom', 1 + Math.floor(rnd() * 2)); delNode(n); respawnQueue.push({ kind: 'mushroom', at: now() + 5 * 60000 }); fx(n.x, n.y, 'pick'); return; }
     if (n.kind === 'crate' || n.kind === 'military') { c.open = 'n' + n.id; sendOpen(c); return; }
     return;
   }
   if (m.dep != null) {
     const d = W.deps.get(m.dep | 0); if (!d || !reachOk(p, d.x, d.y, 110)) return;
+    if (d.lock && d.lock.code && !d.lock.auth.includes(p.cid)) return send(c, { t: 'askcode', dep: d.id });
+    if (d.lock && !d.lock.code && d.lock.owner === p.cid) return send(c, { t: 'setcode', dep: d.id });
     if (d.type === 'tc') { if (!d.auth.includes(p.cid)) return send(c, { t: 'tcask', id: d.id }); c.open = d.id; sendOpen(c); return; }
     if (d.type === 'bag') { if (d.owner === p.cid) toast(c, 'This is your sleeping bag. You can respawn here.'); else { d.owner = p.cid; toast(c, 'You now own this sleeping bag.'); updDep(d); } return; }
     if (SF.DEPLOY[d.type].slots) {
@@ -672,7 +703,18 @@ function sendOpen(c) {
 }
 function closeContainer(c) { c.open = null; send(c, { t: 'open', id: null }); }
 function codeLock(c, m) {
-  const p = c.p, tx = m.x | 0, ty = m.y | 0, b = blockAt(tx, ty); if (!b || !b.door || !b.door.lock) return;
+  const p = c.p;
+  if (m.dep != null) { // lock on a box / tool cupboard
+    const d = W.deps.get(m.dep | 0); if (!d || !d.lock || !reachOk(p, d.x, d.y, 2.6 * T)) return;
+    const L = d.lock, code = String(m.code || '').replace(/\D/g, '').slice(0, 4);
+    if (code.length !== 4) return toast(c, 'Codes are 4 digits.');
+    if (m.set) { if (L.owner !== p.cid && !L.auth.includes(p.cid)) return; L.code = code; L.auth = [p.cid]; updDep(d); return toast(c, 'Code set.'); }
+    c.codeTries = (c.codeTries || 0) + 1; if (c.codeTries > 5 && now() - (c.codeAt || 0) < 30000) return toast(c, 'Too many wrong codes. Wait a bit.'); c.codeAt = now();
+    if (code === L.code) { L.auth.push(p.cid); c.codeTries = 0; toast(c, 'Code accepted.'); fx(d.x, d.y, 'dopen'); use(c, { dep: d.id }); }
+    else { toast(c, 'Wrong code.'); fx(d.x, d.y, 'denied'); if (c.codeTries >= 3) { p.hp -= 5; fx(p.x, p.y, 'zap'); } }
+    dirty = true; return;
+  }
+  const tx = m.x | 0, ty = m.y | 0, b = blockAt(tx, ty); if (!b || !b.door || !b.door.lock) return;
   if (!reachOk(p, tx * T + T / 2, ty * T + T / 2, 2.6 * T)) return;
   const L = b.door.lock, code = String(m.code || '').replace(/\D/g, '').slice(0, 4);
   if (code.length !== 4) return toast(c, 'Codes are 4 digits.');
@@ -731,7 +773,7 @@ function killPlayer(q, by) {
   q.belt = mkInv(SF.BELT); q.main = mkInv(SF.MAIN); q.wear = mkInv(SF.WEAR);
   if (items.length) { const d = dropStash(q.x, q.y, items); if (d) { d.nick = q.nick; d.expires = now() + 25 * 60000; } }
   if (by && by.cid) by.kills = (by.kills || 0) + 1;
-  const killer = by ? (by.nick || (by.kind === 'scientist' ? 'a scientist' : by.kind === 'feral' ? 'a feral' : 'something')) : 'the island';
+  const killer = by ? (by.nick || (by.kind ? 'a ' + by.kind : 'something')) : 'the island';
   sysChat(q.nick + (q.sleep ? ' was killed in their sleep by ' : ' was killed by ') + killer + '.');
   fx(q.x, q.y, 'die');
   q.invDirty = true;
@@ -742,7 +784,7 @@ function respawn(c, bagId) {
   let x, y;
   if (bagId) { const b = W.deps.get(bagId | 0); if (!b || b.type !== 'bag' || b.owner !== p.cid) return; if ((b.cd || 0) > now()) return toast(c, 'That bag is on cooldown.'); b.cd = now() + 5 * 60000; x = b.x; y = b.y; }
   else { const s = beachSpot(); x = s.x; y = s.y; }
-  p.x = x; p.y = y; p.hp = 60; p.food = Math.max(p.food, 50); p.dead = false; p.sel = 0; p.bleed = 0;
+  p.x = x; p.y = y; p.hp = 60; p.food = Math.max(p.food, 50); p.dead = false; p.sel = 0; p.bleed = 0; p.safeUntil = now() + 3 * 60000;
   p.belt[0] = { id: 'rock', q: 1 }; p.belt[1] = { id: 'torch', q: 1 }; p.invDirty = true;
   c.inputs = []; send(c, { t: 'tp', x, y });
   subscribe(c, true); sendMe(c, true);
@@ -784,15 +826,17 @@ function gather(p, n, it) {
   const inf = NODE_INFO[n.kind];
   if (n.kind === 'barrel') { n.left -= it.dmg; fx(n.x, n.y, 'hitn', 'barrel'); if (n.left <= 0) { const inv = rollLoot('barrel', 1, 4); for (const s of inv) if (s) give(p, s.id, s.q); delNode(n); respawnQueue.push({ kind: 'barrel', at: now() + 5 * 60000 }); fx(n.x, n.y, 'breakn', 'barrel'); } else updNode(n); return; }
   if (!inf.res) return;
-  const isTree = n.kind === 'tree', g = (it.gather || {})[isTree ? 'wood' : 'ore'] || 0;
+  // Rust-style: trees and ore nodes have 1000 health; each tool does its own damage and gives its own yield per hit.
+  const isTree = n.kind === 'tree', g = isTree ? it.tr : it.or;
   fx(n.x, n.y, 'hitn', n.kind);
-  if (!g) return;
-  let y = Math.max(1, Math.round((isTree ? 10 : 12) * g * (0.9 + rnd() * 0.2)));
-  y = Math.min(y, n.left); n.left -= y;
-  give(p, inf.res, y); p.lastGather = { id: inf.res, q: y, at: now() };
-  if (n.kind === 'sulfur' || n.kind === 'metal') { /* bonus at end */ }
+  if (!g || !g[0]) return;
+  const mult = isTree ? 1 : n.kind === 'metal' ? 0.65 : n.kind === 'sulfur' ? 0.55 : 1;
+  const y = Math.max(g[1] > 0 ? 1 : 0, Math.round(g[1] * mult * (0.95 + rnd() * 0.1)));
+  n.left -= g[0];
+  if (y > 0) { give(p, inf.res, y); p.lastGather = { id: inf.res, q: y, at: now() }; }
   if (n.left <= 0) {
-    if (isTree) give(p, 'wood', 30); else if (n.kind === 'metal') { give(p, 'hqm_ore', 2); give(p, 'metal_ore', 40); } else if (n.kind === 'sulfur') give(p, 'sulfur_ore', 40); else give(p, 'stone', 60);
+    // bonus for finishing it off, like Rust's final hit
+    if (isTree) give(p, 'wood', Math.round(g[1] * 2.5)); else if (n.kind === 'metal') { give(p, 'hqm_ore', 2); give(p, 'metal_ore', Math.round(g[1] * 2)); } else if (n.kind === 'sulfur') give(p, 'sulfur_ore', Math.round(g[1] * 2)); else give(p, 'stone', Math.round(g[1] * 3));
     delNode(n); respawnQueue.push({ kind: n.kind, at: now() + (isTree ? 6 : 8) * 60000 }); fx(n.x, n.y, 'breakn', n.kind);
   } else updNode(n);
 }
@@ -942,73 +986,104 @@ function tickProjs(dt, t) {
   void t;
 }
 
-// ---------------- NPCs ----------------
-const NPC = { feral: { hp: 80, sp: 120, dmg: 12, reach: 40, aggro: 320, loot: 'feral', char: 4 }, scientist: { hp: 150, sp: 110, dmg: 8, range: 650, aggro: 700, loot: 'scientist', char: 5 } };
+// ---------------- NPCs: wildlife, ferals, scientists ----------------
+const MOB_KINDS = ['feral', 'scientist', 'chicken', 'boar', 'wolf'];
+const NPC = SF.MOBS;
 let npcSeq = 1;
-function spawnNpcs(t) {
-  const night = isNight(t);
-  const ferals = [...npcs.values()].filter((n) => n.kind === 'feral').length;
-  const want = night ? 34 : 14;
-  if (ferals < want) {
-    const sp = wildSpot([SF.G.FOREST, SF.G.GRASS], true);
-    if (sp && ![...byPid.values()].some((q) => !q.dead && !q.sleep && dist2(q.x, q.y, sp.x, sp.y) < 900 * 900)) npcs.set(npcSeq, { id: -(npcSeq++), kind: 'feral', x: sp.x, y: sp.y, hp: NPC.feral.hp, aim: 0, home: { x: sp.x, y: sp.y }, next: 0 });
+let inland = null; // distance (in tiles) from the nearest water, so beaches stay safe for new players
+function computeInland() {
+  inland = new Uint16Array(N * N).fill(9999); const q = [];
+  for (let i = 0; i < N * N; i++) if (map.g[i] <= SF.G.SHALLOW) { inland[i] = 0; q.push(i); }
+  for (let h = 0; h < q.length; h++) { const i = q[h], x = i % N, y = (i / N) | 0, d = inland[i] + 1; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue; const j = ny * N + nx; if (inland[j] > d) { inland[j] = d; q.push(j); } } }
+}
+const inlandAt = (x, y) => inland ? inland[clamp(Math.floor(y / T), 0, N - 1) * N + clamp(Math.floor(x / T), 0, N - 1)] : 99;
+function mobSpot(minInland) {
+  for (let k = 0; k < 30; k++) {
+    const sp = wildSpot([SF.G.FOREST, SF.G.GRASS, SF.G.FOREST], true); if (!sp) continue;
+    if (inlandAt(sp.x, sp.y) < minInland) continue;
+    if ([...byPid.values()].some((q) => !q.dead && !q.sleep && dist2(q.x, q.y, sp.x, sp.y) < 1000 * 1000)) continue;
+    return sp;
   }
+  return null;
+}
+function addMob(kind, x, y, extra) { const n = Object.assign({ id: -(npcSeq++), kind, x, y, hp: NPC[kind].hp, aim: rnd() * 6.28, home: { x, y }, next: 0 }, extra || {}); npcs.set(n.id, n); return n; }
+function spawnNpcs(t) {
+  const night = isNight(t), count = {};
+  for (const n of npcs.values()) count[n.kind] = (count[n.kind] || 0) + 1;
+  // ferals live deep inland; more come out at night
+  const want = { feral: night ? 40 : 18, chicken: 40, boar: 30, wolf: night ? 16 : 0 };
+  const minIn = { feral: 14, chicken: 3, boar: 5, wolf: 10 };
+  for (const k in want) if ((count[k] || 0) < want[k]) { const sp = mobSpot(minIn[k]); if (sp) addMob(k, sp.x, sp.y); }
+  // wolves go home at dawn
+  if (!night) for (const [id, n] of npcs) if (n.kind === 'wolf' && !n.target && rnd() < 0.2) npcs.delete(id);
   for (const m of map.mons) {
-    const want2 = m.kind === 'scrapyard' ? 6 : m.kind === 'market' ? 2 : 1;
+    const want2 = m.kind === 'scrapyard' ? 6 : m.kind === 'yard2' ? 4 : m.kind === 'market' ? 2 : 1;
     const have = [...npcs.values()].filter((n) => n.kind === 'scientist' && n.mon === m).length;
     if (have < want2 && (!m.nextSci || m.nextSci < t)) {
       m.nextSci = t + 60000;
       for (let k = 0; k < 20; k++) {
         const x = (m.x + 2 + rnd() * (m.w - 4)) * T, y = (m.y + 2 + rnd() * (m.h - 4)) * T;
         if (cellSolid(Math.floor(x / T), Math.floor(y / T)) || circlesNear(x, y, 20).length) continue;
-        npcs.set(npcSeq, { id: -(npcSeq++), kind: 'scientist', x, y, hp: NPC.scientist.hp, aim: 0, home: { x, y }, mon: m, next: 0 }); break;
+        addMob('scientist', x, y, { mon: m }); break;
       }
     }
   }
 }
 function damageNpc(n, dmg, by) {
-  n.hp -= dmg; n.target = by && by.cid ? by : n.target; n.hurtAt = now();
-  fx(n.x, n.y, 'hit', 'npc');
+  n.hp -= dmg; n.hurtAt = now();
+  if (by && by.cid) { n.target = by; n.angry = now() + 20000; }
+  fx(n.x, n.y, 'hit', n.kind === 'chicken' || n.kind === 'boar' || n.kind === 'wolf' ? 'animal' : 'npc');
   if (n.hp <= 0) {
-    for (const [k, v] of npcs) if (v === n) npcs.delete(k);
-    const inv = rollLoot(NPC[n.kind].loot, 1, 3).filter(Boolean); if (inv.length) dropStash(n.x, n.y, inv);
+    npcs.delete(n.id);
+    const inv = rollLoot(NPC[n.kind].loot, n.kind === 'chicken' ? 2 : 3, 6).filter(Boolean); if (inv.length) dropStash(n.x, n.y, inv);
     fx(n.x, n.y, 'die');
   }
 }
+const protectedFrom = (q, t) => q.dead || q.sleep || (q.safeUntil && q.safeUntil > t);
 function tickNpcs(dt, t) {
+  const night = isNight(t);
   for (const n of npcs.values()) {
     const S = NPC[n.kind];
-    // pick a target
-    if (!n.target || n.target.dead || n.target.sleep || dist2(n.x, n.y, n.target.x, n.target.y) > (S.aggro * 1.6) ** 2) {
-      n.target = null; let bd = S.aggro * S.aggro * (isNight(t) && n.kind === 'feral' ? 1.6 : 1);
-      for (const q of byPid.values()) { if (q.dead || q.sleep) continue; const d = dist2(n.x, n.y, q.x, q.y); if (d < bd && los(n.x, n.y, q.x, q.y)) { bd = d; n.target = q; } }
-    }
-    let mx = 0, my = 0, run = false;
-    if (n.target) {
-      const q = n.target, d = Math.sqrt(dist2(n.x, n.y, q.x, q.y)); n.aim = Math.atan2(q.y - n.y, q.x - n.x);
-      if (n.kind === 'feral') {
-        if (d > S.reach) { mx = Math.cos(n.aim); my = Math.sin(n.aim); run = true; }
-        else if (t > n.next) { n.next = t + 900; damagePlayer(q, S.dmg, n, 'melee'); fx(n.x, n.y, 'swing', n.id); }
-      } else {
-        if (d > S.range * 0.7) { mx = Math.cos(n.aim); my = Math.sin(n.aim); }
-        else if (d < 220) { mx = -Math.cos(n.aim); my = -Math.sin(n.aim); }
-        if (t > n.next && d < S.range && los(n.x, n.y, q.x, q.y)) {
-          n.burst = (n.burst || 0) + 1; n.next = t + (n.burst % 4 === 0 ? 1400 : 160);
-          const a = n.aim + (rnd() - 0.5) * 0.16, tr = traceShot(n, n.x + Math.cos(n.aim) * 28, n.y + Math.sin(n.aim) * 28, a, S.range);
-          if (tr.q) damagePlayer(tr.q, S.dmg, n, 'bullet');
-          fx(n.x + Math.cos(n.aim) * 28, n.y + Math.sin(n.aim) * 28, 'shoot', 'rifle', n.id, [[Math.round(tr.x), Math.round(tr.y)]]);
+    let mx = 0, my = 0, speed = S.sp * 0.45;
+    // who are we after?
+    if (n.target && (protectedFrom(n.target, t) || dist2(n.x, n.y, n.target.x, n.target.y) > 1400 * 1400)) n.target = null;
+    if (S.flee) { // chickens run from anyone close
+      let near = null, bd = 220 * 220; for (const q of byPid.values()) { if (q.dead || q.sleep) continue; const d = dist2(n.x, n.y, q.x, q.y); if (d < bd) { bd = d; near = q; } }
+      if (near || (n.angry && n.angry > t && n.target)) { const q = near || n.target; const a = Math.atan2(n.y - q.y, n.x - q.x); mx = Math.cos(a); my = Math.sin(a); speed = S.sp; n.aim = a; }
+    } else {
+      if (!n.target) {
+        let aggro = S.aggro || 0; if (n.kind === 'feral' && night) aggro = S.nightAggro; if (n.kind === 'wolf' && !night) aggro = 0;
+        if (aggro) { let bd = aggro * aggro; for (const q of byPid.values()) { if (protectedFrom(q, t)) continue; const d = dist2(n.x, n.y, q.x, q.y); if (d < bd && los(n.x, n.y, q.x, q.y)) { bd = d; n.target = q; } } }
+      }
+      if (S.defend && n.target && !(n.angry > t)) n.target = null; // boars only fight back
+      if (n.target) {
+        const q = n.target, d = Math.sqrt(dist2(n.x, n.y, q.x, q.y)); n.aim = Math.atan2(q.y - n.y, q.x - n.x);
+        if (n.kind === 'scientist') {
+          if (d > S.range * 0.7) { mx = Math.cos(n.aim); my = Math.sin(n.aim); speed = S.sp; }
+          else if (d < 220) { mx = -Math.cos(n.aim); my = -Math.sin(n.aim); speed = S.sp; }
+          if (t > n.next && d < S.range && los(n.x, n.y, q.x, q.y)) {
+            n.burst = (n.burst || 0) + 1; n.next = t + (n.burst % 4 === 0 ? 1400 : 160);
+            const a = n.aim + (rnd() - 0.5) * 0.16, tr = traceShot(n, n.x + Math.cos(n.aim) * 28, n.y + Math.sin(n.aim) * 28, a, S.range);
+            if (tr.q) damagePlayer(tr.q, S.dmg, n, 'bullet');
+            fx(n.x + Math.cos(n.aim) * 28, n.y + Math.sin(n.aim) * 28, 'shoot', 'rifle', n.id, [[Math.round(tr.x), Math.round(tr.y)]]);
+          }
+          if (n.mon && dist2(n.x, n.y, n.home.x, n.home.y) > (12 * T) ** 2) { const a2 = Math.atan2(n.home.y - n.y, n.home.x - n.x); mx = Math.cos(a2); my = Math.sin(a2); }
+        } else {
+          if (d > S.reach) { mx = Math.cos(n.aim); my = Math.sin(n.aim); speed = S.sp; }
+          else if (t > n.next) { n.next = t + 1000; damagePlayer(q, S.dmg, n, 'melee'); fx(n.x, n.y, 'swing', n.id); }
+          // ferals give up if you sprint away far enough, or wander out of their woods
+          if (d > 700 || (n.kind === 'feral' && dist2(n.x, n.y, n.home.x, n.home.y) > 1500 * 1500)) n.target = null;
         }
       }
-      // leash scientists to their monument
-      if (n.mon && dist2(n.x, n.y, n.home.x, n.home.y) > (12 * T) ** 2) { mx = n.home.x - n.x; my = n.home.y - n.y; }
-    } else {
-      if (!n.wp || t > n.wpT) { n.wp = { x: n.home.x + (rnd() - 0.5) * 500, y: n.home.y + (rnd() - 0.5) * 500 }; n.wpT = t + 4000 + rnd() * 6000; }
-      const dx = n.wp.x - n.x, dy = n.wp.y - n.y; if (dx * dx + dy * dy > 400) { const l = Math.hypot(dx, dy); mx = dx / l * 0.5; my = dy / l * 0.5; n.aim = Math.atan2(dy, dx); }
+    }
+    if (!mx && !my) { // wander
+      if (!n.wp || t > n.wpT) { n.wp = { x: n.home.x + (rnd() - 0.5) * 600, y: n.home.y + (rnd() - 0.5) * 600 }; n.wpT = t + 4000 + rnd() * 7000; }
+      const dx = n.wp.x - n.x, dy = n.wp.y - n.y; if (dx * dx + dy * dy > 400) { const l = Math.hypot(dx, dy); mx = dx / l; my = dy / l; n.aim = Math.atan2(dy, dx); speed = S.sp * 0.35; }
     }
     if (mx || my) {
-      const sp = SF.move(PHYS, n.x, n.y, mx, my, run, dt * (S.sp / SF.WALK));
-      if (SF.ground(map, Math.floor(sp.x / T), Math.floor(sp.y / T)) > SF.G.DEEP) { n.x = sp.x; n.y = sp.y; }
-      n.moving = true;
+      const np = SF.move(PHYS, n.x, n.y, mx, my, false, dt * (speed / SF.WALK));
+      const g = SF.ground(map, Math.floor(np.x / T), Math.floor(np.y / T));
+      if (g > SF.G.SHALLOW && (n.kind === 'scientist' || g < SF.G.ROAD)) { n.x = np.x; n.y = np.y; n.moving = true; } else { n.wp = null; n.moving = false; }
     } else n.moving = false;
   }
 }
@@ -1051,8 +1126,13 @@ function tickUpkeep(t) {
 
 // ---------------- the tick ----------------
 let lastTick = now(), tickN = 0;
+let tickCost = 0;
+export function scrapfallTickMs() { return Math.round(tickCost * 10) / 10; }
 function tick() {
   if (!W) return;
+  const _t0 = performance.now(); try { tickInner(); } finally { tickCost = tickCost * 0.95 + (performance.now() - _t0) * 0.05; }
+}
+function tickInner() {
   const t = now(), dt = Math.min(0.1, (t - lastTick) / 1000); lastTick = t; tickN++;
   // players
   for (const c of conns) {
@@ -1122,6 +1202,7 @@ function tickMachines(t) {
       const woodI = d.inv.findIndex((s) => s && s.id === 'wood');
       if (woodI < 0) { d.on = false; updDep(d); continue; }
       if (d.burn % (d.type === 'furnace' ? 2 : 6) === 0) { const s = d.inv[woodI]; s.q--; if (s.q <= 0) d.inv[woodI] = null; if (d.type === 'furnace' && rnd() < 0.75) addTo(d.inv, 'charcoal', 1); }
+      { const mi = d.inv.findIndex((s) => s && s.id === 'raw_meat'); if (mi >= 0 && d.burn % 3 === 0 && addTo(d.inv, 'cooked_meat', 1) === 0) { const s = d.inv[mi]; s.q--; if (s.q <= 0) d.inv[mi] = null; } }
       if (d.type === 'furnace') {
         for (let k = 0; k < 2; k++) {
           const oi = d.inv.findIndex((s) => s && SF.SMELT[s.id]); if (oi < 0) break;
@@ -1164,7 +1245,7 @@ function sendSnaps(t) {
       if (!c.seenPlayers.has(q.id)) { c.seenPlayers.add(q.id); send(c, { t: 'pi', id: q.id, nick: q.nick, look: q.look || worldLook(q.cid) }); }
     }
     const np = [];
-    for (const n of npcs.values()) if (Math.abs(n.x - p.x) < V && Math.abs(n.y - p.y) < V) np.push([n.id, Math.round(n.x), Math.round(n.y), Math.round(n.aim * 100) / 100, n.kind === 'feral' ? 0 : 1, n.moving ? 1 : 0, Math.round(n.hp / NPC[n.kind].hp * 100)]);
+    for (const n of npcs.values()) if (Math.abs(n.x - p.x) < V && Math.abs(n.y - p.y) < V) np.push([n.id, Math.round(n.x), Math.round(n.y), Math.round(n.aim * 100) / 100, MOB_KINDS.indexOf(n.kind), n.moving ? 1 : 0, Math.round(n.hp / NPC[n.kind].hp * 100)]);
     const pr = [];
     for (const q of projs) if (Math.abs(q.x - p.x) < V && Math.abs(q.y - p.y) < V) pr.push([q.kind === 'throw' ? q.item : q.kind, Math.round(q.x), Math.round(q.y), Math.round(q.a * 100) / 100, q.landed ? 1 : 0]);
     const ev = [];

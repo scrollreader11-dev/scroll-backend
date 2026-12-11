@@ -46,7 +46,8 @@
   // ---------- world data ----------
   function chunkOf(k) { var ch = chunks.get(k); if (!ch) { ch = { b: new Set(), d: new Set(), n: new Set() }; chunks.set(k, ch); } return ch; }
   function cellChunk(tx, ty) { return SF.chunkOf(tx * T + 1, ty * T + 1); }
-  function putBlock(b) { var k = SF.cellKey(b.x, b.y); blocks.set(k, b); chunkOf(cellChunk(b.x, b.y)).b.add(k); }
+  var blockVer = 0;
+  function putBlock(b) { var k = SF.cellKey(b.x, b.y); blocks.set(k, b); chunkOf(cellChunk(b.x, b.y)).b.add(k); blockVer++; }
   function putDep(d) { var old = deps.get(d.id); if (old) chunkOf(SF.chunkOf(old.x, old.y)).d.delete(d.id); deps.set(d.id, d); chunkOf(SF.chunkOf(d.x, d.y)).d.add(d.id); }
   function putNode(n) { var old = nodes.get(n.id); if (old) { if (old.s > n.s) { n.hitT = 0.25; } } nodes.set(n.id, n); chunkOf(SF.chunkOf(n.x, n.y)).n.add(n.id); }
   function dropChunk(k) { var ch = chunks.get(k); if (!ch) return; ch.b.forEach(function (key) { blocks.delete(key); }); ch.d.forEach(function (id) { deps.delete(id); }); ch.n.forEach(function (id) { nodes.delete(id); }); chunks.delete(k); }
@@ -105,7 +106,7 @@
       case 'ch': dropChunk(m.k); var ch = chunkOf(m.k); m.b.forEach(putBlock); m.d.forEach(putDep); m.n.forEach(putNode); void ch; break;
       case 'chx': dropChunk(m.k); break;
       case 'u': m.u.forEach(function (u) {
-        if (u[0] === 'b') putBlock(u[1]); else if (u[0] === 'bx') { var k = SF.cellKey(u[1], u[2]); blocks.delete(k); chunkOf(cellChunk(u[1], u[2])).b.delete(k); }
+        if (u[0] === 'b') putBlock(u[1]); else if (u[0] === 'bx') { var k = SF.cellKey(u[1], u[2]); blocks.delete(k); chunkOf(cellChunk(u[1], u[2])).b.delete(k); blockVer++; }
         else if (u[0] === 'd') putDep(u[1]); else if (u[0] === 'dx') { var d = deps.get(u[1]); if (d) { chunkOf(SF.chunkOf(d.x, d.y)).d.delete(d.id); deps.delete(d.id); } }
         else if (u[0] === 'n') putNode(u[1]); else if (u[0] === 'nx') { var n = nodes.get(u[1]); if (n) { chunkOf(SF.chunkOf(n.x, n.y)).n.delete(n.id); nodes.delete(n.id); } }
       }); break;
@@ -116,8 +117,8 @@
       case 'chat': U.chatLine(m); break;
       case 'tp': self.x = m.x; self.y = m.y; pending = []; smooth.x = smooth.y = 0; break;
       case 'time': t0 = m.t0; break;
-      case 'setcode': U.codePad('Set a code', 'Pick 4 digits. Anyone who knows it can open this door.', function (v) { send({ t: 'code', x: m.x, y: m.y, code: v, set: 1 }); }); break;
-      case 'askcode': U.codePad('Locked', 'Enter the 4-digit code.', function (v) { send({ t: 'code', x: m.x, y: m.y, code: v }); }); break;
+      case 'setcode': U.codePad('Set a code', 'Pick 4 digits. Anyone who knows it can open this.', function (v) { send(m.dep != null ? { t: 'code', dep: m.dep, code: v, set: 1 } : { t: 'code', x: m.x, y: m.y, code: v, set: 1 }); }); break;
+      case 'askcode': U.codePad('Locked', 'Enter the 4-digit code.', function (v) { send(m.dep != null ? { t: 'code', dep: m.dep, code: v } : { t: 'code', x: m.x, y: m.y, code: v }); }); break;
       case 'tcask': U.confirm('Tool Cupboard', 'Authorize yourself here? Then you can build nearby and open its storage.', 'Authorize', function () { send({ t: 'tc', id: m.id, op: 'auth' }); }); break;
       case 'tinvite': U.confirm('Team invite', m.from + ' wants you on their team.', 'Join', function () { send({ t: 'team', op: 'accept' }); }); break;
       case 'raid': raidMark = { x: m.x, y: m.y, until: Date.now() + 60000 }; U.toast('⚠ YOUR BASE IS BEING RAIDED', 'raid'); synth('small'); break;
@@ -127,7 +128,7 @@
   function gatherDiff(a, b) {
     var cnt = function (me) { var o = {}; [me.belt, me.main].forEach(function (inv) { (inv || []).forEach(function (s) { if (s) o[s.id] = (o[s.id] || 0) + s.q; }); }); return o; };
     var x = cnt(a), y = cnt(b);
-    Object.keys(y).forEach(function (k) { var d = y[k] - (x[k] || 0); if (d > 0 && I[k] && I[k].k === 'res' || d > 0 && (k === 'berries' || k === 'cloth')) U.gather('+' + d + ' ' + I[k].n); });
+    Object.keys(y).forEach(function (k) { var d = y[k] - (x[k] || 0); if (d > 0 && I[k] && (I[k].k === 'res' || I[k].k === 'food')) U.gather('+' + d + ' ' + I[k].n); });
   }
   function onSnap(m) {
     var now = performance.now(); lastSnapAt = now;
@@ -186,7 +187,8 @@
       case 'swing': { var sw = e[3] === myId ? selfEnt : (e[3] < 0 ? npcs.get(e[3]) : ents.get(e[3])); if (sw) sw.swing = 1; play('soft', x, y, 0.15, 1.8); break; }
       case 'hitn': if (e[3] === 'tree') { play('chop', x, y, 0.8); R.burst('chunk', x, y, 5, { sp: 110, life: 0.5, size: 5, col: '#a8703a' }); R.burst('leaf', x, y - 10, 4, { sp: 80, life: 0.9, size: 5, col: '#3fae4e' }); } else if (e[3] === 'barrel') { play('metal', x, y, 0.6); R.burst('spark', x, y, 4, { sp: 120, life: 0.3, size: 2, col: '#ffd890' }); } else { play('mine', x, y, 0.8); R.burst('chunk', x, y, 6, { sp: 120, life: 0.5, size: 5, col: e[3] === 'sulfur' ? '#e0cc4a' : e[3] === 'metal' ? '#b07a4a' : '#9aa3a8' }); } { var nn = nearestNode(x, y); if (nn) nn.hitT = 0.25; } break;
       case 'breakn': play(e[3] === 'tree' ? 'chop' : e[3] === 'barrel' ? 'metal' : 'mine', x, y, 1, 0.7); R.burst(e[3] === 'tree' ? 'leaf' : 'chunk', x, y, 18, { sp: 200, life: 1, size: 7, col: e[3] === 'tree' ? '#2f8f3f' : '#8f979c' }); puff(x, y, 3); break;
-      case 'hit': R.burst('blood', x, y, e[3] === 'boom' ? 12 : 5, { sp: 90, life: 0.5, size: 3 }); play('punch', x, y, 0.5); break;
+      case 'hit': R.burst('blood', x, y, e[3] === 'boom' ? 12 : 5, { sp: 90, life: 0.5, size: 3 }); play(e[3] === 'animal' ? 'soft' : 'punch', x, y, 0.5); break;
+      case 'learn': play('bell', x, y, 0.5, 1.4); R.burst('spark', x, y - 20, 14, { sp: 120, life: 0.8, size: 3, col: '#7fd3ff' }); break;
       case 'hitb': play(e[3] === 'wood' || e[3] === 'twig' || e[3] === 'door' ? 'plank' : e[3] === 'stone' ? 'mine' : 'plate', x, y, 0.7); R.burst('chunk', x, y, 4, { sp: 120, life: 0.5, size: 5, col: e[3] === 'stone' ? '#9fb3b6' : e[3] === 'metal' ? '#e07428' : '#a8703a' }); break;
       case 'clank': play('metal', x, y, 0.5, 1.3); R.burst('spark', x, y, 3, { sp: 90, life: 0.25, size: 2, col: '#ffe0a0' }); break;
       case 'break': play(e[3] === 'stone' ? 'mine' : e[3] === 'metal' || e[3] === 'armored' ? 'plate' : 'plank', x, y, 1, 0.6); R.burst('chunk', x, y, 22, { sp: 240, life: 1.1, size: 8, col: e[3] === 'stone' ? '#9fb3b6' : e[3] === 'metal' ? '#c86a2a' : '#a8703a' }); puff(x, y, 4); shake = Math.max(shake, 3 * vol(x, y)); break;
@@ -356,6 +358,19 @@
   }
   requestAnimationFrame(frame);
 
+  var roofCache = { ver: -1, comps: [], cellComp: new Map() };
+  function buildings() {
+    if (roofCache.ver === blockVer) return roofCache;
+    var seen = new Set(), comps = [], cellComp = new Map();
+    blocks.forEach(function (b, k) {
+      if (!b.f || seen.has(k) || b.mon) return;
+      var q = [b], cells = [], walls = 0; seen.add(k);
+      while (q.length) { var cur = q.pop(); cells.push(cur); if (cur.s) walls++; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var nk = SF.cellKey(cur.x + d[0], cur.y + d[1]); if (seen.has(nk)) return; var nb = blocks.get(nk); if (nb && nb.f) { seen.add(nk); q.push(nb); } }); }
+      var comp = { cells: cells, walls: walls, idx: comps.length }; comps.push(comp); cells.forEach(function (cb) { cellComp.set(SF.cellKey(cb.x, cb.y), comp); });
+    });
+    roofCache = { ver: blockVer, comps: comps, cellComp: cellComp };
+    return roofCache;
+  }
   function visible(x, y, pad) { return x > cam.x0 - pad && x < cam.x1 + pad && y > cam.y0 - pad && y < cam.y1 + pad; }
   function draw(dt, t) {
     var W = cv.width, H = cv.height;
@@ -379,10 +394,15 @@
     vd.forEach(function (d) { R.drawDep(c, d, t); });
     vb.forEach(function (b) { if (b.s) R.drawStructure(c, b, wallN, t); });
     vb.forEach(function (b) { if (b.d && b.s) R.drawDoor(c, b, t); });
+    // roofs over the inside of other people's buildings (yours opens up when you walk in)
+    var bl = buildings(), myComp = bl.cellComp.get(SF.cellKey(Math.floor(self.x / T), Math.floor(self.y / T)));
+    var roofCells = [], roofed = function (x, y) { var cc = bl.cellComp.get(SF.cellKey(Math.floor(x / T), Math.floor(y / T))); if (!cc || cc === myComp || cc.walls < 3) return false; var cb = blockAt(Math.floor(x / T), Math.floor(y / T)); return !(cb && cb.s); };
+    bl.comps.forEach(function (comp) { if (comp === myComp || comp.walls < 3) return; comp.cells.forEach(function (cb) { if (!cb.s && visible(cb.x * T + 32, cb.y * T + 32, 70)) roofCells.push(cb); }); });
+    if (roofCells.length) R.drawRoof(c, roofCells, t);
     // people
     var people = [];
-    ents.forEach(function (e) { if (e.id === myId || e.x == null || !visible(e.x, e.y, 80)) return; var inf = info.get(e.id); if (inf) { e.nick = inf.nick; e.look = inf.look; } var g0 = SF.ground(map, Math.floor(e.x / T), Math.floor(e.y / T)); e.wet = g0 === 0 ? 2 : g0 === 1 ? 1 : 0; people.push({ y: e.y, f: function () { R.drawAvatar(c, e, t); } }); });
-    npcs.forEach(function (n) { if (n.x != null && visible(n.x, n.y, 80)) people.push({ y: n.y, f: function () { R.drawNpc(c, n, t); } }); });
+    ents.forEach(function (e) { if (e.id === myId || e.x == null || !visible(e.x, e.y, 80) || roofed(e.x, e.y)) return; var inf = info.get(e.id); if (inf) { e.nick = inf.nick; e.look = inf.look; } var g0 = SF.ground(map, Math.floor(e.x / T), Math.floor(e.y / T)); e.wet = g0 === 0 ? 2 : g0 === 1 ? 1 : 0; people.push({ y: e.y, f: function () { R.drawAvatar(c, e, t); } }); });
+    npcs.forEach(function (n) { if (n.x != null && visible(n.x, n.y, 80) && !roofed(n.x, n.y)) people.push({ y: n.y, f: function () { R.drawNpc(c, n, t); } }); });
     var me = G.me;
     if (me && !me.dead) {
       var inf2 = info.get(myId) || {};
@@ -392,11 +412,12 @@
     }
     people.sort(function (a, b) { return a.y - b.y; }).forEach(function (p) { p.f(); });
     projs.forEach(function (p) { if (visible(p[1], p[2], 40)) R.drawProj(c, p, t); });
+
     // canopies above people (fade the one you're under)
     vn.forEach(function (n) { if (n.k === 'tree') R.drawNodeHigh(c, n, t, Math.hypot(n.x - self.x, n.y - 6 - self.y) < 70); });
     R.drawParts(c, dt, 'air');
     drawGhost(t);
-    ents.forEach(function (e) { if (e.id !== myId && e.x != null && visible(e.x, e.y, 60)) R.drawName(c, e, false, e.mate); });
+    ents.forEach(function (e) { if (e.id !== myId && e.x != null && visible(e.x, e.y, 60) && !roofed(e.x, e.y)) R.drawName(c, e, false, e.mate); });
     // lighting
     var f = (((Date.now() - t0) % dayLen) + dayLen) % dayLen / dayLen;
     var dark = 0, tint = null;
@@ -427,6 +448,7 @@
       if (U.piece === 'foundation') ok = ok && !b; else ok = ok && b && b.f && !b.s;
       c.globalAlpha = 0.55; c.fillStyle = ok ? 'rgba(90,200,255,.35)' : 'rgba(255,80,60,.35)'; c.strokeStyle = ok ? '#6fd2ff' : '#ff5a4f'; c.lineWidth = 3;
       if (U.piece === 'foundation') { c.fillRect(tx * T, ty * T, T, T); c.strokeRect(tx * T + 1.5, ty * T + 1.5, T - 3, T - 3); }
+      else if (U.piece === 'low') { c.fillRect(tx * T + 6, ty * T + 20, T - 12, T - 40); c.strokeRect(tx * T + 6, ty * T + 20, T - 12, T - 40); }
       else if (U.piece === 'doorway') { c.fillRect(tx * T, ty * T + 14, 14, T - 28); c.fillRect(tx * T + T - 14, ty * T + 14, 14, T - 28); c.strokeRect(tx * T + 1.5, ty * T + 1.5, T - 3, T - 3); }
       else { c.fillRect(tx * T + 4, ty * T + 4, T - 8, T - 8); c.strokeRect(tx * T + 4, ty * T + 4, T - 8, T - 8); if (U.piece === 'window') { c.fillStyle = '#9fd8f0'; c.fillRect(tx * T + 10, cyp - 4, T - 20, 8); } }
     } else if (h.id === 'hammer') {

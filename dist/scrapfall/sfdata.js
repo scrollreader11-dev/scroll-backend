@@ -4,7 +4,7 @@
   'use strict';
   var SF = {};
   SF.TILE = 64;                 // world units per tile / building cell
-  SF.MAP = 176;                 // tiles per side
+  SF.MAP = 320;                 // tiles per side (about 20 km of walking at Rust speed… roughly)
   SF.CHUNK = 16;                // tiles per chunk
   SF.WORLD = SF.TILE * SF.MAP;
   SF.TICK = 20;
@@ -37,18 +37,28 @@
     scrap: { n: 'Scrap', k: 'res', st: 1000 },
     gunpowder: { n: 'Gunpowder', k: 'res', st: 1000 },
     berries: { n: 'Berries', k: 'food', st: 20, food: 12, heal: 2 },
+    mushroom: { n: 'Mushroom', k: 'food', st: 10, food: 15, heal: 3 },
+    raw_meat: { n: 'Raw Meat', k: 'food', st: 20, food: 5, heal: -5, cook: 'cooked_meat' },
+    cooked_meat: { n: 'Cooked Meat', k: 'food', st: 20, food: 40, heal: 8 },
+    animal_fat: { n: 'Animal Fat', k: 'res', st: 1000 },
+    bone: { n: 'Bone Fragments', k: 'res', st: 1000 },
+    lgf: { n: 'Low Grade Fuel', k: 'res', st: 500 },
     beans: { n: 'Can of Beans', k: 'food', st: 10, food: 45, heal: 5 },
     bandage: { n: 'Bandage', k: 'med', st: 3, heal: 15, stopBleed: true, use: 1.6 },
     medkit: { n: 'Medkit', k: 'med', st: 2, heal: 60, stopBleed: true, use: 3.2 },
 
-    rock: { n: 'Rock', k: 'tool', st: 1, dmg: 10, rate: 0.75, reach: 54, gather: { wood: 1, ore: 1 }, keep: true },
-    torch: { n: 'Torch', k: 'tool', st: 1, dmg: 8, rate: 0.7, reach: 50, light: 260, gather: {} },
-    stone_hatchet: { n: 'Stone Hatchet', k: 'tool', st: 1, dmg: 14, rate: 0.8, reach: 56, gather: { wood: 2, ore: 0.5 } },
-    stone_pick: { n: 'Stone Pickaxe', k: 'tool', st: 1, dmg: 14, rate: 0.85, reach: 56, gather: { wood: 0.5, ore: 2 }, soft: 1 },
-    metal_hatchet: { n: 'Hatchet', k: 'tool', st: 1, dmg: 20, rate: 0.7, reach: 58, gather: { wood: 3.2, ore: 0.6 } },
-    metal_pick: { n: 'Pickaxe', k: 'tool', st: 1, dmg: 20, rate: 0.8, reach: 58, gather: { wood: 0.6, ore: 3.2 }, soft: 2 },
-    spear: { n: 'Wooden Spear', k: 'melee', st: 1, dmg: 35, rate: 1.0, reach: 74, gather: { wood: 0.3, ore: 0.2 } },
-    machete: { n: 'Machete', k: 'melee', st: 1, dmg: 42, rate: 0.75, reach: 62, gather: { wood: 0.8, ore: 0.2 } },
+    rock: { n: 'Rock', k: 'tool', st: 1, dmg: 10, rate: 0.85, reach: 54, tr: [20, 10], or: [10, 5], keep: true },
+    torch: { n: 'Torch', k: 'tool', st: 1, dmg: 8, rate: 0.7, reach: 50, light: 260, tr: [5, 2], or: [3, 1] },
+    stone_hatchet: { n: 'Stone Hatchet', k: 'tool', st: 1, dmg: 13, rate: 0.85, reach: 56, tr: [25, 20], or: [6, 2] },
+    stone_pick: { n: 'Stone Pickaxe', k: 'tool', st: 1, dmg: 13, rate: 0.95, reach: 56, tr: [6, 2], or: [22, 13], soft: 1 },
+    metal_hatchet: { n: 'Hatchet', k: 'tool', st: 1, dmg: 18, rate: 0.75, reach: 58, tr: [34, 30], or: [8, 3] },
+    metal_pick: { n: 'Pickaxe', k: 'tool', st: 1, dmg: 18, rate: 0.9, reach: 58, tr: [8, 3], or: [33, 20], soft: 2 },
+    salvaged_axe: { n: 'Salvaged Axe', k: 'tool', st: 1, dmg: 30, rate: 0.85, reach: 60, tr: [50, 50], or: [10, 4] },
+    salvaged_icepick: { n: 'Salvaged Icepick', k: 'tool', st: 1, dmg: 28, rate: 0.95, reach: 60, tr: [10, 4], or: [45, 28], soft: 3 },
+    chainsaw: { n: 'Chainsaw', k: 'tool', st: 1, dmg: 12, rate: 0.16, reach: 58, tr: [9, 9], or: [1, 0] },
+    jackhammer: { n: 'Jackhammer', k: 'tool', st: 1, dmg: 10, rate: 0.16, reach: 58, tr: [1, 0], or: [9, 5.5], soft: 3 },
+    spear: { n: 'Wooden Spear', k: 'melee', st: 1, dmg: 35, rate: 1.0, reach: 74, tr: [5, 2], or: [2, 1] },
+    machete: { n: 'Machete', k: 'melee', st: 1, dmg: 42, rate: 0.75, reach: 62, tr: [12, 6], or: [3, 1] },
     plan: { n: 'Building Plan', k: 'plan', st: 1 },
     hammer: { n: 'Hammer', k: 'hammer', st: 1, dmg: 6, rate: 0.6, reach: 54, gather: {} },
 
@@ -100,7 +110,7 @@
   // ---------- crafting ----------
   // [result, qty, ingredients, seconds, workbench level]
   SF.RECIPES = [
-    ['rock', 1, { stone: 10 }, 1, 0], ['torch', 1, { wood: 20, cloth: 5 }, 2, 0],
+    ['rock', 1, { stone: 10 }, 1, 0], ['torch', 1, { wood: 30, lgf: 1 }, 2, 0], ['lgf', 4, { animal_fat: 3, cloth: 1 }, 2, 0],
     ['plan', 1, { wood: 20 }, 2, 0], ['hammer', 1, { wood: 100 }, 3, 0],
     ['stone_hatchet', 1, { wood: 200, stone: 100 }, 8, 0], ['stone_pick', 1, { wood: 200, stone: 100 }, 8, 0],
     ['spear', 1, { wood: 300 }, 6, 0], ['bow', 1, { wood: 200, cloth: 50 }, 10, 0], ['arrow', 2, { wood: 25, stone: 10 }, 2, 0],
@@ -111,6 +121,7 @@
     ['wood_door', 1, { wood: 300 }, 6, 0], ['code_lock', 1, { metal: 100 }, 6, 0],
     ['wb1', 1, { wood: 500, metal: 100, scrap: 50 }, 15, 0],
     ['large_box', 1, { wood: 250, metal: 50 }, 8, 1], ['metal_hatchet', 1, { wood: 100, metal: 75 }, 8, 1], ['metal_pick', 1, { wood: 100, metal: 125 }, 8, 1],
+    ['salvaged_axe', 1, { metal: 150, hqm: 4, scrap: 25 }, 15, 2], ['salvaged_icepick', 1, { metal: 150, hqm: 5, scrap: 25 }, 15, 2],
     ['machete', 1, { metal: 100, wood: 50 }, 8, 1], ['metal_door', 1, { metal: 150 }, 10, 1], ['medkit', 1, { bandage: 2, cloth: 20 }, 6, 1],
     ['gunpowder', 10, { charcoal: 30, sulfur: 20 }, 3, 1], ['beancan', 1, { gunpowder: 60, metal: 20 }, 6, 1], ['satchel', 1, { beancan: 4, cloth: 10 }, 8, 1],
     ['revolver', 1, { metal: 125, cloth: 10 }, 15, 1], ['pistol_ammo', 4, { metal: 10, gunpowder: 5 }, 3, 1], ['shell', 2, { metal: 10, gunpowder: 10 }, 3, 1],
@@ -125,9 +136,29 @@
     ['c4', 1, { gunpowder: 1000, sulfur: 200, metal: 100, cloth: 10 }, 30, 3], ['armored_door', 1, { hqm: 20, metal: 100 }, 20, 3]
   ];
   SF.RECIPE = {}; SF.RECIPES.forEach(function (r) { SF.RECIPE[r[0]] = { id: r[0], qty: r[1], cost: r[2], time: r[3], wb: r[4] }; });
+  // Blueprints: like Rust, you start knowing the basics and learn the rest at a Workbench with scrap.
+  SF.DEFAULT_BP = ['rock', 'torch', 'lgf', 'plan', 'hammer', 'stone_hatchet', 'stone_pick', 'spear', 'bow', 'arrow', 'bandage', 'burlap_shirt', 'burlap_pants', 'hood',
+    'campfire', 'furnace', 'box', 'tc', 'bag', 'wood_door', 'code_lock', 'wb1', 'wood_armor'];
+  // [item, scrap cost, workbench level needed to learn]
+  SF.TECH = [
+    ['metal_hatchet', 75, 1], ['metal_pick', 75, 1], ['large_box', 40, 1], ['metal_door', 75, 1], ['machete', 60, 1], ['medkit', 75, 1],
+    ['gunpowder', 100, 1], ['beancan', 125, 1], ['revolver', 125, 1], ['pistol_ammo', 75, 1], ['shell', 75, 1], ['coffee_can', 75, 1], ['roadsign', 125, 1], ['rs_kilt', 75, 1], ['satchel', 125, 1], ['wb2', 150, 1],
+    ['salvaged_axe', 200, 2], ['salvaged_icepick', 200, 2], ['smg', 250, 2], ['shotgun', 250, 2], ['rifle_ammo', 150, 2], ['garage_door', 125, 2], ['metal_mask', 250, 2], ['metal_chest', 300, 2], ['rocket', 500, 2], ['launcher', 500, 2], ['wb3', 300, 2],
+    ['rifle', 500, 3], ['bolt', 500, 3], ['c4', 750, 3], ['armored_door', 300, 3]
+  ];
+  SF.TECH_OF = {}; SF.TECH.forEach(function (t) { SF.TECH_OF[t[0]] = { cost: t[1], wb: t[2] }; });
+  SF.knows = function (bps, id) { return SF.DEFAULT_BP.indexOf(id) >= 0 || (bps && bps.indexOf(id) >= 0) || !SF.TECH_OF[id]; };
+  // Animals and ferals. sp = run speed (players sprint at SF.RUN so they can get away from everything early on).
+  SF.MOBS = {
+    chicken: { hp: 25, sp: 150, dmg: 0, flee: true, r: 12, loot: 'chicken' },
+    boar: { hp: 120, sp: 175, dmg: 9, reach: 38, aggro: 0, defend: true, r: 18, loot: 'boar' },
+    wolf: { hp: 110, sp: 205, dmg: 10, reach: 38, aggro: 260, night: true, r: 17, loot: 'wolf' },
+    feral: { hp: 70, sp: 180, dmg: 9, reach: 40, aggro: 170, nightAggro: 300, r: 17, loot: 'feral' },
+    scientist: { hp: 150, sp: 110, dmg: 8, range: 650, aggro: 700, r: 17, loot: 'scientist' }
+  };
 
   // ---------- building ----------
-  SF.PIECES = { foundation: { n: 'Foundation' }, wall: { n: 'Wall' }, doorway: { n: 'Doorway' }, window: { n: 'Window' } };
+  SF.PIECES = { foundation: { n: 'Foundation' }, wall: { n: 'Wall' }, doorway: { n: 'Doorway' }, window: { n: 'Window' }, low: { n: 'Low Wall' } };
   SF.TIERS = ['twig', 'wood', 'stone', 'metal', 'armored'];
   SF.TIER = {
     twig: { n: 'Twig', hp: 10, cost: { wood: 50 } },
@@ -173,9 +204,12 @@
     barrel: [['scrap', 2, 6, 10], ['metal', 15, 40, 5], ['cloth', 5, 15, 4], ['pistol_ammo', 4, 10, 2], ['beans', 1, 1, 3], ['gunpowder', 5, 15, 1], ['bandage', 1, 1, 2]],
     crate: [['scrap', 6, 14, 10], ['metal', 50, 120, 6], ['revolver', 1, 1, 2], ['pistol_ammo', 10, 24, 5], ['shell', 6, 12, 3], ['bandage', 1, 2, 4], ['metal_hatchet', 1, 1, 2],
       ['metal_pick', 1, 1, 2], ['coffee_can', 1, 1, 2], ['roadsign', 1, 1, 1], ['beancan', 1, 2, 2], ['hqm', 2, 6, 2], ['medkit', 1, 1, 2], ['code_lock', 1, 1, 2], ['smg', 1, 1, 1]],
-    military: [['scrap', 18, 30, 8], ['hqm', 10, 25, 6], ['rifle_ammo', 20, 60, 6], ['rifle', 1, 1, 2], ['bolt', 1, 1, 1], ['shotgun', 1, 1, 2], ['smg', 1, 1, 3], ['metal_mask', 1, 1, 2],
+    military: [['scrap', 18, 30, 8], ['hqm', 10, 25, 6], ['chainsaw', 1, 1, 1], ['jackhammer', 1, 1, 1], ['salvaged_axe', 1, 1, 1.5], ['salvaged_icepick', 1, 1, 1.5], ['rifle_ammo', 20, 60, 6], ['rifle', 1, 1, 2], ['bolt', 1, 1, 1], ['shotgun', 1, 1, 2], ['smg', 1, 1, 3], ['metal_mask', 1, 1, 2],
       ['metal_chest', 1, 1, 2], ['rocket', 1, 2, 1], ['launcher', 1, 1, 0.6], ['c4', 1, 1, 0.5], ['satchel', 1, 3, 2], ['medkit', 1, 2, 4]],
-    feral: [['cloth', 8, 20, 6], ['beans', 1, 1, 3], ['scrap', 1, 4, 4], ['bandage', 1, 1, 2]],
+    feral: [['cloth', 8, 20, 6], ['beans', 1, 1, 3], ['scrap', 2, 6, 5], ['bandage', 1, 1, 2]],
+    chicken: [['raw_meat', 2, 3, 10], ['animal_fat', 3, 6, 6], ['bone', 4, 8, 4], ['cloth', 3, 6, 3]],
+    boar: [['raw_meat', 5, 8, 10], ['animal_fat', 10, 16, 8], ['bone', 10, 18, 5], ['cloth', 8, 14, 6]],
+    wolf: [['raw_meat', 4, 6, 10], ['animal_fat', 8, 12, 6], ['bone', 8, 14, 5], ['cloth', 6, 12, 6]],
     scientist: [['rifle_ammo', 10, 30, 6], ['smg', 1, 1, 2], ['rifle', 1, 1, 0.8], ['medkit', 1, 1, 4], ['hqm', 2, 8, 3], ['scrap', 6, 14, 6], ['pistol_ammo', 12, 30, 4]]
   };
 
@@ -207,7 +241,9 @@
     }
     // monuments
     var mons = [];
-    var wants = [{ kind: 'scrapyard', w: 18, h: 18 }, { kind: 'station', w: 9, h: 8 }, { kind: 'station', w: 9, h: 8 }, { kind: 'market', w: 11, h: 9 }, { kind: 'market', w: 11, h: 9 }];
+    var wants = [{ kind: 'scrapyard', w: 18, h: 18 }];
+    for (var mk = 0; mk < 4; mk++) wants.push({ kind: 'station', w: 9, h: 8 }, { kind: 'market', w: 11, h: 9 });
+    wants.push({ kind: 'yard2', w: 14, h: 14 }, { kind: 'yard2', w: 14, h: 14 });
     var tries = 0;
     wants.forEach(function (wnt) {
       for (var t = 0; t < 400; t++) {
@@ -219,7 +255,7 @@
         for (var k = 0; k < mons.length && ok; k++) { var o = mons[k]; if (mx < o.x + o.w + 12 && mx + wnt.w + 12 > o.x && my < o.y + o.h + 12 && my + wnt.h + 12 > o.y) ok = false; }
         if (!ok) continue;
         mons.push({ kind: wnt.kind, x: mx, y: my, w: wnt.w, h: wnt.h });
-        for (var y2 = my; y2 < my + wnt.h; y2++) for (var x2 = mx; x2 < mx + wnt.w; x2++) g[y2 * N + x2] = (wnt.kind === 'scrapyard' ? ((x2 + y2) % 7 === 0 ? 7 : 6) : 7);
+        for (var y2 = my; y2 < my + wnt.h; y2++) for (var x2 = mx; x2 < mx + wnt.w; x2++) g[y2 * N + x2] = (wnt.kind === 'scrapyard' || wnt.kind === 'yard2' ? ((x2 + y2) % 7 === 0 ? 7 : 6) : 7);
         break;
       }
     });

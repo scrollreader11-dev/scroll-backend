@@ -10,13 +10,14 @@
 
   var CATS = [
     ['Common', ['rock', 'torch', 'plan', 'hammer', 'stone_hatchet', 'stone_pick', 'bandage', 'campfire', 'box', 'tc', 'bag', 'wood_door', 'code_lock', 'furnace', 'wb1']],
-    ['Tools', ['rock', 'torch', 'plan', 'hammer', 'stone_hatchet', 'stone_pick', 'metal_hatchet', 'metal_pick']],
+    ['Tools', ['rock', 'torch', 'plan', 'hammer', 'stone_hatchet', 'stone_pick', 'metal_hatchet', 'metal_pick', 'salvaged_axe', 'salvaged_icepick']],
     ['Build', ['tc', 'wood_door', 'metal_door', 'garage_door', 'armored_door', 'code_lock', 'box', 'large_box', 'furnace', 'campfire', 'bag', 'wb1', 'wb2', 'wb3']],
     ['Weapons', ['spear', 'machete', 'bow', 'revolver', 'smg', 'shotgun', 'rifle', 'bolt', 'launcher']],
     ['Ammo', ['arrow', 'pistol_ammo', 'shell', 'rifle_ammo', 'rocket', 'gunpowder']],
     ['Explosives', ['beancan', 'satchel', 'c4', 'rocket']],
     ['Clothing', ['hood', 'burlap_shirt', 'burlap_pants', 'wood_armor', 'coffee_can', 'roadsign', 'rs_kilt', 'metal_mask', 'metal_chest']],
-    ['Medical', ['bandage', 'medkit']]
+    ['Medical', ['bandage', 'medkit']],
+    ['Resources', ['lgf', 'gunpowder']]
   ];
   var cat = 0;
 
@@ -92,17 +93,28 @@
     var me = G.me; [].forEach.call($('craftTabs').children, function (b, k) { b.classList.toggle('on', k === cat); });
     $('wbTag').textContent = me.wb ? 'Workbench ' + me.wb : '';
     var list = $('craftList'), ids = CATS[cat][1];
-    var key = cat + '|' + me.wb + '|' + ids.map(function (id) { var r = SF.RECIPE[id]; return r ? Object.keys(r.cost).map(function (k) { return countOf(k) >= r.cost[k] ? 1 : 0; }).join('') : ''; }).join(',');
+    var key = cat + '|' + me.wb + '|' + (me.bps || []).length + '|' + countOf('scrap') + '|' + ids.map(function (id) { var r = SF.RECIPE[id]; return r ? Object.keys(r.cost).map(function (k) { return countOf(k) >= r.cost[k] ? 1 : 0; }).join('') : ''; }).join(',');
     if (list._key !== key) {
       list._key = key; list.innerHTML = '';
       ids.forEach(function (id) {
         var r = SF.RECIPE[id]; if (!r) return;
         var ok = Object.keys(r.cost).every(function (k) { return countOf(k) >= r.cost[k]; }), lock = (me.wb || 0) < r.wb;
+        var known = SF.knows(me.bps, id), tech = SF.TECH_OF[id];
         var d = document.createElement('div'); d.className = 'rec' + (lock ? ' lock' : '');
         var cs = Object.keys(r.cost).map(function (k) { return '<span class="' + (countOf(k) >= r.cost[k] ? '' : 'no') + '">' + r.cost[k] + ' ' + I[k].n + '</span>'; }).join(', ');
         d.innerHTML = '<img src="' + R.icon(id) + '"><div><div class="nm">' + I[id].n + (r.qty > 1 ? ' ×' + r.qty : '') + '</div><div class="cs">' + cs + '</div>' + (r.wb ? '<div class="wb">Needs Workbench ' + r.wb + '</div>' : '') + '</div>';
-        var b = document.createElement('button'); b.textContent = 'Craft'; b.disabled = !ok || lock;
-        b.onclick = function (e) { G.send({ t: 'craft', id: id, n: e.shiftKey ? 5 : 1 }); G.sfx('ui'); };
+        var b = document.createElement('button');
+        if (!known) {
+          d.classList.add('lock'); d.style.opacity = 1;
+          d.querySelector('.cs').innerHTML = 'Blueprint: <b style="color:#ffd27f">' + tech.cost + ' scrap</b> at Workbench ' + tech.wb;
+          b.textContent = 'Learn'; b.style.background = '#2e6db4';
+          b.disabled = (me.wb || 0) < tech.wb || countOf('scrap') < tech.cost;
+          b.title = (me.wb || 0) < tech.wb ? 'Stand next to a Workbench Level ' + tech.wb : '';
+          b.onclick = function () { G.send({ t: 'learn', id: id }); G.sfx('ui'); };
+        } else {
+          b.textContent = 'Craft'; b.disabled = !ok || lock;
+          b.onclick = function (e) { G.send({ t: 'craft', id: id, n: e.shiftKey ? 5 : 1 }); G.sfx('ui'); };
+        }
         d.appendChild(b); list.appendChild(d);
       });
     }
@@ -211,7 +223,7 @@
 
   // ---------- tool bars (building plan / hammer) ----------
   U.piece = 'foundation'; U.htier = 'wood';
-  var PIECES = [['foundation', 'Foundation', '50 wood'], ['wall', 'Wall', '50 wood'], ['doorway', 'Doorway', '35 wood'], ['window', 'Window', '35 wood']];
+  var PIECES = [['foundation', 'Foundation', '50 wood'], ['wall', 'Wall', '50 wood'], ['doorway', 'Doorway', '35 wood'], ['window', 'Window', '35 wood'], ['low', 'Low Wall', '25 wood']];
   var HOPS = [['wood', 'Wood', '200 wood'], ['stone', 'Stone', '300 stones'], ['metal', 'Sheet Metal', '200 metal'], ['armored', 'Armored', '25 HQM'], ['repair', 'Repair', ''], ['demolish', 'Demolish', '']];
   U.renderToolbar = function () {
     var me = G.me, h = me && me.belt && me.belt[me.sel], bar = $('toolbar');
@@ -240,6 +252,7 @@
     $('hpTxt').textContent = me.hp; $('foodTxt').textContent = me.food;
     $('hpBar').querySelector('i').style.width = me.hp + '%'; $('foodBar').querySelector('i').style.width = me.food + '%';
     $('hpBar').classList.toggle('low', me.hp < 35); $('bleedTag').classList.toggle('on', !!me.bleed);
+    var sf = $('safeTag'); if (sf) { if (me.safe > 0 && !me.dead) { sf.classList.remove('hidden'); sf.textContent = 'Animals leave you alone: ' + Math.floor(me.safe / 60) + ':' + String(me.safe % 60).padStart(2, '0'); } else sf.classList.add('hidden'); }
     var pt = $('privTag');
     if (me.priv === 1) { pt.className = 'ok'; pt.textContent = 'Building allowed'; } else if (me.priv === 2) { pt.className = 'no'; pt.textContent = 'Building blocked'; } else pt.className = 'hidden';
   };
