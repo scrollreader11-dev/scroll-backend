@@ -381,12 +381,13 @@
     vb.forEach(function (b) { if (b.d && b.s) R.drawDoor(c, b, t); });
     // people
     var people = [];
-    ents.forEach(function (e) { if (e.id === myId || e.x == null || !visible(e.x, e.y, 80)) return; var inf = info.get(e.id); if (inf) { e.nick = inf.nick; e.look = inf.look; } people.push({ y: e.y, f: function () { R.drawAvatar(c, e, t); } }); });
+    ents.forEach(function (e) { if (e.id === myId || e.x == null || !visible(e.x, e.y, 80)) return; var inf = info.get(e.id); if (inf) { e.nick = inf.nick; e.look = inf.look; } var g0 = SF.ground(map, Math.floor(e.x / T), Math.floor(e.y / T)); e.wet = g0 === 0 ? 2 : g0 === 1 ? 1 : 0; people.push({ y: e.y, f: function () { R.drawAvatar(c, e, t); } }); });
     npcs.forEach(function (n) { if (n.x != null && visible(n.x, n.y, 80)) people.push({ y: n.y, f: function () { R.drawNpc(c, n, t); } }); });
     var me = G.me;
     if (me && !me.dead) {
       var inf2 = info.get(myId) || {};
       var mine = { id: myId, x: self.x + smooth.x - Math.cos(self.aim) * kick, y: self.y + smooth.y - Math.sin(self.aim) * kick, aim: self.aim, held: (heldItem() || {}).id, moving: selfEnt.moving, walk: selfEnt.walk, swing: selfEnt.swing, look: inf2.look, flash: selfEnt.flash };
+      var g1 = SF.ground(map, Math.floor(mine.x / T), Math.floor(mine.y / T)); mine.wet = g1 === 0 ? 2 : g1 === 1 ? 1 : 0;
       people.push({ y: mine.y, f: function () { R.drawAvatar(c, mine, t); } });
     }
     people.sort(function (a, b) { return a.y - b.y; }).forEach(function (p) { p.f(); });

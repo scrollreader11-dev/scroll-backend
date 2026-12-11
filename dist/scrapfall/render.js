@@ -335,6 +335,11 @@
     if (behind) drawHeld(c, e.held, e.x + ax * 6, handY + ay * 4, aim, e.swing || 0, t);
     try { if (A && A.drawGim) A.drawGim(c, e.x, e.y + 6, e.look || {}, { t: t + (e.id % 10), dir: dir, scale: sc, moving: e.moving, walk: e.walk || 0, side: ax }); else fallbackGuy(c, e.x, e.y, e); } catch (er) { fallbackGuy(c, e.x, e.y, e); }
     if (!behind) drawHeld(c, e.held, e.x + ax * 8, handY + ay * 6, aim, e.swing || 0, t);
+    if (e.wet) { // wading: water laps over the legs, with a ripple ring
+      c.save(); c.beginPath(); c.ellipse(e.x, e.y + 2, 26, 9, 0, 0, 7); c.clip(); c.restore();
+      c.fillStyle = e.wet === 2 ? 'rgba(31,104,168,.85)' : 'rgba(59,143,204,.7)'; c.beginPath(); c.ellipse(e.x, e.y + 4, 24, 10, 0, 0, 7); c.fill();
+      c.strokeStyle = 'rgba(220,240,255,' + (0.5 + Math.sin(t * 4 + e.id) * 0.25) + ')'; c.lineWidth = 2; c.beginPath(); c.ellipse(e.x, e.y + 2, 22 + Math.sin(t * 3) * 3, 8, 0, 0, 7); c.stroke();
+    }
     if (e.flash > 0) { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(255,220,120,' + e.flash * 4 + ')'; c.beginPath(); c.arc(e.x + ax * 52, handY + ay * 52, 10 + Math.random() * 6, 0, 7); c.fill(); c.restore(); }
   };
   function fallbackGuy(c, x, y, e) { c.beginPath(); c.arc(x, y - 16, 16, 0, 7); c.fillStyle = (e.look && e.look.body) || '#3fa9ff'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#1d1f22'; c.stroke(); }
