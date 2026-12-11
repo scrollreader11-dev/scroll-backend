@@ -1405,8 +1405,10 @@ const CRASH_K = 0.00014; // multiplier = e^(k * elapsedMs); ~2x at 5s, ~10x at ~
 function crashMultAt(ms) { return Math.max(1, Math.floor(Math.exp(CRASH_K * Math.max(0, ms)) * 100) / 100); }
 function rollCrashPoint() {
   const r = Math.random();
-  if (r < 0.03) return 1.00; // instant bust ~3% (the house edge)
-  const pt = 0.99 / (1 - r); // heavy-tailed; most rounds 1.1x–5x, rare big ones
+  // House edge 6%: the chance of reaching any multiplier m is 0.94 / m, so cashing out at any
+  // target returns 94% on average (it used to be 99%, which let players win far too often).
+  if (r < 0.06) return 1.00; // instant bust
+  const pt = 0.94 / (1 - r); // heavy-tailed; most rounds 1.1x–5x, rare big ones
   return Math.min(100, Math.max(1.01, Math.floor(pt * 100) / 100));   // tops out at 100x
 }
 
