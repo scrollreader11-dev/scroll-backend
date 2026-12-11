@@ -59,6 +59,9 @@ function blockOut(b) {
   if (b.f) o.f = [SF.TIERS.indexOf(b.f.tier), Math.ceil(b.f.hp)];
   if (b.s) o.s = [b.s.kind, SF.TIERS.indexOf(b.s.tier), Math.ceil(b.s.hp)];
   if (b.door) o.d = [b.door.type, Math.ceil(b.door.hp), b.door.open ? 1 : 0, b.door.lock ? 1 : 0];
+  if (b.c) o.c = [SF.TIERS.indexOf(b.c.tier), Math.ceil(b.c.hp)];
+  if (b.u) o.u = [b.u.kind, SF.TIERS.indexOf(b.u.tier), Math.ceil(b.u.hp)];
+  if (b.udoor) o.ud = [b.udoor.type, Math.ceil(b.udoor.hp), b.udoor.open ? 1 : 0, b.udoor.lock ? 1 : 0];
   return o;
 }
 function depOut(d) {
@@ -66,6 +69,7 @@ function depOut(d) {
   if (d.on) o.on = 1;
   if (d.type === 'bag') o.o = d.owner;
   if (d.lock) o.lk = d.lock.code ? 1 : 2;
+  if (d.z) o.z = 1;
   if (SF.DEPLOY[d.type] && SF.DEPLOY[d.type].hp) o.hp = Math.ceil(d.hp);
   return o;
 }
@@ -89,28 +93,38 @@ function delNode(n) {
 
 // ---------------- world queries ----------------
 const blockAt = (tx, ty) => W.blocks.get(SF.cellKey(tx, ty));
-function cellSolid(tx, ty) {
-  const b = blockAt(tx, ty); if (!b || !b.s) return false;
+// Two floors: z = 0 is the ground, z = 1 is the upper floor (ceilings). Structure and door
+// fields for each floor: ground uses b.s / b.door, upstairs uses b.u / b.udoor.
+const SK = (z) => (z ? 'u' : 's'), DK = (z) => (z ? 'udoor' : 'door');
+const upWalk = (b) => !!(b && (b.c || (b.s && b.s.kind === 'stairs')));
+function solidAt(z, tx, ty) {
+  const b = blockAt(tx, ty);
+  if (z) { if (!upWalk(b)) return true; if (!b.u) return false; if (b.u.kind === 'doorway') return !!(b.udoor && !b.udoor.open); return true; }
+  if (!b || !b.s || b.s.kind === 'stairs') return false;
   if (b.s.kind === 'doorway') return !!(b.door && !b.door.open);
-  return true; // wall, window
+  return true; // wall, window, low wall
 }
-function cellBlocksShot(tx, ty) {
-  const b = blockAt(tx, ty); if (!b || !b.s) return false;
-  if (b.s.kind === 'window' || b.s.kind === 'low') return false;
-  if (b.s.kind === 'doorway') return !!(b.door && !b.door.open);
+function shotBlockAt(z, tx, ty) {
+  const b = blockAt(tx, ty), st = b && b[SK(z)]; if (!st) return false;
+  if (st.kind === 'window' || st.kind === 'low' || st.kind === 'stairs') return false;
+  if (st.kind === 'doorway') return !!(b[DK(z)] && !b[DK(z)].open);
   return true;
 }
-const NODE_R = { tree: 13, stone: 24, metal: 24, sulfur: 24, barrel: 17, crate: 21, military: 22 };
-function circlesNear(x, y, r) {
-  const out = [], c0 = SF.chunkOf(x, y), cx = Math.floor(x / CH), cy = Math.floor(y / CH);
+const cellSolid = (tx, ty) => solidAt(0, tx, ty), cellBlocksShot = (tx, ty) => shotBlockAt(0, tx, ty);
+const ceilingAt = (x, y) => { const b = blockAt(Math.floor(x / T), Math.floor(y / T)); return !!(b && b.c); };
+const NODE_R = { tree: 13, stone: 24, metal: 24, sulfur: 24, barrel: 17, crate: 21, military: 22, airdrop: 26, helicrate: 24 };
+function circlesNear(x, y, r, z) {
+  const out = [], cx = Math.floor(x / CH), cy = Math.floor(y / CH); z = z || 0;
   for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
     const c = chunkIdx.get((cx + ox) * 64 + (cy + oy)); if (!c) continue;
-    for (const id of c.n) { const n = W.nodes.get(id); const nr = NODE_R[n.kind]; if (nr && dist2(n.x, n.y, x, y) < (r + nr) * (r + nr)) out.push({ x: n.x, y: n.y, r: nr, node: n }); }
-    for (const id of c.d) { const d = W.deps.get(id); const D = SF.DEPLOY[d.type]; if (D.solid && dist2(d.x, d.y, x, y) < (r + D.r) * (r + D.r)) out.push({ x: d.x, y: d.y, r: D.r, dep: d }); }
+    if (!z) for (const id of c.n) { const n = W.nodes.get(id); const nr = NODE_R[n.kind]; if (nr && dist2(n.x, n.y, x, y) < (r + nr) * (r + nr)) out.push({ x: n.x, y: n.y, r: nr, node: n }); }
+    for (const id of c.d) { const d = W.deps.get(id); if ((d.z || 0) !== z) continue; const D = SF.DEPLOY[d.type]; if (D.solid && dist2(d.x, d.y, x, y) < (r + D.r) * (r + D.r)) out.push({ x: d.x, y: d.y, r: D.r, dep: d }); }
   }
-  void c0; return out;
+  return out;
 }
-const PHYS = { solid: cellSolid, circles: circlesNear, ground: (tx, ty) => SF.ground(map, tx, ty) };
+const PHYS = { solid: cellSolid, circles: (x, y, r) => circlesNear(x, y, r, 0), ground: (tx, ty) => SF.ground(map, tx, ty) };
+const PHYS1 = { solid: (tx, ty) => solidAt(1, tx, ty), circles: (x, y, r) => circlesNear(x, y, r, 1), ground: () => SF.G.GRASS };
+const physOf = (z) => (z ? PHYS1 : PHYS);
 
 // Tool cupboards covering a point (cells within SF.PRIV).
 function tcsAt(x, y, extra) {
@@ -139,10 +153,18 @@ function rayCells(x0, y0, ang, maxD, test) {
   }
   return Infinity;
 }
-function los(ax, ay, bx, by) {
+function los(ax, ay, bx, by, z) {
   const d = Math.sqrt(dist2(ax, ay, bx, by)); if (d < 1) return true;
-  const r = rayCells(ax, ay, Math.atan2(by - ay, bx - ax), d - 2, cellBlocksShot);
+  const r = rayCells(ax, ay, Math.atan2(by - ay, bx - ax), d - 2, z ? (tx, ty) => shotBlockAt(1, tx, ty) : cellBlocksShot);
   return r === Infinity;
+}
+// Can someone at level za see / hit someone at level zb?
+function canReach(a, za, b, zb) {
+  za = za || 0; zb = zb || 0;
+  if (za === zb) return los(a.x, a.y, b.x, b.y, za);
+  const up = za ? a : b, down = za ? b : a;  // the person upstairs can see down to people out in the open, and the other way round
+  if (ceilingAt(down.x, down.y)) return false;
+  return los(up.x, up.y, down.x, down.y, 1);
 }
 
 // ---------------- inventory ----------------
@@ -225,7 +247,7 @@ function wildSpot(kinds, avoidMon) {
   }
   return null;
 }
-const QUOTA = { tree: 4200, stone: 700, metal: 560, sulfur: 460, hemp: 650, berry: 380, mushroom: 260, barrel: 420, crate: 80 };
+const QUOTA = { tree: 16500, stone: 2800, metal: 2200, sulfur: 1800, hemp: 2600, berry: 1500, mushroom: 1000, barrel: 1600, crate: 300 };
 function nodeKinds(kind) {
   const G = SF.G;
   return { tree: [G.FOREST, G.FOREST, G.FOREST, G.GRASS], stone: [G.ROCKY, G.ROCKY, G.GRASS, G.SAND], metal: [G.ROCKY, G.ROCKY, G.FOREST], sulfur: [G.ROCKY, G.GRASS], hemp: [G.GRASS, G.FOREST, G.GRASS], berry: [G.FOREST, G.GRASS], mushroom: [G.FOREST], barrel: [G.GRASS, G.SAND, G.ROCKY], crate: [G.GRASS, G.FOREST] }[kind];
@@ -288,12 +310,12 @@ function buildMonuments() {
 
 // ---------------- persistence ----------------
 function serialize() {
-  const o = { v: 1, mapN: SF.MAP, seed: W.seed, t0: W.t0, nextId: W.nextId, wipe: W.wipe, blocks: [...W.blocks.values()], deps: [...W.deps.values()], nodes: [...W.nodes.values()], players: [...W.players.values()].map((p) => { const q = { ...p }; delete q.id; delete q.invDirty; delete q.crafting; return q; }) };
+  const o = { v: 1, mapN: SF.MAP, nextWipe: W.nextWipe, bpKeep: W.bpKeep, seed: W.seed, t0: W.t0, nextId: W.nextId, wipe: W.wipe, blocks: [...W.blocks.values()], deps: [...W.deps.values()], nodes: [...W.nodes.values()], players: [...W.players.values()].map((p) => { const q = { ...p }; delete q.id; delete q.invDirty; delete q.crafting; return q; }) };
   return zlib.gzipSync(JSON.stringify(o));
 }
 function deserialize(buf) {
   const o = JSON.parse(zlib.gunzipSync(buf).toString('utf8'));
-  const w = freshWorld(o.seed); w.t0 = o.t0; w.nextId = o.nextId; w.wipe = o.wipe || o.t0; w.mapN = o.mapN || 176;
+  const w = freshWorld(o.seed); w.t0 = o.t0; w.nextId = o.nextId; w.wipe = o.wipe || o.t0; w.mapN = o.mapN || 176; w.nextWipe = o.nextWipe; w.bpKeep = o.bpKeep || {};
   for (const b of o.blocks) w.blocks.set(SF.cellKey(b.x, b.y), b);
   for (const d of o.deps) w.deps.set(d.id, d);
   for (const n of o.nodes) w.nodes.set(n.id, n);
@@ -311,9 +333,9 @@ async function load() {
   if (!w) { try { const s = await kvGet(KV_KEY); if (s) w = deserialize(Buffer.from(s, 'base64')); } catch (e) { console.log('scrapfall kv load failed:', e.message); } }
   startWorld(w);
 }
-function startWorld(w) {
+function startWorld(w, seed) {
   if (w && w.mapN && w.mapN !== SF.MAP) { console.log('scrapfall: map size changed, starting a fresh island'); w = null; }
-  W = w || freshWorld();
+  W = w || freshWorld(seed);
   W.mapN = SF.MAP;
   map = SF.genMap(W.seed);
   computeInland();
@@ -326,9 +348,42 @@ function startWorld(w) {
   console.log('scrapfall: world ready, seed', W.seed, 'blocks', W.blocks.size, 'nodes', W.nodes.size, 'players', W.players.size);
 }
 export function wipeScrapfall(seed) {
+  // Blueprints survive a map wipe (like Rust's weekly wipes); bases, items and the map don't.
+  const keep = {}; if (W) { Object.assign(keep, W.bpKeep || {}); for (const p of W.players.values()) if (p.bps && p.bps.length) keep[p.cid] = p.bps; }
   for (const c of conns) { try { c.ws.send(JSON.stringify({ t: 'wipe' })); c.ws.close(4100); } catch (e) {} }
-  startWorld(null); if (seed) { W.seed = seed; map = SF.genMap(seed); }
+  conns.clear();
+  startWorld(null, seed);
+  W.bpKeep = keep;
   const buf = saveDisk(); if (buf) saveKv(buf);
+}
+// ---------------- scheduled wipes: every Monday and Thursday at 5 pm US Central ----------------
+const WIPE_DAYS = [1, 4], WIPE_HOUR = 17, WIPE_TZ = 'America/Chicago';
+function tzParts(ts) {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: WIPE_TZ, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', weekday: 'short' });
+  const o = {}; for (const x of f.formatToParts(new Date(ts))) o[x.type] = x.value;
+  return { y: +o.year, m: +o.month, d: +o.day, h: +o.hour, mi: +o.minute, wd: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(o.weekday) };
+}
+function zonedToUtc(y, m, d, h) { // the UTC time when it's y-m-d h:00 in WIPE_TZ
+  let guess = Date.UTC(y, m - 1, d, h);
+  for (let i = 0; i < 3; i++) { const p = tzParts(guess); const diff = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi) - Date.UTC(y, m - 1, d, h); guess -= diff; }
+  return guess;
+}
+export function nextWipeAfter(ts) {
+  for (let k = 0; k < 9; k++) {
+    const p = tzParts(ts + k * 86400000); if (!WIPE_DAYS.includes(p.wd)) continue;
+    const at = zonedToUtc(p.y, p.m, p.d, WIPE_HOUR); if (at > ts + 60000) return at;
+  }
+  return ts + 3.5 * 86400000;
+}
+let wipeWarned = 0;
+function tickWipe(t) {
+  if (!W.nextWipe) W.nextWipe = nextWipeAfter(t);
+  const left = W.nextWipe - t;
+  for (const [mins, msg] of [[60, 'The island wipes in 1 hour.'], [10, 'The island wipes in 10 minutes. Stash nothing you want to keep, everything resets!'], [1, 'Wipe in 1 minute!']]) {
+    if (left <= mins * 60000 && wipeWarned > mins) { wipeWarned = mins; sysChat('⚠ ' + msg); }
+  }
+  if (left > 61 * 60000) wipeWarned = 999;
+  if (left <= 0) { sysChat('Wiping the island now. Fresh start!'); const nx = nextWipeAfter(t + 120000); setTimeout(() => { wipeScrapfall(); W.nextWipe = nx; wipeWarned = 999; }, 1500); W.nextWipe = nx; }
 }
 
 // ---------------- connections ----------------
@@ -345,12 +400,12 @@ function onConnect(ws, req) {
   const uname = req._auth && req._auth.username ? String(req._auth.username) : '';
   for (const o of [...conns]) if (o.cid === id.cid) { send(o, { t: 'err', code: 'replaced', msg: 'You opened Rust 2D in another tab.' }); try { o.ws.terminate(); } catch (e) {} dropConn(o); }
   let p = W.players.get(id.cid);
-  if (!p) { p = newPlayer(id.cid, id.nick); p.id = pidSeq++; W.players.set(id.cid, p); byPid.set(p.id, p); }
+  if (!p) { p = newPlayer(id.cid, id.nick); p.id = pidSeq++; if (W.bpKeep && W.bpKeep[id.cid]) p.bps = W.bpKeep[id.cid].slice(); W.players.set(id.cid, p); byPid.set(p.id, p); }
   p.nick = String(id.nick || p.nick || 'Survivor').slice(0, 20);
   p.sleep = false; p.invDirty = true; p.look = worldLook(id.cid);
   const c = { ws, cid: id.cid, p, owner: OWNERS.has(uname.toLowerCase()), subs: new Set(), inputs: [], fire: false, latch: false, aimD: 200, open: null, chat: {}, lastSnap: 0, seenPlayers: new Set(), tok: 60, tokAt: now() };
   conns.add(c);
-  send(c, { t: 'hello', you: p.id, seed: W.seed, t0: W.t0, day: SF.DAY_LEN, wipe: W.wipe, owner: c.owner, mons: map.mons, x: p.x, y: p.y });
+  send(c, { t: 'hello', you: p.id, seed: W.seed, t0: W.t0, day: SF.DAY_LEN, wipe: W.wipe, nextWipe: W.nextWipe || nextWipeAfter(now()), owner: c.owner, mons: map.mons, x: p.x, y: p.y });
   sendMe(c, true);
   subscribe(c, true);
   sysChat(p.nick + ' woke up on the island.');
@@ -434,10 +489,13 @@ function ownerCmd(c, text) {
   const [cmd, a, b] = text.split(/\s+/);
   if (cmd === '/give' && I[a]) { give(c.p, a, clamp(parseInt(b || '1', 10) || 1, 1, 10000)); return toast(c, 'Gave ' + a); }
   if (cmd === '/wipe' && a === 'yes') { sysChat('The island is being wiped. Fresh start!'); setTimeout(() => wipeScrapfall(), 1500); return; }
+  if (cmd === '/nextwipe') return toast(c, 'Next wipe: ' + new Date(W.nextWipe).toUTCString());
   if (cmd === '/wipe') return toast(c, 'Type /wipe yes to wipe the whole island (all bases and inventories).');
-  if (cmd === '/tp') { let x, y; const m = map.mons.find((q) => q.kind === (a === 'yard' ? 'scrapyard' : a)); if (m) { x = (m.x + m.w / 2) * T; y = (m.y - 2) * T; } else { x = (parseInt(a, 10) || 0) * T; y = (parseInt(b, 10) || 0) * T; } if (x > 0 && y > 0) { c.p.x = x; c.p.y = y; c.inputs = []; send(c, { t: 'tp', x, y }); subscribe(c, true); } return; }
+  if (cmd === '/tp') { let x, y; const m = map.mons.find((q) => q.kind === (a === 'yard' ? 'scrapyard' : a)); if (m) { x = (m.x + m.w / 2) * T; y = (m.y - 2) * T; } else { x = ((parseInt(a, 10) || 0) + 0.5) * T; y = ((parseInt(b, 10) || 0) + 0.5) * T; } if (x > 0 && y > 0) { c.p.x = x; c.p.y = y; c.inputs = []; send(c, { t: 'tp', x, y }); subscribe(c, true); } return; }
   if (cmd === '/stats') { const k = {}; for (const n of npcs.values()) k[n.kind] = (k[n.kind] || 0) + 1; return toast(c, 'tick ' + scrapfallTickMs() + 'ms, nodes ' + W.nodes.size + ', mobs ' + JSON.stringify(k)); }
   if (cmd === '/spawn' && NPC[a]) { for (let i = 0; i < clamp(parseInt(b || '1', 10) || 1, 1, 10); i++) addMob(a, c.p.x + 120 + rnd() * 120, c.p.y + (rnd() - 0.5) * 200); return; }
+  if (cmd === '/drop') { startAirdrop(a === 'here' ? { x: c.p.x + 200, y: c.p.y } : null); return; }
+  if (cmd === '/heli') { startHeli(); if (a === 'here') { heli.x = c.p.x - 900; heli.y = c.p.y; } return; }
   if (cmd === '/god') { c.p.god = !c.p.god; return toast(c, c.p.god ? 'God mode on.' : 'God mode off.'); }
   if (cmd === '/day') { W.t0 = now() - SF.DAY_LEN * 0.25; for (const o of conns) send(o, { t: 'time', t0: W.t0 }); return; }
   if (cmd === '/night') { W.t0 = now() - SF.DAY_LEN * 0.8; for (const o of conns) send(o, { t: 'time', t0: W.t0 }); return; }
@@ -490,7 +548,7 @@ function moveItem(c, m) {
   const a = invOf(c, m.a), b = invOf(c, m.b); if (!a || !b) return;
   const i = m.i | 0, j = m.j | 0; if (i < 0 || i >= a.length) return;
   const s = a[i]; if (!s) return;
-  if (m.b === 'c') { const o = openObj(c); if (o && (o.kind === 'crate' || o.kind === 'military')) return; } // can't put into loot crates
+  if (m.b === 'c') { const o = openObj(c); if (o && (o.kind === 'crate' || o.kind === 'military' || o.kind === 'airdrop' || o.kind === 'helicrate')) return; } // can't put into loot crates
   if (m.b === 'w') { const slot = I[s.id].slot; if (I[s.id].k !== 'wear') return; const tgt = slot; if (b[tgt]) { const sw = b[tgt]; b[tgt] = s; a[i] = sw && (m.a !== 'w') ? sw : null; if (sw && m.a === 'w') a[i] = sw; } else { b[tgt] = s; a[i] = null; } c.p.invDirty = true; afterContainerChange(c); return; }
   if (m.a === 'w' && b === a) return;
   if (j === -1) { // quick move: send to first fitting slot
@@ -508,7 +566,8 @@ function moveItem(c, m) {
 function afterContainerChange(c) {
   const o = openObj(c); if (!o) return;
   for (const x of conns) if (x.open === c.open) sendOpen(x);
-  if (o.kind && (o.kind === 'crate' || o.kind === 'military') && o.inv.every((s) => !s)) { delNode(o); o.respawn = now() + 6 * 60000; respawnQueue.push({ kind: o.kind, x: o.x, y: o.y, at: now() + (o.kind === 'military' ? 9 : 6) * 60000 }); }
+  if (o.kind && (o.kind === 'airdrop' || o.kind === 'helicrate') && o.inv.every((s) => !s)) delNode(o);
+  else if (o.kind && (o.kind === 'crate' || o.kind === 'military') && o.inv.every((s) => !s)) { delNode(o); o.respawn = now() + 6 * 60000; respawnQueue.push({ kind: o.kind, x: o.x, y: o.y, at: now() + (o.kind === 'military' ? 9 : 6) * 60000 }); }
   if (o.type === 'stash' && o.inv.every((s) => !s)) delDep(o);
   dirty = true;
 }
@@ -542,10 +601,10 @@ function useMed(p, inv, i) {
 }
 
 // ---------------- building ----------------
-const PIECE_COST = { foundation: { wood: 50 }, wall: { wood: 50 }, doorway: { wood: 35 }, window: { wood: 35 }, low: { wood: 25 } };
+const PIECE_COST = { foundation: { wood: 50 }, wall: { wood: 50 }, doorway: { wood: 35 }, window: { wood: 35 }, low: { wood: 25 }, ceiling: { wood: 50 }, stairs: { wood: 50 } };
 function reachOk(p, x, y, r) { return dist2(p.x, p.y, x, y) <= (r || 4.5 * T) * (r || 4.5 * T); }
-function playerInCell(tx, ty) {
-  for (const q of byPid.values()) { if (q.dead) continue; const cx = clamp(q.x, tx * T, tx * T + T), cy = clamp(q.y, ty * T, ty * T + T); if (dist2(cx, cy, q.x, q.y) < SF.PR * SF.PR) return true; }
+function playerInCell(tx, ty, z) {
+  for (const q of byPid.values()) { if (q.dead || (z != null && (q.z || 0) !== z)) continue; const cx = clamp(q.x, tx * T, tx * T + T), cy = clamp(q.y, ty * T, ty * T + T); if (dist2(cx, cy, q.x, q.y) < SF.PR * SF.PR) return true; }
   for (const n of npcs.values()) { const cx = clamp(n.x, tx * T, tx * T + T), cy = clamp(n.y, ty * T, ty * T + T); if (dist2(cx, cy, n.x, n.y) < SF.PR * SF.PR) return true; }
   return false;
 }
@@ -555,26 +614,54 @@ function cellFree(tx, ty) {
   for (const n of W.nodes.values()) if ((n.kind === 'hemp' || n.kind === 'berry') && n.x >= tx * T && n.x < tx * T + T && n.y >= ty * T && n.y < ty * T + T) return false;
   return true;
 }
+function supportsCeiling(tx, ty) {
+  const b = blockAt(tx, ty); if (!b || !b.f) return false;
+  if (b.s && b.s.kind !== 'stairs') return true;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nb = blockAt(tx + dx, ty + dy); if (nb && (nb.c || (nb.s && nb.s.kind !== 'stairs' && nb.s.kind !== 'low'))) return true; }
+  return false;
+}
 function build(c, m) {
   const p = c.p, h = held(p); if (!h || h.id !== 'plan') return;
   const piece = String(m.piece), tx = m.x | 0, ty = m.y | 0; if (!PIECE_COST[piece]) return;
   if (tx < 1 || ty < 1 || tx >= N - 1 || ty >= N - 1) return;
-  const cx = tx * T + T / 2, cy = ty * T + T / 2;
+  const cx = tx * T + T / 2, cy = ty * T + T / 2, z = p.z || 0;
   if (!reachOk(p, cx, cy)) return toast(c, 'Too far away.');
   if (blockedByPriv(p.cid, cx, cy)) return toast(c, 'Building blocked: someone else\'s Tool Cupboard covers this area.');
   if (inMonument(tx, ty, 2)) return toast(c, 'You can\'t build at a monument.');
   const g = SF.ground(map, tx, ty); if (g <= SF.G.SHALLOW) return toast(c, 'You can\'t build on water.');
   let b = blockAt(tx, ty);
+  const cost = PIECE_COST[piece], costTxt = 'You need ' + cost.wood + ' wood.';
   if (piece === 'foundation') {
+    if (z) return toast(c, 'Foundations go on the ground.');
     if (b) return toast(c, 'There\'s already something built here.');
     if (!cellFree(tx, ty)) return toast(c, 'Something is in the way.');
-    if (!pay(p, PIECE_COST.foundation)) return toast(c, 'You need 50 wood.');
+    if (!pay(p, cost)) return toast(c, costTxt);
     setBlock({ x: tx, y: ty, f: { tier: 'twig', hp: SF.TIER.twig.hp, at: now() }, s: null, owner: p.cid, at: now() });
+  } else if (piece === 'ceiling') {
+    if (!b || !b.f) return toast(c, 'A ceiling needs a foundation under it.');
+    if (b.c) return toast(c, 'There\'s already a ceiling here.');
+    if (b.s && b.s.kind === 'stairs') return toast(c, 'Leave the stairs open so people can climb up.');
+    if (!supportsCeiling(tx, ty)) return toast(c, 'A ceiling needs a wall under it or next to it.');
+    if (!pay(p, cost)) return toast(c, costTxt);
+    b.c = { tier: 'twig', hp: SF.TIER.twig.hp, at: now() }; updBlock(b);
+  } else if (piece === 'stairs') {
+    if (z) return toast(c, 'Build stairs on the ground floor.');
+    if (!b || !b.f) return toast(c, 'Place a foundation first.');
+    if (b.s) return toast(c, 'There\'s already a ' + b.s.kind + ' here.');
+    if (b.c) return toast(c, 'Stairs need an open space above them (no ceiling).');
+    if (!pay(p, cost)) return toast(c, costTxt);
+    b.s = { kind: 'stairs', tier: 'twig', hp: SF.TIER.twig.hp, at: now() }; updBlock(b);
+  } else if (z) { // upstairs walls
+    if (!b || !b.c) return toast(c, 'Place a ceiling first.');
+    if (b.u) return toast(c, 'There\'s already a ' + b.u.kind + ' here.');
+    if (playerInCell(tx, ty, 1)) return toast(c, 'Someone is standing there.');
+    if (!pay(p, cost)) return toast(c, costTxt);
+    b.u = { kind: piece, tier: 'twig', hp: SF.TIER.twig.hp, at: now() }; updBlock(b);
   } else {
     if (!b || !b.f) return toast(c, 'Place a foundation first.');
     if (b.s) return toast(c, 'There\'s already a ' + b.s.kind + ' here.');
-    if (playerInCell(tx, ty)) return toast(c, 'Someone is standing there.');
-    if (!pay(p, PIECE_COST[piece])) return toast(c, 'You need ' + PIECE_COST[piece].wood + ' wood.');
+    if (playerInCell(tx, ty, 0)) return toast(c, 'Someone is standing there.');
+    if (!pay(p, cost)) return toast(c, costTxt);
     b.s = { kind: piece, tier: 'twig', hp: SF.TIER.twig.hp, at: now() }; b.owner = b.owner || p.cid; updBlock(b);
   }
   fx(cx, cy, 'build');
@@ -582,15 +669,15 @@ function build(c, m) {
 function hammer(c, m) {
   const p = c.p, h = held(p); if (!h || h.id !== 'hammer') return;
   const tx = m.x | 0, ty = m.y | 0, b = blockAt(tx, ty); if (!b || b.mon) return;
-  const cx = tx * T + T / 2, cy = ty * T + T / 2; if (!reachOk(p, cx, cy, 3.5 * T)) return toast(c, 'Too far away.');
+  const cx = tx * T + T / 2, cy = ty * T + T / 2, z = p.z || 0; if (!reachOk(p, cx, cy, 3.5 * T)) return toast(c, 'Too far away.');
   if (!privileged(p.cid, cx, cy)) return toast(c, 'You need building privilege here.');
-  const part = b.s || b.f; if (!part) return;
+  // which piece: upstairs works on the upper wall then the ceiling; downstairs on the wall then the foundation
+  const order = z ? ['u', 'c'] : ['s', 'f'], key = m.floor ? order.find((k) => k === order[1] && b[k]) || order.find((k) => b[k]) : order.find((k) => b[k]);
+  const part = key && b[key]; if (!part) return;
   const op = String(m.op);
   if (op === 'demolish') {
     if (now() - (part.at || 0) > 10 * 60000 && part.tier !== 'twig') return toast(c, 'You can only demolish pieces within 10 minutes of building or upgrading them.');
-    if (b.s) { if (b.door) { give(p, Object.keys(I).find((k) => I[k].door === b.door.type), 1); b.door = null; } b.s = null; updBlock(b); }
-    else { delBlock(b); }
-    fx(cx, cy, 'break', 'wood'); return;
+    breakPart(b, key, p); fx(cx, cy, 'break', 'wood'); return;
   }
   if (op === 'repair') {
     const max = SF.TIER[part.tier].hp; if (part.hp >= max) return toast(c, 'Already at full health.');
@@ -599,14 +686,29 @@ function hammer(c, m) {
     if (!pay(p, SF.TIER[part.tier].cost, frac)) return toast(c, 'Not enough resources to repair.');
     part.hp = max; updBlock(b); fx(cx, cy, 'build'); return;
   }
-  if (op === 'rotate') return;
   const ti = SF.TIERS.indexOf(op); if (ti < 1) return;
-  const target = b.s && !m.floor ? b.s : b.f; if (!target) return;
-  if (SF.TIERS.indexOf(target.tier) >= ti) return toast(c, 'Already ' + SF.TIER[target.tier].n + ' or better.');
+  if (SF.TIERS.indexOf(part.tier) >= ti) return toast(c, 'Already ' + SF.TIER[part.tier].n + ' or better.');
   if (!pay(p, SF.TIER[op].cost)) { const k = Object.keys(SF.TIER[op].cost)[0]; return toast(c, 'You need ' + SF.TIER[op].cost[k] + ' ' + I[k].n + '.'); }
-  target.tier = op; target.hp = SF.TIER[op].hp; target.at = now(); updBlock(b);
+  part.tier = op; part.hp = SF.TIER[op].hp; part.at = now(); updBlock(b);
   fx(cx, cy, 'upgrade', op);
 }
+// Remove one piece and anything that depended on it.
+function breakPart(b, key, refundTo) {
+  const doorKey = key === 'u' ? 'udoor' : key === 's' ? 'door' : null;
+  if (refundTo && doorKey && b[doorKey]) give(refundTo, Object.keys(I).find((k) => I[k].door === b[doorKey].type), 1);
+  if (key === 's') { b.s = null; b.door = null; }
+  else if (key === 'u') { b.u = null; b.udoor = null; }
+  else if (key === 'c') { b.c = null; b.u = null; b.udoor = null; dropUpstairs(b); }
+  else { dropUpstairs(b); delBlock(b); return; }
+  updBlock(b);
+}
+// Things standing on a ceiling that's gone fall down.
+function dropUpstairs(b) {
+  const x0 = b.x * T, y0 = b.y * T;
+  for (const d of [...W.deps.values()]) if (d.z && d.x >= x0 && d.x < x0 + T && d.y >= y0 && d.y < y0 + T) { if (d.inv) dropStash(d.x, d.y, d.inv.filter(Boolean)); delDep(d); }
+  for (const q of byPid.values()) if ((q.z || 0) === 1 && q.x >= x0 && q.x < x0 + T && q.y >= y0 && q.y < y0 + T) fall(q);
+}
+function fall(q) { q.z = 0; q.invDirty = true; fx(q.x, q.y, 'fall'); damagePlayer(q, 12, null, 'fall'); for (const c of conns) if (c.p === q) { c.inputs = []; send(c, { t: 'tp', x: q.x, y: q.y, z: 0 }); } }
 function place(c, m) {
   const p = c.p, h = held(p); if (!h) return; const it = I[h.id];
   const x = +m.x, y = +m.y; if (!isFinite(x) || !isFinite(y)) return;
@@ -622,19 +724,20 @@ function place(c, m) {
       h.q--; if (h.q <= 0) p.belt[p.sel] = null; p.invDirty = true; send(c, { t: 'setcode', dep: best.id }); fx(best.x, best.y, 'build'); return;
     }
   }
+  const z = p.z || 0, sk = SK(z), dk = DK(z);
   if (it.k === 'door' || it.k === 'lock') {
-    const b = blockAt(tx, ty); if (!b || !b.s || b.s.kind !== 'doorway') return toast(c, it.k === 'lock' ? 'Put it on a door, box or Tool Cupboard.' : 'Place it on a doorway.');
+    const b = blockAt(tx, ty); if (!b || !b[sk] || b[sk].kind !== 'doorway') return toast(c, it.k === 'lock' ? 'Put it on a door, box or Tool Cupboard.' : 'Place it on a doorway.');
     if (!reachOk(p, tx * T + T / 2, ty * T + T / 2, 3.5 * T)) return toast(c, 'Too far away.');
     if (!privileged(p.cid, x, y)) return toast(c, 'You need building privilege here.');
     if (it.k === 'door') {
-      if (b.door) return toast(c, 'There\'s already a door here.');
-      if (playerInCell(tx, ty)) return toast(c, 'Someone is standing in the doorway.');
-      b.door = { type: it.door, hp: SF.DOOR[it.door].hp, open: false, lock: null, owner: p.cid };
+      if (b[dk]) return toast(c, 'There\'s already a door here.');
+      if (playerInCell(tx, ty, z)) return toast(c, 'Someone is standing in the doorway.');
+      b[dk] = { type: it.door, hp: SF.DOOR[it.door].hp, open: false, lock: null, owner: p.cid };
     } else {
-      if (!b.door) return toast(c, 'Put a door in first.');
-      if (b.door.lock) return toast(c, 'This door already has a lock.');
-      b.door.lock = { code: '', auth: [p.cid], owner: p.cid };
-      send(c, { t: 'setcode', x: tx, y: ty });
+      if (!b[dk]) return toast(c, 'Put a door in first.');
+      if (b[dk].lock) return toast(c, 'This door already has a lock.');
+      b[dk].lock = { code: '', auth: [p.cid], owner: p.cid };
+      send(c, { t: 'setcode', x: tx, y: ty, z });
     }
     h.q--; if (h.q <= 0) p.belt[p.sel] = null; p.invDirty = true; updBlock(b); fx(x, y, 'build'); return;
   }
@@ -642,18 +745,20 @@ function place(c, m) {
   const D = SF.DEPLOY[it.dep];
   if (!reachOk(p, x, y, 3.5 * T)) return toast(c, 'Too far away.');
   const g = SF.ground(map, tx, ty); if (g <= SF.G.SHALLOW) return toast(c, 'Not on water.');
-  if (cellSolid(tx, ty)) return toast(c, 'Something is in the way.');
-  if (circlesNear(x, y, D.r).length) return toast(c, 'Something is in the way.');
+  if (solidAt(z, tx, ty) || (!z && blockAt(tx, ty) && blockAt(tx, ty).s && blockAt(tx, ty).s.kind === 'stairs')) return toast(c, 'Something is in the way.');
+  if (circlesNear(x, y, D.r, z).length) return toast(c, 'Something is in the way.');
   if (inMonument(tx, ty, 1)) return toast(c, 'Not at a monument.');
   for (const q of byPid.values()) if (!q.dead && dist2(q.x, q.y, x, y) < (SF.PR + D.r) * (SF.PR + D.r) && D.solid) return toast(c, 'Someone is standing there.');
   if (it.dep === 'tc') {
-    const b = blockAt(tx, ty); if (!b || !b.f) return toast(c, 'A Tool Cupboard must go on a foundation.');
+    const b = blockAt(tx, ty); if (!b || !(z ? b.c : b.f)) return toast(c, 'A Tool Cupboard must go on a foundation or ceiling.');
     if (tcsAt(x, y, 2).some((d) => !d.auth.includes(p.cid))) return toast(c, 'Too close to someone else\'s Tool Cupboard.');
     if (tcsAt(x, y).length) return toast(c, 'There\'s already a Tool Cupboard covering this area.');
   } else if (blockedByPriv(p.cid, x, y)) return toast(c, 'Building blocked: someone else\'s Tool Cupboard covers this area.');
-  const d = { id: newId(), type: it.dep, x, y, rot: 0, hp: D.hp, owner: p.cid, at: now() };
+  const d = { id: newId(), type: it.dep, x, y, rot: Math.round((p.aim || 0) * 100) / 100, hp: D.hp, owner: p.cid, at: now() };
+  if (z) d.z = 1;
   if (D.slots) d.inv = mkInv(D.slots);
   if (it.dep === 'tc') d.auth = [p.cid];
+  if (it.dep === 'turret') d.on = true;
   addDep(d);
   h.q--; if (h.q <= 0) p.belt[p.sel] = null; p.invDirty = true; fx(x, y, 'build');
 }
@@ -661,28 +766,36 @@ function place(c, m) {
 // ---------------- interacting ----------------
 function use(c, m) {
   const p = c.p;
+  if (m.stairs) { // go up or down
+    const tx = Math.floor(p.x / T), ty = Math.floor(p.y / T), b = blockAt(tx, ty);
+    if (!b || !b.s || b.s.kind !== 'stairs') return toast(c, 'Stand on the stairs.');
+    p.z = p.z ? 0 : 1; p.invDirty = true; c.inputs = []; send(c, { t: 'tp', x: p.x, y: p.y, z: p.z }); fx(p.x, p.y, 'stairs'); return;
+  }
   if (m.door) { // doors and code locks
-    const tx = m.x | 0, ty = m.y | 0, b = blockAt(tx, ty); if (!b || !b.door) return;
+    const z = p.z || 0, dk = DK(z);
+    const tx = m.x | 0, ty = m.y | 0, b = blockAt(tx, ty); if (!b || !b[dk]) return;
+    const door = b[dk];
     if (!reachOk(p, tx * T + T / 2, ty * T + T / 2, 2.4 * T)) return;
-    const L = b.door.lock;
-    if (L && L.code && !L.auth.includes(p.cid)) return send(c, { t: 'askcode', x: tx, y: ty });
-    if (L && !L.code && L.owner === p.cid) return send(c, { t: 'setcode', x: tx, y: ty });
-    if (b.door.open && playerInCell(tx, ty)) { b.door.open = true; return toast(c, 'Something is blocking the door.'); }
-    b.door.open = !b.door.open; updBlock(b); fx(tx * T + T / 2, ty * T + T / 2, b.door.open ? 'dopen' : 'dclose'); return;
+    const L = door.lock;
+    if (L && L.code && !L.auth.includes(p.cid)) return send(c, { t: 'askcode', x: tx, y: ty, z });
+    if (L && !L.code && L.owner === p.cid) return send(c, { t: 'setcode', x: tx, y: ty, z });
+    if (door.open && playerInCell(tx, ty, z)) { return toast(c, 'Something is blocking the door.'); }
+    door.open = !door.open; updBlock(b); fx(tx * T + T / 2, ty * T + T / 2, door.open ? 'dopen' : 'dclose'); return;
   }
   if (m.node != null) {
     const n = W.nodes.get(m.node | 0); if (!n || !reachOk(p, n.x, n.y, 100)) return;
     if (n.kind === 'hemp') { give(p, 'cloth', 10 + Math.floor(rnd() * 5)); delNode(n); respawnQueue.push({ kind: 'hemp', at: now() + 4 * 60000 }); fx(n.x, n.y, 'pick'); return; }
     if (n.kind === 'berry') { give(p, 'berries', 2 + Math.floor(rnd() * 3)); delNode(n); respawnQueue.push({ kind: 'berry', at: now() + 5 * 60000 }); fx(n.x, n.y, 'pick'); return; }
     if (n.kind === 'mushroom') { give(p, 'mushroom', 1 + Math.floor(rnd() * 2)); delNode(n); respawnQueue.push({ kind: 'mushroom', at: now() + 5 * 60000 }); fx(n.x, n.y, 'pick'); return; }
-    if (n.kind === 'crate' || n.kind === 'military') { c.open = 'n' + n.id; sendOpen(c); return; }
+    if (n.kind === 'crate' || n.kind === 'military' || n.kind === 'airdrop' || n.kind === 'helicrate') { c.open = 'n' + n.id; sendOpen(c); return; }
     return;
   }
   if (m.dep != null) {
-    const d = W.deps.get(m.dep | 0); if (!d || !reachOk(p, d.x, d.y, 110)) return;
+    const d = W.deps.get(m.dep | 0); if (!d || !reachOk(p, d.x, d.y, 110) || (d.z || 0) !== (p.z || 0)) return;
     if (d.lock && d.lock.code && !d.lock.auth.includes(p.cid)) return send(c, { t: 'askcode', dep: d.id });
     if (d.lock && !d.lock.code && d.lock.owner === p.cid) return send(c, { t: 'setcode', dep: d.id });
     if (d.type === 'tc') { if (!d.auth.includes(p.cid)) return send(c, { t: 'tcask', id: d.id }); c.open = d.id; sendOpen(c); return; }
+    if ((d.type === 'turret' || d.type === 'gtrap') && !friendly(d, p)) return toast(c, 'You\'re not authorized on this. Get on the Tool Cupboard first.');
     if (d.type === 'bag') { if (d.owner === p.cid) toast(c, 'This is your sleeping bag. You can respawn here.'); else { d.owner = p.cid; toast(c, 'You now own this sleeping bag.'); updDep(d); } return; }
     if (SF.DEPLOY[d.type].slots) {
       if (d.type !== 'stash' && d.type !== 'recycler' && blockedByPriv(p.cid, d.x, d.y) && d.lockedBy && false) return;
@@ -714,15 +827,15 @@ function codeLock(c, m) {
     else { toast(c, 'Wrong code.'); fx(d.x, d.y, 'denied'); if (c.codeTries >= 3) { p.hp -= 5; fx(p.x, p.y, 'zap'); } }
     dirty = true; return;
   }
-  const tx = m.x | 0, ty = m.y | 0, b = blockAt(tx, ty); if (!b || !b.door || !b.door.lock) return;
+  const dk = DK(p.z || 0), tx = m.x | 0, ty = m.y | 0, b = blockAt(tx, ty); if (!b || !b[dk] || !b[dk].lock) return;
   if (!reachOk(p, tx * T + T / 2, ty * T + T / 2, 2.6 * T)) return;
-  const L = b.door.lock, code = String(m.code || '').replace(/\D/g, '').slice(0, 4);
+  const L = b[dk].lock, code = String(m.code || '').replace(/\D/g, '').slice(0, 4);
   if (code.length !== 4) return toast(c, 'Codes are 4 digits.');
   if (m.set) { if (L.owner !== p.cid && !L.auth.includes(p.cid)) return; L.code = code; L.auth = [p.cid]; toast(c, 'Code set. Only people who know it can open this door.'); updBlock(b); return; }
   c.codeTries = (c.codeTries || 0) + 1;
   if (c.codeTries > 5 && now() - (c.codeAt || 0) < 30000) return toast(c, 'Too many wrong codes. Wait a bit.');
   c.codeAt = now();
-  if (code === L.code) { L.auth.push(p.cid); c.codeTries = 0; b.door.open = true; updBlock(b); fx(tx * T + 32, ty * T + 32, 'dopen'); toast(c, 'Code accepted.'); }
+  if (code === L.code) { L.auth.push(p.cid); c.codeTries = 0; b[dk].open = true; updBlock(b); fx(tx * T + 32, ty * T + 32, 'dopen'); toast(c, 'Code accepted.'); }
   else { toast(c, 'Wrong code.'); fx(tx * T + 32, ty * T + 32, 'denied'); if (c.codeTries >= 3) { p.hp -= 5; fx(p.x, p.y, 'zap'); } }
 }
 function tcAction(c, m) {
@@ -734,6 +847,7 @@ function tcAction(c, m) {
 }
 function toggle(c, m) {
   const o = openObj(c); if (!o || o.type == null) return;
+  if (o.type === 'turret') { if (!friendly(o, c.p)) return; o.on = !o.on; updDep(o); sendOpen(c); return; }
   if (o.type === 'furnace' || o.type === 'campfire' || o.type === 'recycler') {
     if (!o.on && o.type !== 'recycler' && !o.inv.some((s) => s && s.id === 'wood')) return toast(c, 'Add wood to burn.');
     o.on = !o.on; updDep(o); sendOpen(c);
@@ -784,9 +898,9 @@ function respawn(c, bagId) {
   let x, y;
   if (bagId) { const b = W.deps.get(bagId | 0); if (!b || b.type !== 'bag' || b.owner !== p.cid) return; if ((b.cd || 0) > now()) return toast(c, 'That bag is on cooldown.'); b.cd = now() + 5 * 60000; x = b.x; y = b.y; }
   else { const s = beachSpot(); x = s.x; y = s.y; }
-  p.x = x; p.y = y; p.hp = 60; p.food = Math.max(p.food, 50); p.dead = false; p.sel = 0; p.bleed = 0; p.safeUntil = now() + 3 * 60000;
+  p.x = x; p.y = y; p.z = 0; p.hp = 60; p.food = Math.max(p.food, 50); p.dead = false; p.sel = 0; p.bleed = 0; p.safeUntil = now() + 3 * 60000;
   p.belt[0] = { id: 'rock', q: 1 }; p.belt[1] = { id: 'torch', q: 1 }; p.invDirty = true;
-  c.inputs = []; send(c, { t: 'tp', x, y });
+  c.inputs = []; send(c, { t: 'tp', x, y, z: 0 });
   subscribe(c, true); sendMe(c, true);
 }
 // melee & tools
@@ -797,11 +911,12 @@ function swing(p, it) {
   // players / npcs first
   let best = null, bd = 1e9;
   const inArc = (x, y, rr) => { const d2 = dist2(p.x, p.y, x, y); if (d2 > (r + rr) * (r + rr)) return -1; let da = Math.atan2(y - p.y, x - p.x) - a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < 0.9 ? d2 : -1; };
-  for (const q of byPid.values()) { if (q === p || q.dead) continue; const d = inArc(q.x, q.y, SF.PR); if (d >= 0 && d < bd && los(p.x, p.y, q.x, q.y)) { best = { q }; bd = d; } }
-  for (const n of npcs.values()) { const d = inArc(n.x, n.y, SF.PR); if (d >= 0 && d < bd) { best = { n }; bd = d; } }
+  const pz = p.z || 0;
+  for (const q of byPid.values()) { if (q === p || q.dead || (q.z || 0) !== pz) continue; const d = inArc(q.x, q.y, SF.PR); if (d >= 0 && d < bd && los(p.x, p.y, q.x, q.y, pz)) { best = { q }; bd = d; } }
+  if (!pz) for (const n of npcs.values()) { if (n.kind === 'heli') continue; const d = inArc(n.x, n.y, SF.PR); if (d >= 0 && d < bd) { best = { n }; bd = d; } }
   if (best) { if (best.q) damagePlayer(best.q, it.dmg, p, 'melee'); else damageNpc(best.n, it.dmg, p); return; }
   // resource nodes
-  for (const cc of circlesNear(hx, hy, 30)) {
+  for (const cc of circlesNear(hx, hy, 30, pz)) {
     if (cc.node) { const d = inArc(cc.x, cc.y, cc.r); if (d >= 0 && d < bd) { best = { node: cc.node }; bd = d; } }
     if (cc.dep && !cc.dep.fixed) { const d = inArc(cc.x, cc.y, cc.r); if (d >= 0 && d < bd) { best = { dep: cc.dep }; bd = d; } }
   }
@@ -812,12 +927,13 @@ function swing(p, it) {
   const b = blockAt(tx, ty);
   if (b && !b.mon) {
     if (it.k === 'hammer') return; // hammers don't hurt buildings
-    meleeBlock(b, it, p);
+    meleeBlock(b, it, p, pz);
   }
 }
-function meleeBlock(b, it, p) {
-  const part = b.door && !b.door.open ? 'door' : b.s ? 's' : b.f ? 'f' : null; if (!part) return;
-  if (part === 'door') { const dmg = b.door.type === 'wood' ? it.dmg * 0.12 : 0; if (!dmg) return fx(b.x * T + 32, b.y * T + 32, 'clank'); hitDoor(b, dmg, p); return; }
+function meleeBlock(b, it, p, z) {
+  const sk = SK(z), dk = DK(z), floorKey = z ? 'c' : 'f';
+  const part = b[dk] && !b[dk].open ? 'door' : b[sk] && b[sk].kind !== 'stairs' ? sk : b[floorKey] && !z ? floorKey : null; if (!part) return;
+  if (part === 'door') { const dmg = b[dk].type === 'wood' ? it.dmg * 0.12 : 0; if (!dmg) return fx(b.x * T + 32, b.y * T + 32, 'clank'); hitDoor(b, dmg, p, false, dk); return; }
   const pc = b[part], mult = { twig: 1, wood: 0.12, stone: it.soft ? 0.025 * it.soft : 0, metal: 0, armored: 0 }[pc.tier];
   if (!mult) return fx(b.x * T + 32, b.y * T + 32, 'clank');
   hitPiece(b, part, it.dmg * mult, p);
@@ -848,15 +964,15 @@ function hitPiece(b, part, dmg, by, boom) {
   if (boom) raidAlert(cx, cy, by);
   if (pc.hp <= 0) {
     fx(cx, cy, 'break', pc.tier);
-    if (part === 's') { b.s = null; b.door = null; updBlock(b); }
-    else delBlock(b);
+    breakPart(b, part, null);
   } else updBlock(b);
 }
-function hitDoor(b, dmg, by, boom) {
-  b.door.hp -= dmg; const cx = b.x * T + T / 2, cy = b.y * T + T / 2;
+function hitDoor(b, dmg, by, boom, dk) {
+  dk = dk || 'door'; const door = b[dk]; if (!door) return;
+  door.hp -= dmg; const cx = b.x * T + T / 2, cy = b.y * T + T / 2;
   fx(cx, cy, 'hitb', 'door');
   if (boom) raidAlert(cx, cy, by);
-  if (b.door.hp <= 0) { b.door = null; fx(cx, cy, 'break', 'metal'); }
+  if (door.hp <= 0) { b[dk] = null; fx(cx, cy, 'break', 'metal'); }
   updBlock(b);
 }
 const alerted = new Map();
@@ -879,24 +995,27 @@ function fireGun(c, p, h, it) {
   h.a--; p.invDirty = true;
   const mz = 30;
   const ox = p.x + Math.cos(p.aim) * mz, oy = p.y + Math.sin(p.aim) * mz;
-  if (it.rocket) { projs.push({ kind: 'rocket', x: ox, y: oy, a: p.aim, sp: 620, life: it.range / 620, by: p, boom: 'rocket' }); fx(ox, oy, 'shoot', 'launcher', p.id); return true; }
+  const z = p.z || 0;
+  if (it.rocket) { projs.push({ kind: 'rocket', x: ox, y: oy, a: p.aim, sp: 620, life: it.range / 620, by: p, boom: 'rocket', z }); fx(ox, oy, 'shoot', 'launcher', p.id); return true; }
   const moving = p.moving ? 1.6 : 1;
   const pellets = it.pellets || 1, hits = [];
   for (let k = 0; k < pellets; k++) {
     const a = p.aim + (rnd() - 0.5) * 2 * it.spread * moving;
-    const tr = traceShot(p, ox, oy, a, it.range);
+    const tr = traceShot(p, ox, oy, a, it.range, z);
     hits.push([Math.round(tr.x), Math.round(tr.y)]);
     if (tr.q) damagePlayer(tr.q, it.dmg, p, 'bullet');
+    else if (tr.heli) damageHeli(it.dmg, p, tr.x, tr.y);
     else if (tr.n) damageNpc(tr.n, it.dmg, p);
     else if (tr.node && tr.node.kind === 'barrel') gather(p, tr.node, { dmg: it.dmg, gather: {} });
     else if (tr.dep) damageDep(tr.dep, it.dmg * 0.25, p);
-    else if (tr.b && tr.b.s && tr.b.s.tier === 'twig') hitPiece(tr.b, 's', it.dmg * 0.5, p);
+    else if (tr.b && tr.b[SK(z)] && tr.b[SK(z)].tier === 'twig') hitPiece(tr.b, SK(z), it.dmg * 0.5, p);
   }
   fx(ox, oy, 'shoot', h.id, p.id, hits);
   return true;
 }
-function traceShot(shooter, ox, oy, a, range) {
-  const wall = rayCells(ox, oy, a, range, cellBlocksShot);
+function traceShot(shooter, ox, oy, a, range, z) {
+  z = z || 0;
+  const wall = rayCells(ox, oy, a, range, (tx, ty) => shotBlockAt(z, tx, ty));
   let maxD = wall === Infinity ? range : wall.d;
   const dx = Math.cos(a), dy = Math.sin(a);
   let best = null, bd = maxD;
@@ -905,14 +1024,16 @@ function traceShot(shooter, ox, oy, a, range) {
     const px = fx_ - t * dx, py = fy - t * dy; if (px * px + py * py > r * r) return;
     bd = t; best = obj;
   };
-  for (const q of byPid.values()) if (q !== shooter && !q.dead && Math.abs(q.x - ox) < range && Math.abs(q.y - oy) < range) test(q.x, q.y, SF.PR + 2, { q });
-  for (const n of npcs.values()) if (n !== shooter && Math.abs(n.x - ox) < range && Math.abs(n.y - oy) < range) test(n.x, n.y, SF.PR + 2, { n });
+  for (const q of byPid.values()) if (q !== shooter && !q.dead && Math.abs(q.x - ox) < range && Math.abs(q.y - oy) < range) { if ((q.z || 0) !== z && !canReach({ x: ox, y: oy }, z, q, q.z)) continue; test(q.x, q.y, SF.PR + 2, { q }); }
+  if (!z || !ceilingAt(ox, oy)) for (const n of npcs.values()) if (n !== shooter && Math.abs(n.x - ox) < range && Math.abs(n.y - oy) < range) test(n.x, n.y, SF.PR + 2, { n });
+  // the helicopter flies above the walls, so only the open sky counts
+  if (heli && shooter !== heli && !ceilingAt(ox, oy)) { const save = bd; bd = range; const before = best; test(heli.x, heli.y, 46, { heli: true }); if (best === before) bd = save; }
   // solid nodes and deployables along the path
   const steps = Math.ceil(bd / 120);
   const seen = new Set();
   for (let i = 0; i <= steps; i++) {
     const sx = ox + dx * i * 120, sy = oy + dy * i * 120;
-    for (const cc of circlesNear(sx, sy, 80)) { const key = cc.node ? 'n' + cc.node.id : 'd' + cc.dep.id; if (seen.has(key)) continue; seen.add(key); if (cc.node && (cc.node.kind === 'tree' || NODE_R[cc.node.kind])) test(cc.x, cc.y, cc.r, { node: cc.node }); else if (cc.dep) test(cc.x, cc.y, cc.r, { dep: cc.dep }); }
+    for (const cc of circlesNear(sx, sy, 80, z)) { const key = cc.node ? 'n' + cc.node.id : 'd' + cc.dep.id; if (seen.has(key)) continue; seen.add(key); if (cc.node && (cc.node.kind === 'tree' || NODE_R[cc.node.kind])) test(cc.x, cc.y, cc.r, { node: cc.node }); else if (cc.dep) test(cc.x, cc.y, cc.r, { dep: cc.dep }); }
   }
   const out = best || {};
   if (!best && wall !== Infinity) out.b = blockAt(wall.tx, wall.ty);
@@ -921,23 +1042,24 @@ function traceShot(shooter, ox, oy, a, range) {
 }
 function throwIt(p, h, it) {
   const d = Math.min(it.boom === 'c4' ? 260 : 360, p.aimD || 200);
-  projs.push({ kind: 'throw', item: h.id, x: p.x + Math.cos(p.aim) * 20, y: p.y + Math.sin(p.aim) * 20, a: p.aim, sp: 520, life: d / 520, by: p, boom: it.boom, fuse: it.fuse, dud: it.dud || 0, stick: it.stick });
+  projs.push({ kind: 'throw', item: h.id, x: p.x + Math.cos(p.aim) * 20, y: p.y + Math.sin(p.aim) * 20, a: p.aim, sp: 520, life: d / 520, by: p, boom: it.boom, fuse: it.fuse, dud: it.dud || 0, stick: it.stick, z: p.z || 0 });
   h.q--; if (h.q <= 0) p.belt[p.sel] = null; p.invDirty = true;
   fx(p.x, p.y, 'throw', h.id);
 }
-function explode(x, y, boom, by) {
+function explode(x, y, boom, by, z) {
+  z = z || 0;
   const R = SF.RAID[boom]; fx(x, y, 'boom', boom);
-  const tx = Math.floor(x / T), ty = Math.floor(y / T);
-  // main target: the piece the charge is on, or the nearest one
+  const tx = Math.floor(x / T), ty = Math.floor(y / T), sk = SK(z), dk = DK(z), fk = z ? 'c' : 'f';
+  // main target: the piece the charge is on, or the nearest one (on the same floor)
   let main = blockAt(tx, ty), mainD = 0;
-  if (!main || (!main.s && !main.door)) {
+  if (!main || (!main[sk] && !main[dk])) {
     main = null; mainD = 1e9;
-    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) { const b = blockAt(tx + ox, ty + oy); if (!b || (!b.s && !b.f) || b.mon) continue; const d = dist2(x, y, (b.x + 0.5) * T, (b.y + 0.5) * T) - (b.s ? 2000 : 0); if (d < mainD) { mainD = d; main = b; } }
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) { const b = blockAt(tx + ox, ty + oy); if (!b || (!b[sk] && !b[fk]) || b.mon) continue; const d = dist2(x, y, (b.x + 0.5) * T, (b.y + 0.5) * T) - (b[sk] ? 2000 : 0); if (d < mainD) { mainD = d; main = b; } }
   }
   const hitB = (b, mult) => {
     if (b.mon) return;
-    if (b.door && !b.door.open) { hitDoor(b, SF.raidDamage(boom, 'd_' + b.door.type, SF.DOOR[b.door.type].hp) * mult, by, true); return; }
-    const part = b.s ? 's' : b.f ? 'f' : null; if (!part) return;
+    if (b[dk] && !b[dk].open) { hitDoor(b, SF.raidDamage(boom, 'd_' + b[dk].type, SF.DOOR[b[dk].type].hp) * mult, by, true, dk); return; }
+    const part = b[sk] ? sk : b[fk] ? fk : null; if (!part) return;
     const pc = b[part]; hitPiece(b, part, SF.raidDamage(boom, pc.tier, SF.TIER[pc.tier].hp) * mult, by, true);
   };
   if (main && dist2(x, y, (main.x + 0.5) * T, (main.y + 0.5) * T) < (R.radius + 40) * (R.radius + 40)) hitB(main, 1);
@@ -945,9 +1067,10 @@ function explode(x, y, boom, by) {
     const b = blockAt(tx + ox, ty + oy); if (!b || b === main) continue;
     if (dist2(x, y, (b.x + 0.5) * T, (b.y + 0.5) * T) < R.radius * R.radius) hitB(b, 0.2);
   }
-  for (const d of [...W.deps.values()]) if (dist2(d.x, d.y, x, y) < R.radius * R.radius) damageDep(d, R.dep, by);
-  for (const q of byPid.values()) { if (q.dead) continue; const d = Math.sqrt(dist2(q.x, q.y, x, y)); if (d < R.radius && los(x, y, q.x, q.y)) damagePlayer(q, R.player * Math.min(1, 1.15 - d / R.radius), by, 'boom'); }
-  for (const n of [...npcs.values()]) { const d = Math.sqrt(dist2(n.x, n.y, x, y)); if (d < R.radius) damageNpc(n, R.player * Math.min(1, 1.15 - d / R.radius), by); }
+  for (const d of [...W.deps.values()]) if ((d.z || 0) === z && dist2(d.x, d.y, x, y) < R.radius * R.radius) damageDep(d, R.dep, by);
+  for (const q of byPid.values()) { if (q.dead || (q.z || 0) !== z) continue; const d = Math.sqrt(dist2(q.x, q.y, x, y)); if (d < R.radius && los(x, y, q.x, q.y, z)) damagePlayer(q, R.player * Math.min(1, 1.15 - d / R.radius), by, 'boom'); }
+  if (!z) for (const n of [...npcs.values()]) { const d = Math.sqrt(dist2(n.x, n.y, x, y)); if (d < R.radius) damageNpc(n, R.player * Math.min(1, 1.15 - d / R.radius), by); }
+  if (heli && dist2(heli.x, heli.y, x, y) < (R.radius + 50) ** 2) damageHeli(R.player * 2, by, x, y);
 }
 function tickProjs(dt, t) {
   const keep = [];
@@ -956,23 +1079,25 @@ function tickProjs(dt, t) {
       pr.fuse -= dt;
       if (pr.fuse <= 0) {
         if (pr.dud && rnd() < pr.dud && !pr.duded) { pr.duded = true; pr.fuse = 3.5; fx(pr.x, pr.y, 'dud'); keep.push(pr); continue; }
-        explode(pr.x, pr.y, pr.boom, pr.by); continue;
+        explode(pr.x, pr.y, pr.boom, pr.by, pr.z); continue;
       }
       keep.push(pr); continue;
     }
     const sp = pr.sp * dt, nx = pr.x + Math.cos(pr.a) * sp, ny = pr.y + Math.sin(pr.a) * sp;
     pr.life -= dt;
-    const hitWall = rayCells(pr.x, pr.y, pr.a, sp, cellSolid);
+    const hitWall = pr.air ? Infinity : rayCells(pr.x, pr.y, pr.a, sp, (tx, ty) => solidAt(pr.z || 0, tx, ty));
     let hit = hitWall !== Infinity ? hitWall : null;
     if (pr.kind === 'rocket' || pr.kind === 'arrow') {
       let victim = null;
-      for (const q of byPid.values()) if (q !== pr.by && !q.dead && dist2(q.x, q.y, nx, ny) < (SF.PR + 4) * (SF.PR + 4)) victim = { q };
-      for (const n of npcs.values()) if (dist2(n.x, n.y, nx, ny) < (SF.PR + 4) * (SF.PR + 4)) victim = { n };
-      if (!victim) for (const cc of circlesNear(nx, ny, 4)) victim = cc.node ? { node: cc.node } : { dep: cc.dep };
+      for (const q of byPid.values()) if (q !== pr.by && !q.dead && (q.z || 0) === (pr.z || 0) && dist2(q.x, q.y, nx, ny) < (SF.PR + 4) * (SF.PR + 4)) victim = { q };
+      if (!pr.z) for (const n of npcs.values()) if (dist2(n.x, n.y, nx, ny) < (SF.PR + 4) * (SF.PR + 4)) victim = { n };
+      if (heli && pr.by !== heli && dist2(heli.x, heli.y, nx, ny) < 46 * 46) victim = { heli: true };
+      if (!victim && !pr.air) for (const cc of circlesNear(nx, ny, 4, pr.z || 0)) victim = cc.node ? { node: cc.node } : { dep: cc.dep };
+      if (pr.air && pr.life > 0 && !victim) { pr.x = nx; pr.y = ny; keep.push(pr); continue; }
       if (hit || victim || pr.life <= 0 || SF.ground(map, Math.floor(nx / T), Math.floor(ny / T)) < 0) {
         const ex = hit ? pr.x + Math.cos(pr.a) * Math.max(0, hit.d - 4) : nx, ey = hit ? pr.y + Math.sin(pr.a) * Math.max(0, hit.d - 4) : ny;
-        if (pr.kind === 'rocket') explode(ex, ey, 'rocket', pr.by);
-        else { if (victim && victim.q) damagePlayer(victim.q, pr.dmg, pr.by, 'arrow'); else if (victim && victim.n) damageNpc(victim.n, pr.dmg, pr.by); fx(ex, ey, 'arrowhit'); if (!victim && rnd() < 0.6) dropStash(ex, ey, [{ id: 'arrow', q: 1 }]); }
+        if (pr.kind === 'rocket') { if (victim && victim.heli) damageHeli(400, pr.by, ex, ey); explode(ex, ey, pr.boom || 'rocket', pr.by, pr.z); }
+        else { if (victim && victim.q) damagePlayer(victim.q, pr.dmg, pr.by, 'arrow'); else if (victim && victim.heli) damageHeli(pr.dmg, pr.by, nx, ny); else if (victim && victim.n) damageNpc(victim.n, pr.dmg, pr.by); fx(ex, ey, 'arrowhit'); if (!victim && rnd() < 0.6) dropStash(ex, ey, [{ id: 'arrow', q: 1 }]); }
         continue;
       }
       pr.x = nx; pr.y = ny; keep.push(pr); continue;
@@ -1011,7 +1136,7 @@ function spawnNpcs(t) {
   const night = isNight(t), count = {};
   for (const n of npcs.values()) count[n.kind] = (count[n.kind] || 0) + 1;
   // ferals live deep inland; more come out at night
-  const want = { feral: night ? 40 : 18, chicken: 40, boar: 30, wolf: night ? 16 : 0 };
+  const want = { feral: night ? 150 : 70, chicken: 150, boar: 110, wolf: night ? 60 : 0 };
   const minIn = { feral: 14, chicken: 3, boar: 5, wolf: 10 };
   for (const k in want) if ((count[k] || 0) < want[k]) { const sp = mobSpot(minIn[k]); if (sp) addMob(k, sp.x, sp.y); }
   // wolves go home at dawn
@@ -1042,7 +1167,9 @@ function damageNpc(n, dmg, by) {
 const protectedFrom = (q, t) => q.dead || q.sleep || (q.safeUntil && q.safeUntil > t);
 function tickNpcs(dt, t) {
   const night = isNight(t);
+  const awake = [...byPid.values()].filter((q) => !q.dead && !q.sleep);
   for (const n of npcs.values()) {
+    if (!n.target && !awake.some((q) => Math.abs(q.x - n.x) < 2600 && Math.abs(q.y - n.y) < 2600)) { n.moving = false; continue; }
     const S = NPC[n.kind];
     let mx = 0, my = 0, speed = S.sp * 0.45;
     // who are we after?
@@ -1088,13 +1215,137 @@ function tickNpcs(dt, t) {
   }
 }
 
+
+// ---------------- base defence: auto turrets, shotgun traps, landmines ----------------
+// A defence ignores its owner, their team, and anyone authorized on a Tool Cupboard that covers it.
+function friendly(d, q) {
+  if (!q || !q.cid) return false;
+  if (q.cid === d.owner) return true;
+  const o = W.players.get(d.owner); if (o && o.team && q.team === o.team) return true;
+  return tcsAt(d.x, d.y).some((tc) => tc.auth.includes(q.cid));
+}
+function ammoIn(d, ids) { for (const id of ids) { const i = d.inv.findIndex((s) => s && s.id === id); if (i >= 0) return i; } return -1; }
+function useAmmo(d, i) { const s = d.inv[i]; s.q--; if (s.q <= 0) d.inv[i] = null; for (const c of conns) if (c.open === d.id) sendOpen(c); }
+function tickDefences(t) {
+  for (const d of W.deps.values()) {
+    if (d.type !== 'turret' && d.type !== 'gtrap' && d.type !== 'mine') continue;
+    const z = d.z || 0;
+    if (d.type === 'mine') {
+      for (const q of byPid.values()) { if (q.dead || (q.z || 0) !== z || friendly(d, q)) continue; if (dist2(q.x, q.y, d.x, d.y) < 26 * 26) { fx(d.x, d.y, 'boom', 'beancan'); damagePlayer(q, 75, W.players.get(d.owner) || null, 'boom'); q.bleed = t + 30000; delDep(d); break; } }
+      if (W.deps.has(d.id) && !z) for (const n of npcs.values()) if (dist2(n.x, n.y, d.x, d.y) < 26 * 26) { fx(d.x, d.y, 'boom', 'beancan'); damageNpc(n, 120, null); delDep(d); break; }
+      continue;
+    }
+    if (d.type === 'turret' && !d.on) continue;
+    if (t < (d.next || 0)) continue;
+    const range = d.type === 'turret' ? 460 : 175, arc = d.type === 'turret' ? Math.PI : 0.9;
+    // find a target: hostile players first, then aggressive animals and ferals
+    let tgt = null, td = range * range;
+    const look = (x, y, obj) => { const dd = dist2(d.x, d.y, x, y); if (dd > td) return; let da = Math.atan2(y - d.y, x - d.x) - d.rot; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > arc) return; if (!los(d.x, d.y, x, y, z)) return; td = dd; tgt = obj; };
+    for (const q of byPid.values()) if (!q.dead && !q.sleep && (q.z || 0) === z && !friendly(d, q)) look(q.x, q.y, { q });
+    if (!tgt && !z) for (const n of npcs.values()) if (n.kind === 'feral' || n.kind === 'wolf' || n.kind === 'scientist') look(n.x, n.y, { n });
+    if (!tgt) { d.next = t + 250; continue; }
+    const tx = tgt.q ? tgt.q.x : tgt.n.x, ty = tgt.q ? tgt.q.y : tgt.n.y, a = Math.atan2(ty - d.y, tx - d.x);
+    if (d.type === 'turret') {
+      const ai = ammoIn(d, ['rifle_ammo', 'pistol_ammo']); if (ai < 0) { d.next = t + 1000; continue; }
+      const dmg = d.inv[ai].id === 'rifle_ammo' ? 16 : 12; useAmmo(d, ai);
+      d.next = t + 130;
+      const tr = traceShot(d, d.x + Math.cos(a) * 24, d.y + Math.sin(a) * 24, a + (rnd() - 0.5) * 0.07, range, z);
+      if (tr.q) damagePlayer(tr.q, dmg, W.players.get(d.owner) || null, 'bullet'); else if (tr.n) damageNpc(tr.n, dmg, null);
+      fx(d.x + Math.cos(a) * 24, d.y + Math.sin(a) * 24, 'shoot', 'rifle', 'd' + d.id, [[Math.round(tr.x), Math.round(tr.y)]]);
+    } else {
+      const ai = ammoIn(d, ['shell']); if (ai < 0) { d.next = t + 1000; continue; }
+      useAmmo(d, ai); d.next = t + 1200;
+      const hits = [];
+      for (let k = 0; k < 8; k++) { const tr = traceShot(d, d.x + Math.cos(a) * 18, d.y + Math.sin(a) * 18, a + (rnd() - 0.5) * 0.35, range, z); hits.push([Math.round(tr.x), Math.round(tr.y)]); if (tr.q) damagePlayer(tr.q, 13, W.players.get(d.owner) || null, 'bullet'); else if (tr.n) damageNpc(tr.n, 13, null); }
+      fx(d.x + Math.cos(a) * 18, d.y + Math.sin(a) * 18, 'shoot', 'shotgun', 'd' + d.id, hits);
+    }
+  }
+}
+
+// ---------------- events: cargo plane airdrops and the patrol helicopter ----------------
+let plane = null, heli = null, nextDrop = 0, nextHeli = 0;
+const VIS = () => [plane && ['plane', Math.round(plane.x), Math.round(plane.y), Math.round(plane.a * 100) / 100], heli && ['heli', Math.round(heli.x), Math.round(heli.y), Math.round(heli.a * 100) / 100, Math.round(heli.hp / heli.max * 100), Math.round(heli.rot * 100) / 100]].filter(Boolean);
+function landSpot() { for (let k = 0; k < 400; k++) { const tx = 20 + Math.floor(rnd() * (N - 40)), ty = 20 + Math.floor(rnd() * (N - 40)), g = SF.ground(map, tx, ty); if (g >= SF.G.SAND && g <= SF.G.ROCKY && !blockAt(tx, ty)) return { x: tx * T + 32, y: ty * T + 32 }; } return { x: SF.WORLD / 2, y: SF.WORLD / 2 }; }
+function startAirdrop(at) {
+  const drop = at || landSpot(), a = rnd() * Math.PI * 2, L = SF.WORLD * 0.75;
+  plane = { x: drop.x - Math.cos(a) * L, y: drop.y - Math.sin(a) * L, a, drop, dropped: false, sp: 900 };
+  sysChat('✈ A cargo plane is flying in with a supply drop!');
+  for (const c of conns) send(c, { t: 'evt', kind: 'drop', x: Math.round(drop.x), y: Math.round(drop.y) });
+}
+function tickPlane(dt) {
+  if (!plane) return;
+  plane.x += Math.cos(plane.a) * plane.sp * dt; plane.y += Math.sin(plane.a) * plane.sp * dt;
+  if (!plane.dropped && dist2(plane.x, plane.y, plane.drop.x, plane.drop.y) < 120 * 120) {
+    plane.dropped = true;
+    const n = { id: newId(), kind: 'airdrop', x: plane.drop.x, y: plane.drop.y, left: 1, max: 1, v: 0, inv: rollLoot('airdrop', 6, 18), born: now() };
+    addNode(n); respawnQueue.push({ kind: '_expire', id: n.id, at: now() + 20 * 60000 });
+    fx(n.x, n.y, 'airdrop');
+  }
+  if (plane.x < -3000 || plane.y < -3000 || plane.x > SF.WORLD + 3000 || plane.y > SF.WORLD + 3000) plane = null;
+}
+function geared(q) { return [...q.belt, ...q.main, ...q.wear].some((s) => s && I[s.id] && ((I[s.id].k === 'gun') || (I[s.id].prot || 0) >= 0.16)); }
+function startHeli() {
+  const a = rnd() * Math.PI * 2;
+  heli = { x: SF.WORLD / 2 - Math.cos(a) * SF.WORLD * 0.6, y: SF.WORLD / 2 - Math.sin(a) * SF.WORLD * 0.6, a, hp: 3000, max: 3000, rot: 0, target: null, wp: landSpot(), until: now() + 18 * 60000, nextGun: 0, nextRocket: 0, kind: 'heli', nick: 'the Patrol Helicopter' };
+  sysChat('🚁 The Patrol Helicopter is in the air. It hunts anyone carrying guns or armor.');
+}
+function damageHeli(dmg, by, x, y) {
+  if (!heli) return;
+  heli.hp -= dmg; fx(x || heli.x, y || heli.y, 'hit', 'heli');
+  if (by && by.cid && !heli.target) heli.target = by;
+  if (heli.hp <= 0) {
+    const hx = heli.x, hy = heli.y; heli = null;
+    fx(hx, hy, 'boom', 'c4'); fx(hx + 40, hy - 30, 'boom', 'rocket');
+    sysChat('🔥 The Patrol Helicopter was shot down' + (by && by.nick ? ' by ' + by.nick : '') + '! Its crates are up for grabs.');
+    for (let k = 0; k < 3; k++) { const ang = k * 2.1, x2 = hx + Math.cos(ang) * 70, y2 = hy + Math.sin(ang) * 70; if (SF.ground(map, Math.floor(x2 / T), Math.floor(y2 / T)) <= SF.G.SHALLOW) continue; const n = { id: newId(), kind: 'helicrate', x: x2, y: y2, left: 1, max: 1, v: 0, inv: rollLoot('heli', 5, 12), born: now() }; addNode(n); respawnQueue.push({ kind: '_expire', id: n.id, at: now() + 20 * 60000 }); }
+    for (const c of conns) send(c, { t: 'evt', kind: 'heli', x: Math.round(hx), y: Math.round(hy) });
+  }
+}
+function tickHeli(dt, t) {
+  if (!heli) return;
+  const H = heli;
+  if (t > H.until && !H.leaving) { H.leaving = true; H.target = null; H.wp = { x: H.x + Math.cos(H.a) * SF.WORLD, y: H.y + Math.sin(H.a) * SF.WORLD }; sysChat('The Patrol Helicopter is leaving the island.'); }
+  if (H.leaving && (H.x < -2000 || H.y < -2000 || H.x > SF.WORLD + 2000 || H.y > SF.WORLD + 2000)) { heli = null; return; }
+  if (!H.leaving) {
+    if (H.target && (H.target.dead || H.target.sleep || dist2(H.x, H.y, H.target.x, H.target.y) > 2600 * 2600 || !geared(H.target))) H.target = null;
+    if (!H.target && t > (H.scanAt || 0)) { H.scanAt = t + 2000; let bd = 2200 * 2200; for (const q of byPid.values()) { if (q.dead || q.sleep || !geared(q)) continue; const d = dist2(q.x, q.y, H.x, H.y); if (d < bd) { bd = d; H.target = q; } } }
+  }
+  let gx, gy;
+  if (H.target) { // circle the target and shoot
+    H.orbit = (H.orbit || 0) + dt * 0.5;
+    gx = H.target.x + Math.cos(H.orbit) * 320; gy = H.target.y + Math.sin(H.orbit) * 320;
+    const q = H.target, d = Math.sqrt(dist2(q.x, q.y, H.x, H.y)), aim = Math.atan2(q.y - H.y, q.x - H.x);
+    H.rot = aim;
+    const open = !ceilingAt(q.x, q.y);
+    if (open && d < 700 && t > H.nextGun) {
+      H.burst = (H.burst || 0) + 1; H.nextGun = t + (H.burst % 12 === 0 ? 2500 : 110);
+      const a = aim + (rnd() - 0.5) * 0.12, tr = traceShot(H, H.x + Math.cos(aim) * 40, H.y + Math.sin(aim) * 40, a, 800, 0);
+      if (tr.q) damagePlayer(tr.q, 6, H, 'bullet');
+      fx(H.x + Math.cos(aim) * 40, H.y + Math.sin(aim) * 40, 'shoot', 'rifle', 'heli', [[Math.round(tr.x), Math.round(tr.y)]]);
+    }
+    if (d < 800 && t > H.nextRocket) { H.nextRocket = t + 7000; for (let k = 0; k < 3; k++) projs.push({ kind: 'rocket', x: H.x, y: H.y, a: aim + (k - 1) * 0.08, sp: 700, life: (d + 60) / 700, by: H, boom: 'beancan', air: true, z: 0 }); fx(H.x, H.y, 'shoot', 'launcher', 'heli'); }
+  } else {
+    if (!H.wp || dist2(H.x, H.y, H.wp.x, H.wp.y) < 200 * 200) H.wp = landSpot();
+    gx = H.wp.x; gy = H.wp.y; H.rot = H.a;
+  }
+  const want = Math.atan2(gy - H.y, gx - H.x); let da = Math.atan2(Math.sin(want - H.a), Math.cos(want - H.a));
+  H.a += clamp(da, -1.6 * dt, 1.6 * dt);
+  const sp = H.target ? 260 : 420; H.x += Math.cos(H.a) * sp * dt; H.y += Math.sin(H.a) * sp * dt;
+}
+function tickEvents(t) {
+  const online = [...conns].filter((c) => !c.p.dead).length;
+  if (!nextDrop) nextDrop = t + 20 * 60000; if (!nextHeli) nextHeli = t + 50 * 60000;
+  if (online && t > nextDrop && !plane) { startAirdrop(); nextDrop = t + (35 + rnd() * 20) * 60000; }
+  if (online >= 1 && t > nextHeli && !heli) { startHeli(); nextHeli = t + (75 + rnd() * 30) * 60000; }
+}
+
 // ---------------- time, upkeep, decay ----------------
 function dayFrac(t) { return (((t - W.t0) % SF.DAY_LEN) + SF.DAY_LEN) % SF.DAY_LEN / SF.DAY_LEN; }
 function isNight(t) { return dayFrac(t) > SF.NIGHT_FROM; }
 function blocksIn(d) { const out = []; const r = SF.PRIV; const cx = Math.floor(d.x / T), cy = Math.floor(d.y / T); for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) { const b = blockAt(x, y); if (b && !b.mon) out.push(b); } return out; }
 function upkeepOf(d) {
   const cost = {};
-  for (const b of blocksIn(d)) for (const pc of [b.f, b.s]) if (pc) { const u = SF.UPKEEP[pc.tier]; for (const k in u) cost[k] = (cost[k] || 0) + u[k]; }
+  for (const b of blocksIn(d)) for (const pc of [b.f, b.s, b.c, b.u]) if (pc) { const u = SF.UPKEEP[pc.tier]; for (const k in u) cost[k] = (cost[k] || 0) + u[k]; }
   for (const k in cost) cost[k] = Math.ceil(cost[k]);
   return cost;
 }
@@ -1119,7 +1370,7 @@ function tickUpkeep(t) {
   for (const d of W.deps.values()) if (d.type === 'tc') { const ok = payUpkeep(d, 1 / 6); if (ok) for (const b of blocksIn(d)) covered.add(b); }
   for (const b of [...W.blocks.values()]) {
     if (b.mon || covered.has(b)) continue;
-    for (const part of ['s', 'f']) { const pc = b[part]; if (!pc) continue; const max = SF.TIER[pc.tier].hp; const hours = { twig: 1, wood: 3, stone: 5, metal: 8, armored: 12 }[pc.tier] || 4; pc.hp -= max / (hours * 6); if (pc.hp <= 0) { if (part === 's') { b.s = null; b.door = null; } else { delBlock(b); break; } } }
+    for (const part of ['u', 'c', 's', 'f']) { const pc = b[part]; if (!pc) continue; const max = SF.TIER[pc.tier].hp; const hours = { twig: 1, wood: 3, stone: 5, metal: 8, armored: 12 }[pc.tier] || 4; pc.hp -= max / (hours * 6); if (pc.hp <= 0) { breakPart(b, part, null); if (part === 'f') break; } }
     if (W.blocks.has(SF.cellKey(b.x, b.y))) updBlock(b);
   }
 }
@@ -1143,9 +1394,10 @@ function tickInner() {
     for (const inp of ins) {
       if (budget <= 0) break; const d = Math.min(inp.dt, budget); budget -= d;
       const run = inp.run && !c.fire;
-      const np = SF.move(PHYS, p.x, p.y, inp.mx, inp.my, run, d); p.x = np.x; p.y = np.y; c.ack = inp.s; if (inp.mx || inp.my) moved = true;
+      const np = SF.move(physOf(p.z), p.x, p.y, inp.mx, inp.my, run, d); p.x = np.x; p.y = np.y; c.ack = inp.s; if (inp.mx || inp.my) moved = true;
     }
     p.moving = moved;
+    if (p.z && !upWalk(blockAt(Math.floor(p.x / T), Math.floor(p.y / T)))) fall(p);
     // actions
     const h = held(p), it = h ? I[h.id] : null;
     if (p.reloadAt && t >= p.reloadAt) finishReload(p);
@@ -1155,7 +1407,7 @@ function tickInner() {
         c.latch = true;
         if (it.k === 'tool' || it.k === 'melee' || it.k === 'hammer') { swing(p, it); p.nextAtk = t + it.rate * 1000; }
         else if (it.k === 'gun') { if (fireGun(c, p, h, it)) p.nextAtk = t + it.rate * 1000; else p.nextAtk = t + 300; }
-        else if (it.k === 'bow') { if (count(p, 'arrow') > 0) { take(p, 'arrow', 1); projs.push({ kind: 'arrow', x: p.x + Math.cos(p.aim) * 24, y: p.y + Math.sin(p.aim) * 24, a: p.aim + (rnd() - 0.5) * it.spread, sp: it.speed, life: it.range / it.speed, by: p, dmg: it.dmg }); fx(p.x, p.y, 'shoot', 'bow', p.id); p.nextAtk = t + it.rate * 1000; } else { fx(p.x, p.y, 'dry'); p.nextAtk = t + 500; } }
+        else if (it.k === 'bow') { if (count(p, 'arrow') > 0) { take(p, 'arrow', 1); projs.push({ kind: 'arrow', z: p.z || 0, x: p.x + Math.cos(p.aim) * 24, y: p.y + Math.sin(p.aim) * 24, a: p.aim + (rnd() - 0.5) * it.spread, sp: it.speed, life: it.range / it.speed, by: p, dmg: it.dmg }); fx(p.x, p.y, 'shoot', 'bow', p.id); p.nextAtk = t + it.rate * 1000; } else { fx(p.x, p.y, 'dry'); p.nextAtk = t + 500; } }
         else if (it.k === 'throw') { throwIt(p, h, it); p.nextAtk = t + 900; }
         else if (it.k === 'med') { useMed(p, p.belt, p.sel); p.nextAtk = t + 1200; }
         else if (it.k === 'food') { eat(c, { a: 'b', i: p.sel }); p.nextAtk = t + 700; }
@@ -1175,15 +1427,19 @@ function tickInner() {
   }
   // sleepers keep bleeding/starving slowly? Keep them as they were.
   tickProjs(dt, t);
+  tickPlane(dt); tickHeli(dt, t);
+  if (tickN % 2 === 0) tickDefences(t);
   if (tickN % 2 === 0) tickNpcs(dt * 2, t);
   if (tickN % 40 === 0) spawnNpcs(t);
   // furnaces, campfires, recyclers (once a second)
   if (tickN % SF.TICK === 0) tickMachines(t);
   if (tickN % (SF.TICK * 5) === 0) {
-    for (let i = respawnQueue.length - 1; i >= 0; i--) { const r = respawnQueue[i]; if (r.at > t) continue; respawnQueue.splice(i, 1); if (r.x != null) { if (freeSpot(r.x, r.y, 26)) spawnNode(r.kind, r.x, r.y); } }
+    for (let i = respawnQueue.length - 1; i >= 0; i--) { const r = respawnQueue[i]; if (r.at > t) continue; respawnQueue.splice(i, 1); if (r.kind === '_expire') { const n = W.nodes.get(r.id); if (n) delNode(n); continue; } if (r.x != null) { if (freeSpot(r.x, r.y, 26)) spawnNode(r.kind, r.x, r.y); } }
     populate(false);
     for (const d of [...W.deps.values()]) if (d.type === 'stash' && d.expires && d.expires < t) delDep(d);
     tickUpkeep(t);
+    tickWipe(t);
+    tickEvents(t);
   }
   sendSnaps(t);
   fxq = [];
@@ -1233,25 +1489,27 @@ function tickMachines(t) {
 function sendSnaps(t) {
   const players = [...byPid.values()].filter((q) => !q.dead);
   const fxOut = fxq;
+  const evt = (plane && !plane.dropped) || heli ? { drop: plane && !plane.dropped ? [Math.round(plane.drop.x), Math.round(plane.drop.y)] : null, heli: heli ? [Math.round(heli.x), Math.round(heli.y)] : null } : null;
   for (const c of conns) {
     const p = c.p, V = SF.VIEW;
     const pl = [];
     for (const q of players) {
       if (Math.abs(q.x - p.x) > V || Math.abs(q.y - p.y) > V) continue;
-      if (q !== p && !(q.team && q.team === p.team) && !los(p.x, p.y, q.x, q.y)) continue;
+      if (q !== p && !(q.team && q.team === p.team) && !canReach(p, p.z, q, q.z) && !((q.z || 0) !== (p.z || 0) && Math.abs(q.x - p.x) < V)) continue;
       const h = held(q);
-      const fl = (q.sleep ? 1 : 0) | (q.moving ? 2 : 0) | (q.reloadAt ? 4 : 0) | (q.team && q.team === p.team && q !== p ? 8 : 0);
+      const fl = (q.sleep ? 1 : 0) | (q.moving ? 2 : 0) | (q.reloadAt ? 4 : 0) | (q.team && q.team === p.team && q !== p ? 8 : 0) | (q.z ? 16 : 0);
       pl.push([q.id, Math.round(q.x), Math.round(q.y), Math.round((q.aim || 0) * 100) / 100, fl, h ? h.id : 0]);
       if (!c.seenPlayers.has(q.id)) { c.seenPlayers.add(q.id); send(c, { t: 'pi', id: q.id, nick: q.nick, look: q.look || worldLook(q.cid) }); }
     }
     const np = [];
     for (const n of npcs.values()) if (Math.abs(n.x - p.x) < V && Math.abs(n.y - p.y) < V) np.push([n.id, Math.round(n.x), Math.round(n.y), Math.round(n.aim * 100) / 100, MOB_KINDS.indexOf(n.kind), n.moving ? 1 : 0, Math.round(n.hp / NPC[n.kind].hp * 100)]);
     const pr = [];
-    for (const q of projs) if (Math.abs(q.x - p.x) < V && Math.abs(q.y - p.y) < V) pr.push([q.kind === 'throw' ? q.item : q.kind, Math.round(q.x), Math.round(q.y), Math.round(q.a * 100) / 100, q.landed ? 1 : 0]);
+    for (const q of projs) if (Math.abs(q.x - p.x) < V && Math.abs(q.y - p.y) < V) pr.push([q.kind === 'throw' ? q.item : q.kind, Math.round(q.x), Math.round(q.y), Math.round(q.a * 100) / 100, q.landed ? 1 : 0, q.z || 0]);
     const ev = [];
     for (const e of fxOut) if (Math.abs(e[0] - p.x) < V + 400 && Math.abs(e[1] - p.y) < V + 400) ev.push([Math.round(e[0]), Math.round(e[1]), ...e[2]]);
-    const o = { t: 's', n: t, a: c.ack || 0, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, p: pl, z: np, j: pr };
+    const o = { t: 's', n: t, a: c.ack || 0, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, lv: p.z || 0, p: pl, z: np, j: pr }; const vv = VIS().filter((v) => Math.abs(v[1] - p.x) < 4000 && Math.abs(v[2] - p.y) < 4000); if (vv.length) o.v = vv;
     if (ev.length) o.e = ev;
+    if (evt && tickN % 20 === 0) o.ev = evt;
     if (p.hpSent !== Math.ceil(p.hp) || p.invDirty || (t - (c.lastMe || 0) > 1000)) { c.lastMe = t; p.hpSent = Math.ceil(p.hp); sendMe(c); }
     if (p.reloadAt) o.rl = Math.max(0, p.reloadAt - t);
     send(c, o);

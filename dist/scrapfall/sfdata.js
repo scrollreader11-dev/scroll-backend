@@ -4,7 +4,7 @@
   'use strict';
   var SF = {};
   SF.TILE = 64;                 // world units per tile / building cell
-  SF.MAP = 320;                 // tiles per side (about 20 km of walking at Rust speed… roughly)
+  SF.MAP = 640;                 // tiles per side: a huge island (41 km² of tiles, minutes to cross)
   SF.CHUNK = 16;                // tiles per chunk
   SF.WORLD = SF.TILE * SF.MAP;
   SF.TICK = 20;
@@ -91,6 +91,9 @@
     rs_kilt: { n: 'Road Sign Kilt', k: 'wear', st: 1, slot: 2, prot: 0.16 },
 
     tc: { n: 'Tool Cupboard', k: 'deploy', st: 1, dep: 'tc' },
+    auto_turret: { n: 'Auto Turret', k: 'deploy', st: 1, dep: 'turret' },
+    shotgun_trap: { n: 'Shotgun Trap', k: 'deploy', st: 1, dep: 'gtrap' },
+    landmine: { n: 'Landmine', k: 'deploy', st: 5, dep: 'mine' },
     box: { n: 'Wooden Box', k: 'deploy', st: 1, dep: 'box' },
     large_box: { n: 'Large Wood Box', k: 'deploy', st: 1, dep: 'large_box' },
     furnace: { n: 'Furnace', k: 'deploy', st: 1, dep: 'furnace' },
@@ -131,7 +134,8 @@
     ['rifle_ammo', 3, { metal: 10, gunpowder: 5 }, 3, 2], ['garage_door', 1, { metal: 300 }, 15, 2],
     ['metal_mask', 1, { hqm: 15, metal: 50 }, 15, 2], ['metal_chest', 1, { hqm: 25, metal: 100 }, 20, 2],
     ['rocket', 1, { gunpowder: 650, sulfur: 100, metal: 50 }, 10, 2], ['launcher', 1, { hqm: 40, metal: 200 }, 30, 2],
-    ['wb3', 1, { metal: 1000, hqm: 100, scrap: 1250 }, 40, 2],
+    ['wb3', 1, { metal: 1000, hqm: 100, scrap: 1250 }, 40, 2], ['auto_turret', 1, { hqm: 40, metal: 250, scrap: 100 }, 30, 2],
+    ['shotgun_trap', 1, { wood: 300, metal: 150 }, 15, 1], ['landmine', 1, { metal: 50, gunpowder: 30 }, 6, 1],
     ['rifle', 1, { hqm: 50, wood: 200, metal: 150 }, 40, 3], ['bolt', 1, { hqm: 40, wood: 150, metal: 150 }, 40, 3],
     ['c4', 1, { gunpowder: 1000, sulfur: 200, metal: 100, cloth: 10 }, 30, 3], ['armored_door', 1, { hqm: 20, metal: 100 }, 20, 3]
   ];
@@ -142,8 +146,8 @@
   // [item, scrap cost, workbench level needed to learn]
   SF.TECH = [
     ['metal_hatchet', 75, 1], ['metal_pick', 75, 1], ['large_box', 40, 1], ['metal_door', 75, 1], ['machete', 60, 1], ['medkit', 75, 1],
-    ['gunpowder', 100, 1], ['beancan', 125, 1], ['revolver', 125, 1], ['pistol_ammo', 75, 1], ['shell', 75, 1], ['coffee_can', 75, 1], ['roadsign', 125, 1], ['rs_kilt', 75, 1], ['satchel', 125, 1], ['wb2', 150, 1],
-    ['salvaged_axe', 200, 2], ['salvaged_icepick', 200, 2], ['smg', 250, 2], ['shotgun', 250, 2], ['rifle_ammo', 150, 2], ['garage_door', 125, 2], ['metal_mask', 250, 2], ['metal_chest', 300, 2], ['rocket', 500, 2], ['launcher', 500, 2], ['wb3', 300, 2],
+    ['gunpowder', 100, 1], ['beancan', 125, 1], ['revolver', 125, 1], ['pistol_ammo', 75, 1], ['shell', 75, 1], ['coffee_can', 75, 1], ['roadsign', 125, 1], ['rs_kilt', 75, 1], ['satchel', 125, 1], ['wb2', 150, 1], ['shotgun_trap', 125, 1], ['landmine', 100, 1],
+    ['salvaged_axe', 200, 2], ['salvaged_icepick', 200, 2], ['smg', 250, 2], ['shotgun', 250, 2], ['rifle_ammo', 150, 2], ['garage_door', 125, 2], ['metal_mask', 250, 2], ['metal_chest', 300, 2], ['rocket', 500, 2], ['launcher', 500, 2], ['wb3', 300, 2], ['auto_turret', 400, 2],
     ['rifle', 500, 3], ['bolt', 500, 3], ['c4', 750, 3], ['armored_door', 300, 3]
   ];
   SF.TECH_OF = {}; SF.TECH.forEach(function (t) { SF.TECH_OF[t[0]] = { cost: t[1], wb: t[2] }; });
@@ -158,7 +162,7 @@
   };
 
   // ---------- building ----------
-  SF.PIECES = { foundation: { n: 'Foundation' }, wall: { n: 'Wall' }, doorway: { n: 'Doorway' }, window: { n: 'Window' }, low: { n: 'Low Wall' } };
+  SF.PIECES = { foundation: { n: 'Foundation' }, wall: { n: 'Wall' }, doorway: { n: 'Doorway' }, window: { n: 'Window' }, low: { n: 'Low Wall' }, ceiling: { n: 'Ceiling' }, stairs: { n: 'Stairs' } };
   SF.TIERS = ['twig', 'wood', 'stone', 'metal', 'armored'];
   SF.TIER = {
     twig: { n: 'Twig', hp: 10, cost: { wood: 50 } },
@@ -185,6 +189,9 @@
 
   SF.DEPLOY = {
     tc: { n: 'Tool Cupboard', hp: 250, r: 22, slots: 12, solid: true },
+    turret: { n: 'Auto Turret', hp: 1000, r: 20, slots: 6, solid: true },
+    gtrap: { n: 'Shotgun Trap', hp: 300, r: 16, slots: 3, solid: true },
+    mine: { n: 'Landmine', hp: 20, r: 12 },
     box: { n: 'Wooden Box', hp: 150, r: 20, slots: 12, solid: true },
     large_box: { n: 'Large Wood Box', hp: 300, r: 26, slots: 30, solid: true },
     furnace: { n: 'Furnace', hp: 500, r: 24, slots: 6, solid: true, light: 150 },
@@ -207,6 +214,8 @@
     military: [['scrap', 18, 30, 8], ['hqm', 10, 25, 6], ['chainsaw', 1, 1, 1], ['jackhammer', 1, 1, 1], ['salvaged_axe', 1, 1, 1.5], ['salvaged_icepick', 1, 1, 1.5], ['rifle_ammo', 20, 60, 6], ['rifle', 1, 1, 2], ['bolt', 1, 1, 1], ['shotgun', 1, 1, 2], ['smg', 1, 1, 3], ['metal_mask', 1, 1, 2],
       ['metal_chest', 1, 1, 2], ['rocket', 1, 2, 1], ['launcher', 1, 1, 0.6], ['c4', 1, 1, 0.5], ['satchel', 1, 3, 2], ['medkit', 1, 2, 4]],
     feral: [['cloth', 8, 20, 6], ['beans', 1, 1, 3], ['scrap', 2, 6, 5], ['bandage', 1, 1, 2]],
+    airdrop: [['hqm', 15, 40, 6], ['rifle', 1, 1, 3], ['bolt', 1, 1, 2], ['smg', 1, 1, 3], ['shotgun', 1, 1, 3], ['rifle_ammo', 40, 90, 6], ['metal_mask', 1, 1, 3], ['metal_chest', 1, 1, 3], ['medkit', 1, 3, 5], ['satchel', 2, 4, 3], ['c4', 1, 1, 1.2], ['rocket', 1, 2, 1.2], ['scrap', 40, 80, 6], ['auto_turret', 1, 1, 1], ['landmine', 2, 4, 2]],
+    heli: [['hqm', 30, 60, 6], ['rifle', 1, 1, 4], ['bolt', 1, 1, 3], ['launcher', 1, 1, 2], ['rocket', 2, 4, 3], ['c4', 1, 2, 3], ['rifle_ammo', 60, 128, 6], ['metal_mask', 1, 1, 3], ['metal_chest', 1, 1, 3], ['scrap', 80, 150, 6], ['auto_turret', 1, 1, 2], ['salvaged_icepick', 1, 1, 2]],
     chicken: [['raw_meat', 2, 3, 10], ['animal_fat', 3, 6, 6], ['bone', 4, 8, 4], ['cloth', 3, 6, 3]],
     boar: [['raw_meat', 5, 8, 10], ['animal_fat', 10, 16, 8], ['bone', 10, 18, 5], ['cloth', 8, 14, 6]],
     wolf: [['raw_meat', 4, 6, 10], ['animal_fat', 8, 12, 6], ['bone', 8, 14, 5], ['cloth', 6, 12, 6]],
@@ -242,8 +251,8 @@
     // monuments
     var mons = [];
     var wants = [{ kind: 'scrapyard', w: 18, h: 18 }];
-    for (var mk = 0; mk < 4; mk++) wants.push({ kind: 'station', w: 9, h: 8 }, { kind: 'market', w: 11, h: 9 });
-    wants.push({ kind: 'yard2', w: 14, h: 14 }, { kind: 'yard2', w: 14, h: 14 });
+    for (var y2k = 0; y2k < 5; y2k++) wants.push({ kind: 'yard2', w: 14, h: 14 });
+    for (var mk = 0; mk < 9; mk++) wants.push({ kind: 'station', w: 9, h: 8 }, { kind: 'market', w: 11, h: 9 });
     var tries = 0;
     wants.forEach(function (wnt) {
       for (var t = 0; t < 400; t++) {

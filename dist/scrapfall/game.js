@@ -10,6 +10,7 @@
   var ents = new Map(), npcs = new Map(), projs = [], info = new Map();
   var self = { x: 0, y: 0, aim: 0, vx: 0, vy: 0 }, pending = [], seq = 0, smooth = { x: 0, y: 0 };
   var keys = {}, mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false, inUI: false }, aimD = 200;
+  var vehicles = [], evMarks = {}, dropAnim = {}; G.dropAnim = dropAnim;
   var shake = 0, hurtT = 0, raidMark = null, lastSnapAt = 0, serverOff = 0, rlUntil = 0, rlTotal = 0;
   var cam = { x0: 0, y0: 0, x1: 0, y1: 0, z: 1, dpr: 1 };
   var DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -52,18 +53,22 @@
   function putNode(n) { var old = nodes.get(n.id); if (old) { if (old.s > n.s) { n.hitT = 0.25; } } nodes.set(n.id, n); chunkOf(SF.chunkOf(n.x, n.y)).n.add(n.id); }
   function dropChunk(k) { var ch = chunks.get(k); if (!ch) return; ch.b.forEach(function (key) { blocks.delete(key); }); ch.d.forEach(function (id) { deps.delete(id); }); ch.n.forEach(function (id) { nodes.delete(id); }); chunks.delete(k); }
   var blockAt = function (tx, ty) { return blocks.get(SF.cellKey(tx, ty)); };
-  function solid(tx, ty) { var b = blockAt(tx, ty); if (!b || !b.s) return false; if (b.s[0] === 'doorway') return !!(b.d && !b.d[2]); return true; }
-  var NODE_R = { tree: 13, stone: 24, metal: 24, sulfur: 24, barrel: 17, crate: 21, military: 22 };
-  function circles(x, y, r) {
-    var out = [], C = SF.CHUNK * T, cx = Math.floor(x / C), cy = Math.floor(y / C);
+  function solid(tx, ty) { var b = blockAt(tx, ty); if (!b || !b.s || b.s[0] === 'stairs') return false; if (b.s[0] === 'doorway') return !!(b.d && !b.d[2]); return true; }
+  function upWalk(b) { return !!(b && (b.c || (b.s && b.s[0] === 'stairs'))); }
+  function solid1(tx, ty) { var b = blockAt(tx, ty); if (!upWalk(b)) return true; if (!b.u) return false; if (b.u[0] === 'doorway') return !!(b.ud && !b.ud[2]); return true; }
+  var NODE_R = { tree: 13, stone: 24, metal: 24, sulfur: 24, barrel: 17, crate: 21, military: 22, airdrop: 26, helicrate: 24 };
+  function circles(x, y, r, z) {
+    z = z || 0; var out = [], C = SF.CHUNK * T, cx = Math.floor(x / C), cy = Math.floor(y / C);
     for (var ox = -1; ox <= 1; ox++) for (var oy = -1; oy <= 1; oy++) {
       var ch = chunks.get((cx + ox) * 64 + (cy + oy)); if (!ch) continue;
-      ch.n.forEach(function (id) { var n = nodes.get(id); if (!n) return; var nr = NODE_R[n.k]; if (nr && Math.abs(n.x - x) < r + nr && Math.abs(n.y - y) < r + nr) out.push({ x: n.x, y: n.y, r: nr }); });
-      ch.d.forEach(function (id) { var d = deps.get(id); if (!d) return; var D = SF.DEPLOY[d.t]; if (D && D.solid && Math.abs(d.x - x) < r + D.r && Math.abs(d.y - y) < r + D.r) out.push({ x: d.x, y: d.y, r: D.r }); });
+      if (!z) ch.n.forEach(function (id) { var n = nodes.get(id); if (!n) return; var nr = NODE_R[n.k]; if (nr && Math.abs(n.x - x) < r + nr && Math.abs(n.y - y) < r + nr) out.push({ x: n.x, y: n.y, r: nr }); });
+      ch.d.forEach(function (id) { var d = deps.get(id); if (!d || (d.z || 0) !== z) return; var D = SF.DEPLOY[d.t]; if (D && D.solid && Math.abs(d.x - x) < r + D.r && Math.abs(d.y - y) < r + D.r) out.push({ x: d.x, y: d.y, r: D.r }); });
     }
     return out;
   }
-  var PHYS = { solid: solid, circles: circles, ground: function (tx, ty) { return map ? SF.ground(map, tx, ty) : 3; } };
+  var PHYS = { solid: solid, circles: function (x, y, r) { return circles(x, y, r, 0); }, ground: function (tx, ty) { return map ? SF.ground(map, tx, ty) : 3; } };
+  var PHYS1 = { solid: solid1, circles: function (x, y, r) { return circles(x, y, r, 1); }, ground: function () { return 3; } };
+  function physNow() { return self.z ? PHYS1 : PHYS; }
 
   // ---------- networking ----------
   function connect() {
@@ -85,7 +90,7 @@
       case 'hello':
         myId = m.you; t0 = m.t0; dayLen = m.day; mons = m.mons;
         if (!map || map.seed !== m.seed) { map = SF.genMap(m.seed); map.seed = m.seed; R.dropTerrain(); U.mapBase(map, mons); }
-        self.x = m.x; self.y = m.y; smooth.x = smooth.y = 0; pending = [];
+        self.x = m.x; self.y = m.y; self.z = 0; smooth.x = smooth.y = 0; pending = []; G.nextWipe = m.nextWipe;
         chunks.clear(); blocks.clear(); deps.clear(); nodes.clear(); ents.clear(); npcs.clear();
         started = true; $('start').classList.add('hidden');
         G.owner = m.owner;
@@ -115,7 +120,8 @@
       case 'open': G.open = m.id == null ? null : m; if (m.id != null && !U.invOpen) U.toggleInv(true); else U.renderCont(); if (m.id == null && U.invOpen) U.renderCont(); break;
       case 'toast': U.toast(m.text); break;
       case 'chat': U.chatLine(m); break;
-      case 'tp': self.x = m.x; self.y = m.y; pending = []; smooth.x = smooth.y = 0; break;
+      case 'tp': self.x = m.x; self.y = m.y; if (m.z != null) self.z = m.z; pending = []; smooth.x = smooth.y = 0; break;
+      case 'evt': if (m.kind === 'drop') { evMarks.drop = [m.x, m.y]; U.toast('✈ Supply drop incoming! It\'s marked on your map.'); } else if (m.kind === 'heli') { evMarks.wreck = [m.x, m.y, Date.now() + 10 * 60000]; } break;
       case 'time': t0 = m.t0; break;
       case 'setcode': U.codePad('Set a code', 'Pick 4 digits. Anyone who knows it can open this.', function (v) { send(m.dep != null ? { t: 'code', dep: m.dep, code: v, set: 1 } : { t: 'code', x: m.x, y: m.y, code: v, set: 1 }); }); break;
       case 'askcode': U.codePad('Locked', 'Enter the 4-digit code.', function (v) { send(m.dep != null ? { t: 'code', dep: m.dep, code: v } : { t: 'code', x: m.x, y: m.y, code: v }); }); break;
@@ -135,9 +141,10 @@
     // reconcile own position
     if (G.me && !G.me.dead) {
       var px = self.x, py = self.y;
+      if (m.lv != null && m.lv !== (self.z || 0)) { self.z = m.lv; pending = []; }
       self.x = m.x; self.y = m.y;
       pending = pending.filter(function (p) { return p.s > m.a; });
-      for (var i = 0; i < pending.length; i++) { var q = SF.move(PHYS, self.x, self.y, pending[i].mx, pending[i].my, pending[i].run, pending[i].dt); self.x = q.x; self.y = q.y; }
+      for (var i = 0; i < pending.length; i++) { var q = SF.move(physNow(), self.x, self.y, pending[i].mx, pending[i].my, pending[i].run, pending[i].dt); self.x = q.x; self.y = q.y; }
       var ex = px - self.x, ey = py - self.y;
       if (Math.abs(ex) < 80 && Math.abs(ey) < 80) { smooth.x += ex; smooth.y += ey; } else { smooth.x = smooth.y = 0; }
     } else { self.x = m.x; self.y = m.y; }
@@ -146,13 +153,13 @@
       seen[a[0]] = 1; var e = ents.get(a[0]);
       if (!e) { var inf = info.get(a[0]) || {}; e = { id: a[0], x: a[1], y: a[2], buf: [], nick: inf.nick, look: inf.look, walk: 0, swing: 0 }; ents.set(a[0], e); }
       e.buf.push([now, a[1], a[2], a[3]]); if (e.buf.length > 12) e.buf.shift();
-      e.sleep = !!(a[4] & 1); e.moving = !!(a[4] & 2); e.reloading = !!(a[4] & 4); e.mate = !!(a[4] & 8); e.held = a[5] || null; e.seen = now;
+      e.sleep = !!(a[4] & 1); e.moving = !!(a[4] & 2); e.reloading = !!(a[4] & 4); e.mate = !!(a[4] & 8); e.held = a[5] || null; e.z = (a[4] & 16) ? 1 : 0; e.seen = now;
     });
     ents.forEach(function (e, id) { if (!seen[id]) ents.delete(id); });
     var seenN = {};
     m.z.forEach(function (a) { seenN[a[0]] = 1; var n = npcs.get(a[0]); if (!n) { n = { id: a[0], x: a[1], y: a[2], buf: [] }; npcs.set(a[0], n); } n.buf.push([now, a[1], a[2], a[3]]); if (n.buf.length > 12) n.buf.shift(); n.kind = a[4]; n.moving = !!a[5]; n.hp = a[6]; });
     npcs.forEach(function (n, id) { if (!seenN[id]) npcs.delete(id); });
-    projs = m.j || [];
+    projs = m.j || []; vehicles = m.v || []; if (m.ev) { evMarks.drop = m.ev.drop; evMarks.heli = m.ev.heli; } else if (now - (evMarks.at || 0) > 3000) { evMarks.heli = null; } if (m.ev) evMarks.at = now;
     if (m.rl != null) { if (!rlUntil) { rlTotal = m.rl; } rlUntil = Date.now() + m.rl; } else rlUntil = 0;
     (m.e || []).forEach(onFx);
   }
@@ -178,7 +185,8 @@
     switch (k) {
       case 'shoot': {
         var item = e[3], pid = e[4], hits = e[5] || [];
-        var who = pid === myId ? selfEnt : (pid < 0 ? npcs.get(pid) : ents.get(pid));
+        var who = pid === myId ? selfEnt : typeof pid === 'string' ? null : (pid < 0 ? npcs.get(pid) : ents.get(pid));
+        if (typeof pid === 'string' && pid[0] === 'd') { var td = deps.get(+pid.slice(1)); if (td && hits[0]) td.aim = Math.atan2(hits[0][1] - td.y, hits[0][0] - td.x); }
         if (who) who.flash = 0.06; if (pid === myId) { shake = Math.max(shake, item === 'bolt' || item === 'shotgun' ? 5 : 2.5); kick = item === 'shotgun' ? 8 : 4; }
         hits.forEach(function (h) { R.tracer(x, y, h[0], h[1]); R.burst('spark', h[0], h[1], 3, { sp: 90, life: 0.25, size: 2.5, col: '#ffd890' }); });
         synth(GUNSND[item] || 'pistol', x, y); lightsFx.push({ x: x, y: y, r: 220, a: 0.9, life: 0.06, warm: true });
@@ -206,6 +214,9 @@
       case 'dry': synth('dry', x, y); break;
       case 'zap': R.burst('spark', x, y, 10, { sp: 160, life: 0.3, size: 2, col: '#9fdcff' }); break;
       case 'arrowhit': play('chop', x, y, 0.4, 1.5); break;
+      case 'airdrop': dropAnim[x + ',' + y] = performance.now(); play('bell', x, y, 0.6, 0.7); break;
+      case 'stairs': play('stepW', x, y, 0.5); break;
+      case 'fall': play('soft', x, y, 0.7, 0.7); R.burst('chunk', x, y, 6, { sp: 80, life: 0.5, size: 4, col: '#8a7a6a' }); break;
       case 'hitd': play('plank', x, y, 0.5); break;
     }
   }
@@ -231,10 +242,15 @@
   });
   addEventListener('keyup', function (e) { var k = e.key.toLowerCase(); keys[k] = false; if (e.key === 'Shift') keys.shift = false; });
   addEventListener('blur', function () { keys = {}; mouse.down = false; });
-  G.select = function (i) { if (!G.me) return; G.me.sel = i; send({ t: 'sel', i: i }); U.renderBelt(); play('tin', null, null, 0.2, 1.8); };
+  G.select = function (i) { if (!G.me) return; tapPt = null; G.me.sel = i; send({ t: 'sel', i: i }); U.renderBelt(); play('tin', null, null, 0.2, 1.8); };
   cv.addEventListener('pointerdown', function (e) {
     audioInit();
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch') {
+      if (!G.me || G.me.dead || U.invOpen || U.mapOpen) return;
+      var wp = screenToWorld(e.clientX, e.clientY); tapPt = { x: wp.x, y: wp.y, at: performance.now() };
+      if (!clickAction()) { var h0 = heldItem(), i0 = h0 && I[h0.id]; if (i0 && (i0.k === 'tool' || i0.k === 'melee' || i0.k === 'gun' || i0.k === 'bow')) { tapFireUntil = performance.now() + (i0.k === 'gun' && !i0.auto ? 120 : 450); } }
+      return;
+    }
     mouse.x = e.clientX; mouse.y = e.clientY;
     if (e.button === 0) { mouse.down = true; clickAction(); }
   });
@@ -243,8 +259,9 @@
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   cv.addEventListener('wheel', function (e) { if (!G.me) return; e.preventDefault(); var i = ((G.me.sel + (e.deltaY > 0 ? 1 : -1)) + SF.BELT) % SF.BELT; G.select(i); }, { passive: false });
   function heldItem() { var me = G.me; return me && me.belt ? me.belt[me.sel] : null; }
+  var tapPt = null, tapFireUntil = 0;
   function targetPoint() {
-    if (G.touch) return { x: self.x + Math.cos(self.aim) * 96, y: self.y + Math.sin(self.aim) * 96 };
+    if (G.touch) { if (tapPt && performance.now() - tapPt.at < 8000) return tapPt; return { x: self.x + Math.cos(self.aim) * 96, y: self.y + Math.sin(self.aim) * 96 }; }
     return screenToWorld(mouse.x, mouse.y);
   }
   // Clicking with a building plan / hammer / deployable does that instead of swinging.
@@ -260,28 +277,50 @@
     var h = heldItem(); if (!h) return false; var it = I[h.id];
     if (h.id === 'plan' || it.k === 'deploy' || it.k === 'door' || it.k === 'lock') return false;
     if (h.id === 'hammer') { var p = targetPoint(); if (blockAt(Math.floor(p.x / T), Math.floor(p.y / T))) return false; }
-    return G.touch ? touchFire : mouse.down && !U.invOpen && !U.mapOpen;
+    if (G.touch) return (touchFire || stickFire() || performance.now() < tapFireUntil) && !U.invOpen && !U.mapOpen;
+    return mouse.down && !U.invOpen && !U.mapOpen;
+  }
+  // iPad: pushing the aim stick most of the way also fires / swings (twin-stick style)
+  function stickFire() { return stickR.id != null && Math.hypot(stickR.x, stickR.y) > 0.6; }
+  // Aim assist for touch: snap toward the best target near where you're aiming.
+  function assistAim(aim, cone) {
+    var h = heldItem(), it = h ? I[h.id] : null; if (!it) return aim;
+    var melee = it.k === 'tool' || it.k === 'melee', gun = it.k === 'gun' || it.k === 'bow' || it.k === 'throw';
+    if (!melee && !gun) return aim;
+    var range = melee ? (it.reach || 56) + 50 : 650, best = null, bs = 1e9, z = self.z || 0;
+    var consider = function (x, y, pri) {
+      var d = Math.hypot(x - self.x, y - self.y); if (d > range || d < 1) return;
+      var a = Math.atan2(y - self.y, x - self.x), da = Math.abs(Math.atan2(Math.sin(a - aim), Math.cos(a - aim))); if (da > cone) return;
+      var sc = da * 300 + d * 0.3 + pri; if (sc < bs) { bs = sc; best = a; }
+    };
+    ents.forEach(function (e) { if (e.id !== myId && !e.mate && !e.sleep && e.x != null && (e.z || 0) === z) consider(e.x, e.y - 20, 0); });
+    if (!z) npcs.forEach(function (n) { if (n.x != null) consider(n.x, n.y, n.kind === 2 ? 40 : 0); });
+    if (melee && !z) nodes.forEach(function (n) { if (n.k === 'tree' || n.k === 'stone' || n.k === 'metal' || n.k === 'sulfur' || n.k === 'barrel') consider(n.x, n.y, 60); });
+    return best == null ? aim : best;
   }
   // E: open / pick up / door
   function useTarget() {
     var best = null, bd = 1e9, ax = self.x + Math.cos(self.aim) * 40, ay = self.y + Math.sin(self.aim) * 40;
     var score = function (x, y, reach) { var d = Math.hypot(x - self.x, y - self.y); if (d > reach) return -1; return Math.hypot(x - ax, y - ay); };
-    nodes.forEach(function (n) { if (n.k !== 'hemp' && n.k !== 'berry' && n.k !== 'crate' && n.k !== 'military') return; var s = score(n.x, n.y, 95); if (s >= 0 && s < bd) { bd = s; best = { node: n }; } });
-    deps.forEach(function (d) { var D = SF.DEPLOY[d.t]; if (!D || (!D.slots && d.t !== 'bag')) { if (d.t !== 'bag') return; } var s = score(d.x, d.y, 100); if (s >= 0 && s < bd) { bd = s; best = { dep: d }; } });
+    var z = self.z || 0, PICK = { hemp: 1, berry: 1, mushroom: 1, crate: 1, military: 1, airdrop: 1, helicrate: 1 };
+    if (!z) nodes.forEach(function (n) { if (!PICK[n.k]) return; var s = score(n.x, n.y, 95); if (s >= 0 && s < bd) { bd = s; best = { node: n }; } });
+    deps.forEach(function (d) { if ((d.z || 0) !== z) return; var D = SF.DEPLOY[d.t]; if (!D || (!D.slots && d.t !== 'bag')) return; var s = score(d.x, d.y, 100); if (s >= 0 && s < bd) { bd = s; best = { dep: d }; } });
     var tx = Math.floor(self.x / T), ty = Math.floor(self.y / T);
-    for (var oy = -2; oy <= 2; oy++) for (var ox = -2; ox <= 2; ox++) { var b = blockAt(tx + ox, ty + oy); if (!b || !b.d) continue; var s = score((b.x + 0.5) * T, (b.y + 0.5) * T, 110); if (s >= 0 && s - 10 < bd) { bd = s - 10; best = { door: b }; } }
+    for (var oy = -2; oy <= 2; oy++) for (var ox = -2; ox <= 2; ox++) { var b = blockAt(tx + ox, ty + oy), dd = b && (z ? b.ud : b.d); if (!dd) continue; var s = score((b.x + 0.5) * T, (b.y + 0.5) * T, 110); if (s >= 0 && s - 10 < bd) { bd = s - 10; best = { door: b, dd: dd }; } }
+    var here = blockAt(tx, ty); if (here && here.s && here.s[0] === 'stairs') best = { stairs: true };
     return best;
   }
   function useLabel(t) {
     if (!t) return '';
-    if (t.node) return { hemp: 'Pick hemp', berry: 'Pick berries', crate: 'Open crate', military: 'Open military crate' }[t.node.k];
+    if (t.stairs) return self.z ? 'Go downstairs' : 'Go upstairs';
+    if (t.node) return { hemp: 'Pick hemp', berry: 'Pick berries', mushroom: 'Pick mushrooms', crate: 'Open crate', military: 'Open military crate', airdrop: 'Open supply drop', helicrate: 'Open helicopter crate' }[t.node.k];
     if (t.dep) return t.dep.t === 'bag' ? 'Sleeping bag' : t.dep.t === 'tc' ? 'Open Tool Cupboard' : 'Open ' + (SF.DEPLOY[t.dep.t] || {}).n;
-    if (t.door) return t.door.d[3] ? (t.door.d[2] ? 'Close door' : 'Open door (locked)') : (t.door.d[2] ? 'Close door' : 'Open door');
+    if (t.door) return t.dd[3] ? (t.dd[2] ? 'Close door' : 'Open door (locked)') : (t.dd[2] ? 'Close door' : 'Open door');
     return '';
   }
   function doUse() {
     var t = useTarget(); if (!t) return;
-    if (t.node) send({ t: 'use', node: t.node.id }); else if (t.dep) send({ t: 'use', dep: t.dep.id }); else if (t.door) send({ t: 'use', door: 1, x: t.door.x, y: t.door.y });
+    if (t.stairs) send({ t: 'use', stairs: 1 }); else if (t.node) send({ t: 'use', node: t.node.id }); else if (t.dep) send({ t: 'use', dep: t.dep.id }); else if (t.door) send({ t: 'use', door: 1, x: t.door.x, y: t.door.y });
   }
 
   // ---------- touch ----------
@@ -320,7 +359,13 @@
     var t = now / 1000, me = G.me;
     // aim
     var sx = (self.x + smooth.x - cam.x0) * cam.z, sy = (self.y + smooth.y - cam.y0) * cam.z;
-    if (G.touch) { if (stickR.id != null && Math.hypot(stickR.x, stickR.y) > 0.25) { self.aim = Math.atan2(stickR.y, stickR.x); aimD = 120 + Math.hypot(stickR.x, stickR.y) * 260; } else if (stickL.id != null && Math.hypot(stickL.x, stickL.y) > 0.3 && !touchFire) self.aim = Math.atan2(stickL.y, stickL.x); }
+    if (G.touch) {
+      if (stickR.id != null) tapPt = null;
+      if (stickR.id != null && Math.hypot(stickR.x, stickR.y) > 0.25) { self.aim = assistAim(Math.atan2(stickR.y, stickR.x), 0.35); aimD = 120 + Math.hypot(stickR.x, stickR.y) * 260; }
+      else if ((touchFire || performance.now() < tapFireUntil) && !tapPt) self.aim = assistAim(self.aim, 1.3);
+      else if (performance.now() < tapFireUntil && tapPt) self.aim = Math.atan2(tapPt.y - self.y, tapPt.x - self.x);
+      else if (stickL.id != null && Math.hypot(stickL.x, stickL.y) > 0.3) self.aim = Math.atan2(stickL.y, stickL.x);
+    }
     else { self.aim = Math.atan2(mouse.y - sy + 26 * cam.z, mouse.x - sx); aimD = Math.hypot(mouse.x - sx, mouse.y - sy) / cam.z; }
     // input at 30 Hz with prediction
     inAcc += dt;
@@ -328,12 +373,12 @@
       inAcc -= 1 / 30;
       var mx = 0, my = 0, run = false;
       if (!U.typing && !U.invOpen && me && !me.dead) {
-        if (G.touch) { mx = stickL.x; my = stickL.y; if (Math.hypot(mx, my) < 0.18) mx = my = 0; run = touchRun; }
+        if (G.touch) { mx = stickL.x; my = stickL.y; var sm = Math.hypot(mx, my); if (sm < 0.18) mx = my = 0; run = touchRun || sm > 0.88; }
         else { mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); run = !!keys.shift; }
       }
       var fire = wantsFire();
       var inp = { s: ++seq, mx: mx, my: my, run: run && !fire, dt: 1 / 30 };
-      if (me && !me.dead) { var q = SF.move(PHYS, self.x, self.y, mx, my, inp.run, inp.dt); self.x = q.x; self.y = q.y; pending.push(inp); if (pending.length > 90) pending.shift(); }
+      if (me && !me.dead) { var q = SF.move(physNow(), self.x, self.y, mx, my, inp.run, inp.dt); self.x = q.x; self.y = q.y; pending.push(inp); if (pending.length > 90) pending.shift(); }
       selfEnt.moving = !!(mx || my);
       if (mx || my) { selfEnt.walk += (inp.run ? 0.55 : 0.4); if (now - stepAt > (inp.run ? 280 : 400)) { stepAt = now; var g = SF.ground(map, Math.floor(self.x / T), Math.floor(self.y / T)); var b0 = blockAt(Math.floor(self.x / T), Math.floor(self.y / T)); play(b0 && b0.f ? 'stepW' : g >= 5 ? 'stepC' : 'step', null, null, 0.18); } }
       send({ t: 'in', s: inp.s, mx: mx, my: my, run: inp.run, dt: inp.dt, a: Math.round(self.aim * 1000) / 1000, ad: Math.round(aimD), f: fire });
@@ -364,9 +409,9 @@
     var seen = new Set(), comps = [], cellComp = new Map();
     blocks.forEach(function (b, k) {
       if (!b.f || seen.has(k) || b.mon) return;
-      var q = [b], cells = [], walls = 0; seen.add(k);
-      while (q.length) { var cur = q.pop(); cells.push(cur); if (cur.s) walls++; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var nk = SF.cellKey(cur.x + d[0], cur.y + d[1]); if (seen.has(nk)) return; var nb = blocks.get(nk); if (nb && nb.f) { seen.add(nk); q.push(nb); } }); }
-      var comp = { cells: cells, walls: walls, idx: comps.length }; comps.push(comp); cells.forEach(function (cb) { cellComp.set(SF.cellKey(cb.x, cb.y), comp); });
+      var q = [b], cells = [], walls = 0, uwalls = 0; seen.add(k);
+      while (q.length) { var cur = q.pop(); cells.push(cur); if (cur.s && cur.s[0] !== 'stairs') walls++; if (cur.u) uwalls++; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var nk = SF.cellKey(cur.x + d[0], cur.y + d[1]); if (seen.has(nk)) return; var nb = blocks.get(nk); if (nb && nb.f) { seen.add(nk); q.push(nb); } }); }
+      var comp = { cells: cells, walls: walls, uwalls: uwalls, idx: comps.length }; comps.push(comp); cells.forEach(function (cb) { cellComp.set(SF.cellKey(cb.x, cb.y), comp); });
     });
     roofCache = { ver: blockVer, comps: comps, cellComp: cellComp };
     return roofCache;
@@ -387,34 +432,62 @@
       ch.d.forEach(function (id) { var d = deps.get(id); if (d && visible(d.x, d.y, 80)) vd.push(d); });
       ch.n.forEach(function (id) { var n = nodes.get(id); if (n && visible(n.x, n.y, 120)) vn.push(n); });
     }
+    var myZ = self.z || 0;
     var hasF = function (x, y) { var b = blockAt(x, y); return !!(b && b.f); };
-    var wallN = function (x, y) { var b = blockAt(x, y); return !!(b && b.s && b.s[0] !== 'doorway' && b.s[1] > 0); };
+    var hasC = function (x, y) { var b = blockAt(x, y); return !!(b && b.c); };
+    var wallN = function (x, y) { var b = blockAt(x, y); return !!(b && b.s && b.s[0] !== 'doorway' && b.s[0] !== 'stairs' && b.s[1] > 0); };
+    var wallNU = function (x, y) { var b = blockAt(x, y); return !!(b && b.u && b.u[0] !== 'doorway' && b.u[1] > 0); };
+    var bl = buildings(), myComp = bl.cellComp.get(SF.cellKey(Math.floor(self.x / T), Math.floor(self.y / T)));
+    var compAt = function (x, y) { return bl.cellComp.get(SF.cellKey(Math.floor(x / T), Math.floor(y / T))); };
+    // a ceiling is drawn (as the upper floor / roof) unless you're downstairs in that same building
+    var ceilShown = function (b) { return !!b.c && !(myZ === 0 && bl.cellComp.get(SF.cellKey(b.x, b.y)) === myComp); };
+    // hidden from view: downstairs under a shown ceiling or inside someone else's roofed building; upstairs inside someone else's walled upper floor
+    var hidden = function (x, y, z) {
+      var cb = blockAt(Math.floor(x / T), Math.floor(y / T)), cc = compAt(x, y);
+      if (!z) { if (cb && ceilShown(cb)) return true; return !!(cc && cc !== myComp && cc.walls >= 3 && !(cb && cb.s)); }
+      return !!(cc && !(myZ === 1 && cc === myComp) && cc.uwalls >= 3 && !(cb && cb.u));
+    };
+    // ----- ground floor -----
     vb.forEach(function (b) { if (b.f) R.drawFoundation(c, b, hasF); });
-    vn.forEach(function (n) { if (n.k !== 'tree') { c.save(); if (n.hitT > 0) { n.hitT -= dt; c.translate(n.x, n.y); c.translate(-n.x + Math.sin(t * 60) * 2, -n.y); } R.drawNodeLow(c, n, t); c.restore(); } else R.drawNodeLow(c, n, t); });
-    vd.forEach(function (d) { R.drawDep(c, d, t); });
+    vn.forEach(function (n) { if (n.k !== 'tree') { c.save(); if (n.hitT > 0) { n.hitT -= dt; c.translate(Math.sin(t * 60) * 2, 0); } R.drawNodeLow(c, n, t); c.restore(); } else R.drawNodeLow(c, n, t); });
+    vd.forEach(function (d) { if (!d.z) R.drawDep(c, d, t); });
     vb.forEach(function (b) { if (b.s) R.drawStructure(c, b, wallN, t); });
     vb.forEach(function (b) { if (b.d && b.s) R.drawDoor(c, b, t); });
-    // roofs over the inside of other people's buildings (yours opens up when you walk in)
-    var bl = buildings(), myComp = bl.cellComp.get(SF.cellKey(Math.floor(self.x / T), Math.floor(self.y / T)));
-    var roofCells = [], roofed = function (x, y) { var cc = bl.cellComp.get(SF.cellKey(Math.floor(x / T), Math.floor(y / T))); if (!cc || cc === myComp || cc.walls < 3) return false; var cb = blockAt(Math.floor(x / T), Math.floor(y / T)); return !(cb && cb.s); };
-    bl.comps.forEach(function (comp) { if (comp === myComp || comp.walls < 3) return; comp.cells.forEach(function (cb) { if (!cb.s && visible(cb.x * T + 32, cb.y * T + 32, 70)) roofCells.push(cb); }); });
+    // single-storey roofs over the inside of other people's buildings (yours opens up when you walk in)
+    var roofCells = [];
+    bl.comps.forEach(function (comp) { if (comp === myComp || comp.walls < 3) return; comp.cells.forEach(function (cb) { if (!cb.s && !cb.c && visible(cb.x * T + 32, cb.y * T + 32, 70)) roofCells.push(cb); }); });
     if (roofCells.length) R.drawRoof(c, roofCells, t);
-    // people
-    var people = [];
-    ents.forEach(function (e) { if (e.id === myId || e.x == null || !visible(e.x, e.y, 80) || roofed(e.x, e.y)) return; var inf = info.get(e.id); if (inf) { e.nick = inf.nick; e.look = inf.look; } var g0 = SF.ground(map, Math.floor(e.x / T), Math.floor(e.y / T)); e.wet = g0 === 0 ? 2 : g0 === 1 ? 1 : 0; people.push({ y: e.y, f: function () { R.drawAvatar(c, e, t); } }); });
-    npcs.forEach(function (n) { if (n.x != null && visible(n.x, n.y, 80) && !roofed(n.x, n.y)) people.push({ y: n.y, f: function () { R.drawNpc(c, n, t); } }); });
+    var people = [], upPeople = [];
+    ents.forEach(function (e) {
+      if (e.id === myId || e.x == null || !visible(e.x, e.y, 80) || hidden(e.x, e.y, e.z)) return;
+      var inf = info.get(e.id); if (inf) { e.nick = inf.nick; e.look = inf.look; }
+      var g0 = SF.ground(map, Math.floor(e.x / T), Math.floor(e.y / T)); e.wet = e.z ? 0 : g0 === 0 ? 2 : g0 === 1 ? 1 : 0;
+      (e.z ? upPeople : people).push({ y: e.y, f: function () { R.drawAvatar(c, e, t); } });
+    });
+    npcs.forEach(function (n) { if (n.x != null && visible(n.x, n.y, 80) && !hidden(n.x, n.y, 0)) people.push({ y: n.y, f: function () { R.drawNpc(c, n, t); } }); });
     var me = G.me;
     if (me && !me.dead) {
       var inf2 = info.get(myId) || {};
       var mine = { id: myId, x: self.x + smooth.x - Math.cos(self.aim) * kick, y: self.y + smooth.y - Math.sin(self.aim) * kick, aim: self.aim, held: (heldItem() || {}).id, moving: selfEnt.moving, walk: selfEnt.walk, swing: selfEnt.swing, look: inf2.look, flash: selfEnt.flash };
-      var g1 = SF.ground(map, Math.floor(mine.x / T), Math.floor(mine.y / T)); mine.wet = g1 === 0 ? 2 : g1 === 1 ? 1 : 0;
-      people.push({ y: mine.y, f: function () { R.drawAvatar(c, mine, t); } });
+      var g1 = SF.ground(map, Math.floor(mine.x / T), Math.floor(mine.y / T)); mine.wet = myZ ? 0 : g1 === 0 ? 2 : g1 === 1 ? 1 : 0;
+      (myZ ? upPeople : people).push({ y: mine.y, f: function () { R.drawAvatar(c, mine, t); } });
     }
     people.sort(function (a, b) { return a.y - b.y; }).forEach(function (p) { p.f(); });
-    projs.forEach(function (p) { if (visible(p[1], p[2], 40)) R.drawProj(c, p, t); });
-
+    projs.forEach(function (p) { if (!p[5] && visible(p[1], p[2], 40)) R.drawProj(c, p, t); });
+    // ----- upper floor: ceilings, upstairs walls and things, people upstairs -----
+    var shownC = vb.filter(function (b) { return ceilShown(b); });
+    shownC.forEach(function (b) { R.drawFoundation(c, { x: b.x, y: b.y, f: b.c }, hasC, true); });
+    vd.forEach(function (d) { if (d.z && !hidden(d.x, d.y, 1)) { var cb = blockAt(Math.floor(d.x / T), Math.floor(d.y / T)); if (cb && ceilShown(cb)) R.drawDep(c, d, t); } });
+    shownC.forEach(function (b) { if (b.u) { var px = { x: b.x, y: b.y, s: b.u }; R.drawStructure(c, px, wallNU, t); if (b.ud) R.drawDoor(c, { x: b.x, y: b.y, d: b.ud, _horiz: px._horiz }, t); } });
+    var upRoof = [];
+    bl.comps.forEach(function (comp) { if ((myZ === 1 && comp === myComp) || comp.uwalls < 3) return; comp.cells.forEach(function (cb) { if (cb.c && !cb.u && ceilShown(cb) && visible(cb.x * T + 32, cb.y * T + 32, 70)) upRoof.push(cb); }); });
+    if (upRoof.length) R.drawRoof(c, upRoof, t);
+    upPeople.sort(function (a, b) { return a.y - b.y; }).forEach(function (p) { p.f(); });
+    projs.forEach(function (p) { if (p[5] && visible(p[1], p[2], 40)) R.drawProj(c, p, t); });
+    var roofed = function (x, y) { return hidden(x, y, 0); };
     // canopies above people (fade the one you're under)
     vn.forEach(function (n) { if (n.k === 'tree') R.drawNodeHigh(c, n, t, Math.hypot(n.x - self.x, n.y - 6 - self.y) < 70); });
+    vehicles.forEach(function (v) { if (visible(v[1], v[2], 400)) R.drawVehicle(c, v, t); });
     R.drawParts(c, dt, 'air');
     drawGhost(t);
     ents.forEach(function (e) { if (e.id !== myId && e.x != null && visible(e.x, e.y, 60) && !roofed(e.x, e.y)) R.drawName(c, e, false, e.mate); });
@@ -444,20 +517,27 @@
     var inReach = Math.hypot(cxp - self.x, cyp - self.y) <= 4.5 * T;
     c.save();
     if (h.id === 'plan') {
-      var b = blockAt(tx, ty), g = SF.ground(map, tx, ty), ok = inReach && g > 1 && me.priv !== 2;
-      if (U.piece === 'foundation') ok = ok && !b; else ok = ok && b && b.f && !b.s;
+      var b = blockAt(tx, ty), g = SF.ground(map, tx, ty), ok = inReach && g > 1 && me.priv !== 2, zz = self.z || 0;
+      if (U.piece === 'foundation') ok = ok && !b && !zz;
+      else if (U.piece === 'ceiling') ok = ok && b && b.f && !b.c && !(b.s && b.s[0] === 'stairs');
+      else if (U.piece === 'stairs') ok = ok && !zz && b && b.f && !b.s && !b.c;
+      else if (zz) ok = ok && b && b.c && !b.u;
+      else ok = ok && b && b.f && !b.s;
       c.globalAlpha = 0.55; c.fillStyle = ok ? 'rgba(90,200,255,.35)' : 'rgba(255,80,60,.35)'; c.strokeStyle = ok ? '#6fd2ff' : '#ff5a4f'; c.lineWidth = 3;
       if (U.piece === 'foundation') { c.fillRect(tx * T, ty * T, T, T); c.strokeRect(tx * T + 1.5, ty * T + 1.5, T - 3, T - 3); }
+      else if (U.piece === 'ceiling') { c.fillRect(tx * T, ty * T, T, T); c.setLineDash([6, 5]); c.strokeRect(tx * T + 1.5, ty * T + 1.5, T - 3, T - 3); c.setLineDash([]); }
+      else if (U.piece === 'stairs') { c.fillRect(tx * T + 6, ty * T + 6, T - 12, T - 12); for (var sk = 0; sk < 4; sk++) { c.beginPath(); c.moveTo(tx * T + 10, ty * T + 14 + sk * 12); c.lineTo(tx * T + T - 10, ty * T + 14 + sk * 12); c.stroke(); } }
       else if (U.piece === 'low') { c.fillRect(tx * T + 6, ty * T + 20, T - 12, T - 40); c.strokeRect(tx * T + 6, ty * T + 20, T - 12, T - 40); }
       else if (U.piece === 'doorway') { c.fillRect(tx * T, ty * T + 14, 14, T - 28); c.fillRect(tx * T + T - 14, ty * T + 14, 14, T - 28); c.strokeRect(tx * T + 1.5, ty * T + 1.5, T - 3, T - 3); }
       else { c.fillRect(tx * T + 4, ty * T + 4, T - 8, T - 8); c.strokeRect(tx * T + 4, ty * T + 4, T - 8, T - 8); if (U.piece === 'window') { c.fillStyle = '#9fd8f0'; c.fillRect(tx * T + 10, cyp - 4, T - 20, 8); } }
     } else if (h.id === 'hammer') {
       var hb = blockAt(tx, ty);
-      if (hb && (hb.s || hb.f)) {
-        var part = hb.s || hb.f, tier = SF.TIERS[hb.s ? hb.s[1] : hb.f[0]], hp = hb.s ? hb.s[2] : hb.f[1], max = SF.TIER[tier].hp;
+      var hz = self.z || 0, hs = hb && (hz ? hb.u : hb.s), hf = hb && (hz ? hb.c : hb.f);
+      if (hs || hf) {
+        var part = hs || hf, tier = SF.TIERS[hs ? hs[1] : hf[0]], hp = hs ? hs[2] : hf[1], max = SF.TIER[tier].hp;
         c.strokeStyle = '#ffd27f'; c.lineWidth = 3; c.setLineDash([8, 6]); c.lineDashOffset = -t * 30; c.strokeRect(tx * T + 2, ty * T + 2, T - 4, T - 4); c.setLineDash([]);
         c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(cxp - 46, ty * T - 26, 92, 22); c.fillStyle = '#fff'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center';
-        c.fillText(SF.TIER[tier].n + (hb.s ? ' ' + hb.s[0] : ' foundation') + ' ' + Math.ceil(hp) + '/' + max, cxp, ty * T - 11);
+        c.fillText(SF.TIER[tier].n + (hs ? ' ' + ({ low: 'low wall' }[hs[0]] || hs[0]) : hz ? ' ceiling' : ' foundation') + ' ' + Math.ceil(hp) + '/' + max, cxp, ty * T - 11);
         void part;
       }
     } else if (it.k === 'deploy') {
@@ -480,6 +560,7 @@
     // prompt
     var tgt = me.dead ? null : useTarget(), lab = useLabel(tgt), pr = $('prompt');
     if (lab && !U.invOpen) { pr.innerHTML = (G.touch ? '' : '<kbd>E</kbd>') + lab; pr.classList.remove('hidden'); } else pr.classList.add('hidden');
+    if (G.touch) { var tu = $('tUse'); if (tu) { tu.textContent = lab ? lab.replace(/^Open /, '').replace(/ \(locked\)/, '').slice(0, 14) : 'E'; tu.classList.toggle('ready', !!lab); } }
     // reload bar
     var rl = $('reload');
     if (rlUntil && rlUntil > Date.now()) { rl.classList.remove('hidden'); rl.querySelector('i').style.width = (100 - (rlUntil - Date.now()) / Math.max(1, rlTotal) * 100) + '%'; } else rl.classList.add('hidden');
@@ -490,7 +571,8 @@
       mmAt = now;
       var bl = []; blocks.forEach(function (b) { if (b.f || b.s) bl.push(b); });
       var mates = []; ents.forEach(function (e) { if (e.mate) mates.push(e); });
-      var extras = { blocks: bl, mates: mates, bags: [], raid: raidMark && raidMark.until > Date.now() ? raidMark : null };
+      var extras = { blocks: bl, mates: mates, bags: [], raid: raidMark && raidMark.until > Date.now() ? raidMark : null, drop: evMarks.drop, heli: evMarks.heli, wreck: evMarks.wreck && evMarks.wreck[2] > Date.now() ? evMarks.wreck : null };
+      var wt = $('wipeTag'); if (wt && G.nextWipe) { var ms = G.nextWipe - Date.now(); if (ms > 0) { var dd = Math.floor(ms / 86400000), hh = Math.floor(ms / 3600000) % 24, mm = Math.floor(ms / 60000) % 60, ss2 = Math.floor(ms / 1000) % 60; wt.textContent = 'Wipe in ' + (dd ? dd + 'd ' + hh + 'h' : hh ? hh + 'h ' + mm + 'm' : mm + 'm ' + String(ss2).padStart(2, '0') + 's'); wt.classList.toggle('soon', ms < 3600000); } }
       deps.forEach(function (d) { if (d.t === 'bag' && d.o === undefined) return; });
       U.drawMap($('mm'), { x: self.x, y: self.y, aim: self.aim }, { x: self.x, y: self.y }, 46, extras);
       if (U.mapOpen) U.drawMap($('bm'), { x: self.x, y: self.y, aim: self.aim }, null, 0, extras);

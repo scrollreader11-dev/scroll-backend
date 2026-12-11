@@ -12,6 +12,7 @@
     ['Common', ['rock', 'torch', 'plan', 'hammer', 'stone_hatchet', 'stone_pick', 'bandage', 'campfire', 'box', 'tc', 'bag', 'wood_door', 'code_lock', 'furnace', 'wb1']],
     ['Tools', ['rock', 'torch', 'plan', 'hammer', 'stone_hatchet', 'stone_pick', 'metal_hatchet', 'metal_pick', 'salvaged_axe', 'salvaged_icepick']],
     ['Build', ['tc', 'wood_door', 'metal_door', 'garage_door', 'armored_door', 'code_lock', 'box', 'large_box', 'furnace', 'campfire', 'bag', 'wb1', 'wb2', 'wb3']],
+    ['Defence', ['shotgun_trap', 'landmine', 'auto_turret']],
     ['Weapons', ['spear', 'machete', 'bow', 'revolver', 'smg', 'shotgun', 'rifle', 'bolt', 'launcher']],
     ['Ammo', ['arrow', 'pistol_ammo', 'shell', 'rifle_ammo', 'rocket', 'gunpowder']],
     ['Explosives', ['beancan', 'satchel', 'c4', 'rocket']],
@@ -32,6 +33,7 @@
     var tabs = $('craftTabs'); tabs.innerHTML = '';
     CATS.forEach(function (c, k) { var b = document.createElement('button'); b.textContent = c[0]; b.onclick = function () { cat = k; U.renderCraft(); }; tabs.appendChild(b); });
     $('invClose').onclick = function () { U.toggleInv(false); };
+    [].forEach.call($('invTabs').children, function (b) { b.onclick = function () { U.setInvTab(b.dataset.tab); G.sfx('ui'); }; });
     $('inv').addEventListener('pointerdown', function (e) { if (e.target === $('inv')) U.toggleInv(false); });
     $('respawnBeach').onclick = function () { G.send({ t: 'respawn' }); };
     $('mapBtn').onclick = function () { U.toggleMap(); };
@@ -131,7 +133,7 @@
     for (var i = 0; i < els.length && i < cq.length; i++) { var t = els[i].querySelector('.t'); if (t && i === 0) { var left = Math.max(0, cq[0][2] - (Date.now() - me._at)); t.textContent = Math.ceil(left / 1000) + 's'; } }
   };
   // ---------- containers ----------
-  var CNAME = { box: 'Wooden Box', large_box: 'Large Wood Box', stash: 'Backpack', tc: 'Tool Cupboard', furnace: 'Furnace', campfire: 'Camp Fire', recycler: 'Recycler', crate: 'Crate', military: 'Military Crate' };
+  var CNAME = { turret: 'Auto Turret (put ammo in)', gtrap: 'Shotgun Trap (put shells in)', airdrop: 'Supply Drop', helicrate: 'Helicopter Crate', box: 'Wooden Box', large_box: 'Large Wood Box', stash: 'Backpack', tc: 'Tool Cupboard', furnace: 'Furnace', campfire: 'Camp Fire', recycler: 'Recycler', crate: 'Crate', military: 'Military Crate' };
   U.renderCont = function () {
     var o = G.open, box = $('invCont');
     if (!o || o.id == null) { box.classList.add('hidden'); return; }
@@ -150,9 +152,10 @@
       acts._key = ak; acts.innerHTML = '';
       var add = function (label, fn, alt) { var b = document.createElement('button'); b.className = 'btn' + (alt ? ' alt' : ''); b.textContent = label; b.onclick = fn; acts.appendChild(b); };
       if (o.kind === 'furnace' || o.kind === 'campfire') add(o.on ? 'Turn off' : 'Light it', function () { G.send({ t: 'toggle' }); });
+      if (o.kind === 'turret') add(o.on ? 'Turn off' : 'Turn on', function () { G.send({ t: 'toggle' }); });
       if (o.kind === 'recycler') add(o.on ? 'Stop' : 'Recycle (put items in the left 6 slots)', function () { G.send({ t: 'toggle' }); });
       if (o.kind === 'tc') { add('Clear authorized list', function () { G.send({ t: 'tc', id: o.id, op: 'clear' }); }, true); add('Deauthorize me', function () { G.send({ t: 'tc', id: o.id, op: 'deauth' }); }, true); var p = document.createElement('div'); p.style.cssText = 'font-size:12px;color:var(--dim);width:100%'; p.textContent = o.auth + ' authorized. Put wood, stone and metal here to pay upkeep, or your base slowly decays.'; acts.appendChild(p); }
-      if (o.kind === 'crate' || o.kind === 'military' || o.kind === 'stash' || o.kind === 'box' || o.kind === 'large_box') add('Take all', function () { (G.open.inv || []).forEach(function (s, i) { if (s) G.send({ t: 'mv', a: 'c', i: i, b: 'm', j: -1 }); }); });
+      if (o.kind === 'crate' || o.kind === 'military' || o.kind === 'airdrop' || o.kind === 'helicrate' || o.kind === 'stash' || o.kind === 'box' || o.kind === 'large_box') add('Take all', function () { (G.open.inv || []).forEach(function (s, i) { if (s) G.send({ t: 'mv', a: 'c', i: i, b: 'm', j: -1 }); }); });
     }
   };
 
@@ -214,16 +217,19 @@
   }
   function hideTip() { $('tip').classList.add('hidden'); }
 
+  U.invTab = 'items';
+  U.setInvTab = function (tab) { U.invTab = tab; var inv = $('inv'); inv.classList.toggle('tab-items', tab === 'items'); inv.classList.toggle('tab-craft', tab === 'craft'); [].forEach.call($('invTabs').children, function (b) { b.classList.toggle('on', b.dataset.tab === tab); }); };
   U.toggleInv = function (on) {
     U.invOpen = on == null ? !U.invOpen : on;
-    $('inv').classList.toggle('hidden', !U.invOpen); $('invClose').classList.toggle('hidden', !U.invOpen);
+    $('inv').classList.toggle('hidden', !U.invOpen); $('invClose').classList.toggle('hidden', !U.invOpen); $('invTabs').classList.toggle('hidden', !U.invOpen);
+    if (U.invOpen && G.touch) U.setInvTab(G.open && G.open.id != null ? 'items' : U.invTab);
     if (!U.invOpen) { hideTip(); if (G.open && G.open.id != null) G.send({ t: 'close' }); }
     else { [$('mainGrid'), $('beltGrid'), $('wearRow')].forEach(function (g) { [].forEach.call(g.children, function (el) { el._key = null; }); }); $('craftList')._key = null; U.renderInv(); }
   };
 
   // ---------- tool bars (building plan / hammer) ----------
   U.piece = 'foundation'; U.htier = 'wood';
-  var PIECES = [['foundation', 'Foundation', '50 wood'], ['wall', 'Wall', '50 wood'], ['doorway', 'Doorway', '35 wood'], ['window', 'Window', '35 wood'], ['low', 'Low Wall', '25 wood']];
+  var PIECES = [['foundation', 'Foundation', '50 wood'], ['wall', 'Wall', '50 wood'], ['doorway', 'Doorway', '35 wood'], ['window', 'Window', '35 wood'], ['low', 'Low Wall', '25 wood'], ['ceiling', 'Ceiling', '50 wood'], ['stairs', 'Stairs', '50 wood']];
   var HOPS = [['wood', 'Wood', '200 wood'], ['stone', 'Stone', '300 stones'], ['metal', 'Sheet Metal', '200 metal'], ['armored', 'Armored', '25 HQM'], ['repair', 'Repair', ''], ['demolish', 'Demolish', '']];
   U.renderToolbar = function () {
     var me = G.me, h = me && me.belt && me.belt[me.sel], bar = $('toolbar');
@@ -320,6 +326,8 @@
     if (!center) mapBase.mons.forEach(function (m) { var p = P((m.x + m.w / 2) * SF.TILE, (m.y + m.h / 2) * SF.TILE); c.font = 'bold ' + Math.round(W / 55) + 'px sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(0,0,0,.6)'; c.fillText(MON[m.kind], p[0] + 1, p[1] + 1); c.fillStyle = '#ffe2b8'; c.fillText(MON[m.kind], p[0], p[1]); });
     (extras && extras.bags || []).forEach(function (b) { var p = P(b.x, b.y); c.fillStyle = '#3f7fbf'; c.fillRect(p[0] - 4, p[1] - 4, 8, 8); });
     (extras && extras.mates || []).forEach(function (b) { var p = P(b.x, b.y); c.fillStyle = '#8dff7a'; c.beginPath(); c.arc(p[0], p[1], 5, 0, 7); c.fill(); });
+    var mark = function (pt, col, label, pulse) { if (!pt) return; var p2 = P(pt[0], pt[1]); c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 3; c.beginPath(); c.arc(p2[0], p2[1], 7 + (pulse ? Math.sin(Date.now() / 160) * 3 : 0), 0, 7); c.stroke(); c.font = 'bold ' + Math.max(11, Math.round(W / 60)) + 'px sans-serif'; c.textAlign = 'center'; c.fillText(label, p2[0], p2[1] - 12); c.restore(); };
+    if (extras) { mark(extras.drop, '#ff5a4f', '✈ Drop', true); mark(extras.heli, '#ffd27f', '🚁', true); mark(extras.wreck, '#ff9248', 'Heli crates', false); }
     if (extras && extras.raid) { var rp = P(extras.raid.x, extras.raid.y); c.strokeStyle = '#ff3b30'; c.lineWidth = 3; c.beginPath(); c.arc(rp[0], rp[1], 12 + Math.sin(Date.now() / 150) * 4, 0, 7); c.stroke(); }
     if (me) { var mp = P(me.x, me.y); c.save(); c.translate(mp[0], mp[1]); c.rotate(me.aim || 0); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(9, 0); c.lineTo(-6, -6); c.lineTo(-3, 0); c.lineTo(-6, 6); c.closePath(); c.fill(); c.stroke(); c.restore(); }
   };

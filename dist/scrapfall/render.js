@@ -65,6 +65,9 @@
       case 'berries': [[38, 50], [54, 46], [46, 62], [60, 60], [32, 64]].forEach(function (p) { c.beginPath(); c.arc(p[0], p[1], 10, 0, 7); c.fillStyle = '#c8243c'; c.fill(); ol(c, 2.5); c.beginPath(); c.arc(p[0] - 3, p[1] - 3, 3, 0, 7); c.fillStyle = '#ff8a9a'; c.fill(); }); c.fillStyle = '#3d9a3a'; c.beginPath(); c.ellipse(46, 34, 14, 6, 0.4, 0, 7); c.fill(); break;
       case 'beans': rr(c, 26, 22, 44, 56, 6); c.fillStyle = '#c0c6cc'; c.fill(); ol(c); c.fillStyle = '#d8402a'; c.fillRect(27, 36, 42, 26); c.fillStyle = '#fff'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.fillText('BEANS', 48, 54); break;
       case 'rock': rock(c, '#8f979c', '#bcc4c8'); break;
+      case 'auto_turret': c.beginPath(); c.arc(42, 56, 26, 0, 7); c.fillStyle = '#3d444b'; c.fill(); ol(c); rr(c, 30, 40, 30, 26, 5); c.fillStyle = '#6b7680'; c.fill(); ol(c, 3); c.fillStyle = '#23272b'; c.fillRect(58, 48, 30, 9); c.fillStyle = '#ff3b30'; c.beginPath(); c.arc(44, 53, 4, 0, 7); c.fill(); break;
+      case 'shotgun_trap': rr(c, 18, 28, 46, 46, 6); c.fillStyle = '#8a6a44'; c.fill(); ol(c); c.fillStyle = '#2b2f33'; c.fillRect(56, 38, 30, 9); c.fillRect(56, 54, 30, 9); break;
+      case 'landmine': c.beginPath(); c.ellipse(48, 56, 32, 16, 0, 0, 7); c.fillStyle = '#4a4e4a'; c.fill(); ol(c); c.beginPath(); c.ellipse(48, 50, 12, 7, 0, 0, 7); c.fillStyle = '#ff3b30'; c.fill(); break;
       case 'chainsaw': c.save(); c.translate(48, 50); c.rotate(-0.5); rr(c, -34, -12, 40, 24, 5); c.fillStyle = '#e07a1f'; c.fill(); ol(c); rr(c, 4, -7, 36, 14, 7); c.fillStyle = '#9aa3a8'; c.fill(); ol(c, 3); c.strokeStyle = '#333'; c.setLineDash([3, 3]); c.lineWidth = 2; c.strokeRect(6, -5, 32, 10); c.setLineDash([]); c.restore(); break;
       case 'jackhammer': c.save(); c.translate(48, 48); c.rotate(-0.6); rr(c, -10, -34, 20, 44, 4); c.fillStyle = '#e8c838'; c.fill(); ol(c); c.fillStyle = '#9aa3a8'; c.fillRect(-3, 10, 6, 26); c.fillStyle = '#333'; c.fillRect(-18, -36, 36, 6); c.restore(); break;
       case 'raw_meat': case 'cooked_meat': c.beginPath(); c.ellipse(46, 50, 28, 20, -0.3, 0, 7); c.fillStyle = id === 'raw_meat' ? '#d9505a' : '#8a4a2a'; c.fill(); ol(c); c.beginPath(); c.ellipse(40, 46, 10, 6, -0.3, 0, 7); c.fillStyle = id === 'raw_meat' ? '#f3c0c0' : '#c98a5a'; c.fill(); c.fillStyle = '#f2ece0'; c.fillRect(68, 54, 16, 7); break;
@@ -176,9 +179,10 @@
     metal: { edge: '#e07428', core: '#42403f' }, armored: { edge: '#8d9aa6', core: '#2b3036' }
   };
   var FLOOR = { twig: 'floor_wood3', wood: 'floor_wood', stone: 'floor_stone', metal: 'floor_stone', armored: 'floor_stone' };
-  R.drawFoundation = function (c, b, has) {
+  R.drawFoundation = function (c, b, has, ceil) {
     var x = b.x * T, y = b.y * T, tier = SF.TIERS[b.f[0]], im = IMG[FLOOR[tier]];
     c.save();
+    if (ceil) { c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x + 7, y + 10, T, T); }
     if (tier === 'twig') c.globalAlpha = 0.75;
     if (im && im.naturalWidth) c.drawImage(im, x, y, T + 0.5, T + 0.5);
     if (tier === 'metal') { c.fillStyle = 'rgba(224,116,40,.35)'; c.fillRect(x, y, T, T); }
@@ -209,6 +213,11 @@
       c.strokeStyle = C.edge; c.lineWidth = 5; c.lineCap = 'round';
       if (kind !== 'doorway') { c.beginPath(); c.moveTo(x + 6, y + 6); c.lineTo(x + T - 6, y + T - 6); c.moveTo(x + T - 6, y + 6); c.lineTo(x + 6, y + T - 6); c.stroke(); }
       c.strokeStyle = '#7a5a32'; c.lineWidth = 4; c.strokeRect(x + 4, y + 4, T - 8, T - 8);
+    } else if (kind === 'stairs') {
+      c.fillStyle = '#2b2622'; c.fillRect(x + 4, y + 4, T - 8, T - 8);
+      for (var st = 0; st < 5; st++) { var sh = 0.55 + st * 0.09; c.fillStyle = 'rgb(' + Math.round(150 * sh + 40) + ',' + Math.round(110 * sh + 30) + ',' + Math.round(70 * sh + 20) + ')'; c.fillRect(x + 8, y + 8 + st * 10, T - 16, 8); }
+      c.strokeStyle = C.edge; c.lineWidth = 3; c.strokeRect(x + 4, y + 4, T - 8, T - 8);
+      c.fillStyle = '#fff'; c.globalAlpha = 0.85; c.beginPath(); c.moveTo(x + T / 2, y + 12); c.lineTo(x + T / 2 + 7, y + 22); c.lineTo(x + T / 2 - 7, y + 22); c.fill(); c.globalAlpha = 1;
     } else if (kind === 'low') {
       c.fillStyle = C.edge; c.fillRect(x + 6, y + 20, T - 12, T - 40); c.fillStyle = C.core; c.fillRect(x + 11, y + 25, T - 22, T - 50);
       if (n.u || n.d) { /* vertical run */ }
@@ -280,6 +289,15 @@
       case 'large_box': shadow(c, x, y + 4, 28); draw(c, IMG.crate_big, x, y, 60, 60); break;
       case 'stash': draw(c, IMG.ic_backpack, x, y, 38, 38, 0.2); break;
       case '_lock': break;
+      case 'turret': {
+        shadow(c, x, y + 5, 22); c.translate(x, y);
+        c.fillStyle = '#3d444b'; c.beginPath(); c.arc(0, 0, 19, 0, 7); c.fill(); c.lineWidth = 3; c.strokeStyle = '#1f2327'; c.stroke();
+        c.rotate(d.aim != null ? d.aim : d.r || 0);
+        rr(c, -10, -9, 22, 18, 4); c.fillStyle = '#6b7680'; c.fill(); c.stroke();
+        c.fillStyle = '#23272b'; c.fillRect(10, -3, 22, 6); c.fillStyle = d.on ? '#ff3b30' : '#555'; c.beginPath(); c.arc(0, 0, 3.2, 0, 7); c.fill();
+        break; }
+      case 'gtrap': shadow(c, x, y + 4, 16); c.translate(x, y); c.rotate(d.r || 0); rr(c, -14, -12, 22, 24, 4); c.fillStyle = '#8a6a44'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#3a2a1a'; c.stroke(); c.fillStyle = '#2b2f33'; c.fillRect(6, -7, 16, 5); c.fillRect(6, 2, 16, 5); break;
+      case 'mine': c.translate(x, y); c.beginPath(); c.arc(0, 0, 11, 0, 7); c.fillStyle = 'rgba(70,74,70,.9)'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#2a2d2a'; c.stroke(); c.fillStyle = Math.sin(t * 5 + d.id) > 0.6 ? '#ff3b30' : '#6a1a14'; c.beginPath(); c.arc(0, 0, 3, 0, 7); c.fill(); break;
       case 'tc': shadow(c, x, y + 4, 22); c.translate(x, y); rr(c, -20, -24, 40, 48, 4); c.fillStyle = '#9c6a3a'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#4a3018'; c.stroke(); c.fillStyle = '#6b4523'; c.fillRect(-15, -19, 30, 17); c.fillRect(-15, 2, 30, 17); c.fillStyle = '#7ce06a'; c.beginPath(); c.arc(0, -10, 3.5, 0, 7); c.fill(); break;
       case 'furnace': shadow(c, x, y + 4, 24); c.translate(x, y); c.beginPath(); c.arc(0, 0, 25, 0, 7); c.fillStyle = '#8c9196'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#4a4e52'; c.stroke(); c.beginPath(); c.arc(0, 0, 13, 0, 7); c.fillStyle = '#222'; c.fill();
         if (d.on) { var f = 0.7 + Math.sin(t * 13 + d.id) * 0.15; c.beginPath(); c.arc(0, 0, 10 * f, 0, 7); c.fillStyle = '#ff8a2a'; c.fill(); c.beginPath(); c.arc(0, 0, 5 * f, 0, 7); c.fillStyle = '#ffe08a'; c.fill(); } break;
@@ -307,6 +325,15 @@
       case 'berry': draw(c, IMG.tree, x, y, 40, 40, n.id * 0.7); c.fillStyle = '#d0263f'; for (var k = 0; k < 6; k++) { c.beginPath(); c.arc(x + (hash(n.id, k) - 0.5) * 24, y + (hash(k, n.id) - 0.5) * 24, 3.4, 0, 7); c.fill(); } break;
       case 'barrel': shadow(c, x + 2, y + 6, 16); draw(c, IMG[n.v % 2 ? 'barrel_o' : 'barrel_g'], x, y, 38, 38); if (n.s < 1) { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x - 15, y - 26, 30, 4); c.fillStyle = '#ffd27f'; c.fillRect(x - 15, y - 26, 30 * n.s, 4); } break;
       case 'crate': shadow(c, x + 2, y + 6, 22); draw(c, IMG.crate, x, y, 48, 48, (n.id % 6) * 0.25); break;
+      case 'airdrop': case 'helicrate': {
+        var born = (window.SFG && SFG.dropAnim && SFG.dropAnim[Math.round(x) + ',' + Math.round(y)]) || 0, fall = born ? Math.max(0, 1 - (performance.now() - born) / 5000) : 0;
+        var cy = y - fall * 220;
+        if (n.k === 'airdrop' && !fall) { for (var sm = 0; sm < 3; sm++) { var ph = (t * 0.6 + sm / 3) % 1; c.fillStyle = 'rgba(220,40,40,' + (0.35 * (1 - ph)) + ')'; c.beginPath(); c.arc(x + 14 + ph * 30, y - 10 - ph * 70, 10 + ph * 22, 0, 7); c.fill(); } }
+        shadow(c, x + 2, y + 6, 28 * (1 - fall * 0.6));
+        if (fall) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x - 22, cy - 40); c.lineTo(x - 12, cy - 10); c.moveTo(x + 22, cy - 40); c.lineTo(x + 12, cy - 10); c.stroke(); c.beginPath(); c.ellipse(x, cy - 46, 44, 18, 0, Math.PI, 0); c.fillStyle = '#e8e2d4'; c.fill(); c.fillStyle = '#d9443a'; c.beginPath(); c.ellipse(x, cy - 46, 15, 18, 0, Math.PI, 0); c.fill(); }
+        rr(c, x - 26, cy - 22, 52, 44, 4); c.fillStyle = n.k === 'airdrop' ? '#3f6fb4' : '#4b5a3c'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#1d2a3c'; c.stroke();
+        c.fillStyle = n.k === 'airdrop' ? '#e8e2d4' : '#e8c838'; c.fillRect(x - 26, cy - 4, 52, 8); c.fillRect(x - 4, cy - 22, 8, 44);
+        break; }
       case 'military': shadow(c, x + 2, y + 6, 26); c.save(); draw(c, IMG.crate_big, x, y, 54, 54); c.globalCompositeOperation = 'source-atop'; c.restore(); c.fillStyle = 'rgba(60,90,50,.55)'; c.fillRect(x - 24, y - 24, 48, 48); c.fillStyle = '#e8c838'; c.fillRect(x - 24, y - 4, 48, 8); break;
     }
   };
@@ -318,6 +345,32 @@
     c.save(); if (fade) c.globalAlpha = 0.45; draw(c, im, n.x, n.y - 6, s, s, hash(n.id, 2) * 6 + sway); c.restore();
   };
 
+  // ---------- aircraft ----------
+  R.drawVehicle = function (c, v, t) {
+    var x = v[1], y = v[2], a = v[3];
+    if (v[0] === 'plane') {
+      c.save(); c.globalAlpha = 0.25; c.fillStyle = '#000'; c.translate(x + 160, y + 220); c.rotate(a); c.beginPath(); c.ellipse(0, 0, 150, 26, 0, 0, 7); c.fill(); c.fillRect(-30, -150, 60, 300); c.restore();
+      c.save(); c.translate(x, y); c.rotate(a);
+      c.fillStyle = '#9aa3a8'; c.strokeStyle = '#3a3f44'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(-40, -150); c.lineTo(30, -150); c.lineTo(10, 150); c.lineTo(-40, 150); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.ellipse(0, 0, 160, 28, 0, 0, 7); c.fill(); c.stroke();
+      c.fillRect(-150, -60, 30, 120); c.strokeRect(-150, -60, 30, 120);
+      c.fillStyle = '#2e6db4'; c.fillRect(120, -12, 26, 24);
+      [-90, 90].forEach(function (oy) { c.fillStyle = '#5d666d'; c.fillRect(-10, oy - 12, 34, 24); c.save(); c.translate(26, oy); c.rotate(t * 40); c.fillStyle = 'rgba(40,40,40,.6)'; c.fillRect(-2, -26, 4, 52); c.restore(); });
+      c.restore(); return;
+    }
+    // patrol helicopter
+    c.save(); c.globalAlpha = 0.25; c.fillStyle = '#000'; c.translate(x + 70, y + 110); c.rotate(a); c.beginPath(); c.ellipse(0, 0, 44, 22, 0, 0, 7); c.fill(); c.fillRect(-90, -5, 60, 10); c.restore();
+    c.save(); c.translate(x, y); c.rotate(a); c.lineWidth = 3; c.strokeStyle = '#1d2226';
+    c.fillStyle = '#3b4a3a'; c.fillRect(-92, -5, 60, 10); c.strokeRect(-92, -5, 60, 10);
+    c.beginPath(); c.ellipse(0, 0, 44, 22, 0, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = '#8fc6e6'; c.beginPath(); c.ellipse(26, 0, 14, 14, 0, -1.2, 1.2); c.fill();
+    c.fillStyle = '#2a2f2a'; c.fillRect(-10, -30, 26, 8); c.fillRect(-10, 22, 26, 8);
+    c.save(); c.translate(-90, 0); c.rotate(t * 30); c.fillStyle = 'rgba(30,30,30,.6)'; c.fillRect(-2, -16, 4, 32); c.restore();
+    c.save(); c.rotate(t * 22); c.fillStyle = 'rgba(25,25,25,.45)'; for (var k = 0; k < 4; k++) { c.rotate(Math.PI / 2); c.fillRect(-4, 0, 8, 78); } c.restore();
+    c.restore();
+    if (v[4] < 100) { c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(x - 50, y - 70, 100, 7); c.fillStyle = '#ff5a4f'; c.fillRect(x - 50, y - 70, v[4], 7); }
+  };
   // ---------- people ----------
   var HELD_IMG = { salvaged_axe: 'hatchet', salvaged_icepick: 'pick', revolver: 'pistol', smg: 'uzi', shotgun: 'shotgun', rifle: 'machinegun', bolt: 'sniper', launcher: 'rocketlauncher', machete: 'knife_sharp', stone_pick: 'pick', metal_pick: 'pick', stone_hatchet: 'hatchet', metal_hatchet: 'hatchet', hammer: 'sledge', bandage: 'bandage', medkit: 'medkit', beancan: 'grenadeVintage' };
   function drawHeld(c, id, x, y, aim, swing, t) {
