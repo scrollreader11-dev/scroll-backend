@@ -209,7 +209,7 @@
   }
   function start(o) {
     useDef(o && o.boss); opts = o || {}; prog = load(); if (prog.beaten) { prog.hp = BOSS_MAX; }
-    touch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+    touch = !!window.SH_TOUCH || matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
     api.active = true;
     root = el('div'); root.id = 'pboss'; root.setAttribute('role', 'application'); root.setAttribute('aria-label', NAME() + ' boss fight');
     cv = document.createElement('canvas'); root.appendChild(cv); c = cv.getContext('2d');

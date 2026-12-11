@@ -410,7 +410,7 @@
     walkTo(wx, wy, null);
   });
   // touch
-  var isTouch = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+  var isTouch = !!window.SH_TOUCH || (window.matchMedia && matchMedia('(pointer:coarse)').matches);
   if (isTouch) document.body.classList.add('touch');
   (function () {
     var zone = $('joy'), base = $('joyBase'), knob = $('joyKnob'), tid = null, ox = 0, oy = 0;

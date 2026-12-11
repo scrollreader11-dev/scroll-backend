@@ -1348,6 +1348,11 @@ export function handleBedwarsUpgrade(req, socket, head) {
 function onMsg(c, m, now) {
   const r = c.room, t = m.t;
   if (t === 'ping') return send(c, { t: 'pong', c: m.c, n: now });
+  // The client saw someone in a snapshot it never heard join (a missed event): send the full list.
+  if (t === 'who') {
+    if (!c.space || now - (c.whoAt || 0) < 1500) return; c.whoAt = now;
+    return send(c, { t: 'roster', kind: c.space.kind, players: [...c.space.conns].filter((o) => !o.spectator).map((o) => ({ id: o.pid, nick: o.nick, look: o.look, x: Math.round(o.sx), y: Math.round(o.sy), team: spaceTeam(o) })) });
+  }
   if (c.frozen && (t === 'mv' || t === 'sw' || t === 'hop' || t === 'mine' || t === 'pl' || t === 'use' || t === 'bow' || t === 'dig')) {
     if (t === 'mv' && now - (c.frzAt || 0) > 700) { c.frzAt = now; const e0 = c.ent; if (e0 && r && r.state === 'play') send(c, { t: 'pos', x: Math.round(e0.x), y: Math.round(e0.y) }); else if (c.space) send(c, { t: 'pos', x: Math.round(c.sx), y: Math.round(c.sy) }); }
     return;

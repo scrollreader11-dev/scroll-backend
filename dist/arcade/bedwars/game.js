@@ -11,7 +11,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var cv = $('cv'), c = cv.getContext('2d');
   D.season = 'xmas'; A.season = 'xmas';
-  var touch = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+  var touch = !!window.SH_TOUCH || (window.matchMedia && matchMedia('(pointer:coarse)').matches);
   if (touch) document.body.classList.add('touch');
   function now() { return performance.now(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }
@@ -78,18 +78,27 @@
   function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
   function sendBin(buf) { if (ws && ws.readyState === 1 && ws.bufferedAmount < 64000) ws.send(buf); }
   function connect() {
-    try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/bw-ws'); } catch (e) { scheduleReconnect(); return; }
-    ws.binaryType = 'arraybuffer';
-    ws.onopen = function () { wsOpen = true; backoff = 800; lastRecv = Date.now(); send({ t: 'ping', c: Date.now() }); if (window.BWV && BWV.hearing) send({ t: 'vc', on: true }); };
-    ws.onmessage = function (ev) { lastRecv = Date.now(); if (typeof ev.data !== 'string') { if (window.BWV) BWV.onFrame(new Uint8Array(ev.data)); return; } var m; try { m = JSON.parse(ev.data); } catch (e) { return; } onMsg(m); };
-    ws.onclose = function () { wsOpen = false; if (!S.fatal) scheduleReconnect(); };
-    ws.onerror = function () {};
+    // Only ever one live socket. Two at once (a retry timer plus waking the tab on an iPad)
+    // made the server swap seats, and the old socket's 'replaced' message then froze this page.
+    if (S.fatal) return;
+    if (ws && ws.readyState <= 1) return;
+    clearTimeout(reconnectT);
+    var me;
+    try { me = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/bw-ws'); } catch (e) { scheduleReconnect(); return; }
+    ws = me;
+    me.binaryType = 'arraybuffer';
+    me.onopen = function () { if (me !== ws) { try { me.close(); } catch (e) {} return; } wsOpen = true; backoff = 800; lastRecv = Date.now(); send({ t: 'ping', c: Date.now() }); if (window.BWV && BWV.hearing) send({ t: 'vc', on: true }); };
+    me.onmessage = function (ev) { if (me !== ws) return; lastRecv = Date.now(); if (typeof ev.data !== 'string') { if (window.BWV) BWV.onFrame(new Uint8Array(ev.data)); return; } var m; try { m = JSON.parse(ev.data); } catch (e) { return; } onMsg(m); };
+    me.onclose = function () { if (me !== ws) return; wsOpen = false; if (!S.fatal) scheduleReconnect(); };
+    me.onerror = function () {};
   }
   function scheduleReconnect() { clearTimeout(reconnectT); reconnectT = setTimeout(connect, backoff); backoff = Math.min(6000, backoff * 1.6); if (S.screen === 'game') toast('Reconnecting…', 2000); }
   setInterval(function () {
     if (wsOpen) { send({ t: 'ping', c: Date.now() }); if (Date.now() - lastRecv > 9000) { try { ws.close(); } catch (e) {} } }
   }, 3000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && (!ws || ws.readyState > 1)) connect(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && (!ws || ws.readyState > 1)) { backoff = 800; connect(); } });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && (!ws || ws.readyState > 1)) { backoff = 800; connect(); } });
+  window.addEventListener('online', function () { if (!ws || ws.readyState > 1) { backoff = 800; connect(); } });
 
   function onMsg(m) {
     var t = m.t;
@@ -111,6 +120,13 @@
     if (t === 'cls') { S.cls = m.d; if (admTab === 'class') renderAdmin(); return; }
     if ((t === 'rcf' || t === 'rcfix') && window.RMP) return RMP.msg(m);
     if (t === 's') return onSnap(m);
+    if (t === 'roster') {   // full list of who's here: add anyone missing, drop anyone who left
+      if (S.screen !== 'hub' && S.screen !== 'wait') return;
+      var keep = {}; keep[S.myId] = 1;
+      (m.players || []).forEach(function (o) { keep[o.id] = 1; if (o.id === S.myId) return; var fresh = !S.ents.has(o.id); var ne = addSpacePlayer(o); if (fresh) { ne.x = o.x; ne.y = o.y; } });
+      S.ents.forEach(function (e, id) { if (!keep[id]) S.ents.delete(id); });
+      updateOnline(); return;
+    }
     if (t === 'pong') { var r = Date.now() - m.c; rtt = r; if (r <= bestRtt * 1.3 || !offset) { bestRtt = Math.min(bestRtt, r); offset = m.n + r / 2 - Date.now(); } return; }
     if (t === 'me') return onMe(m);
     if ((t === 'rgme' || t === 'rgmsg' || t === 'rgout' || t === 'kb') && S.game === 'royale' && RG.msg(m)) return;
@@ -697,7 +713,8 @@
     if (m.rc && S.game === 'race' && window.RMP) RMP.snap(m);
     var ts = m.n;
     for (var k = 0; k < m.p.length; k++) {
-      var a = m.p[k], e = S.ents.get(a[0]); if (!e) continue;
+      var a = m.p[k], e = S.ents.get(a[0]);
+      if (!e) { if ((S.screen === 'hub' || S.screen === 'wait') && Date.now() - (S.whoAt || 0) > 2000) { S.whoAt = Date.now(); send({ t: 'who' }); } continue; }
       var f = a[4];
       e.flags = f; e.hp = a[6];
       if (a.length > 7) { var x7 = a[7]; if (S.game === 'spleef') { if (e.id !== S.myId) e.z = x7 & 3; e.spFall = !!(x7 & 4); } else if (S.game === 'hide') e.prop = x7 ? MG.PROP_KINDS[x7 - 1] : ''; else if (S.game === 'ctf') e.carry = x7 ? x7 - 1 : -1; else if (S.game === 'royale') RG.extra(e, x7); }
