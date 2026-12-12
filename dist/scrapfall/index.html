@@ -58,6 +58,14 @@
   @keyframes chatfade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
   #chatLog .sys { color: #f2c27a; } #chatLog b { color: #ffcf96; }
   #chatForm { display: flex; gap: 6px; pointer-events: auto; } #chatForm.hidden { display: none; }
+  #chatMode { pointer-events: auto; background: rgba(0,0,0,.65); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 0 10px; font: inherit; font-weight: 700; min-width: 52px; } #chatMode.team { background: #2f7a3a; }
+  #chatLog .team b { color: #8dff7a; }
+  #contShop .offer { display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 5px; margin-top: 6px; background: rgba(255,255,255,.03); }
+  #contShop .offer img { width: 34px; height: 34px; } #contShop .offer .tx { flex: 1; min-width: 0; font-size: 13px; } #contShop .offer .tx small { display: block; color: var(--dim); }
+  #contShop .offer button { padding: 6px 10px; } #contShop .edit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; font-size: 13px; }
+  #contShop select, #contShop input { background: rgba(0,0,0,.5); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 6px; font: inherit; } #contShop input { width: 64px; }
+  .teamrow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; margin: 4px 0; text-align: left; } .teamrow .nm { flex: 1; } .teamrow small { color: var(--dim); }
+  .teamrow .dot { width: 9px; height: 9px; border-radius: 50%; background: #666; } .teamrow .dot.on { background: #8dff7a; }
   #chatSend { pointer-events: auto; background: #e0752b; color: #fff; border: 0; border-radius: 4px; padding: 0 14px; font: inherit; font-weight: 700; }
   html.sh-touch #chatSend { padding: 0 18px; font-size: 16px; } html.sh-touch #chatIn { font-size: 16px; padding: 10px 12px; }
   #tChat { left: max(30px, env(safe-area-inset-left)); bottom: 420px; }
@@ -166,7 +174,7 @@
   <span id="privTag" class="hidden"></span>
   <span id="wipeTag" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:var(--panel);border:1px solid var(--line)"></span>
   <span id="safeTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:rgba(46,109,180,.85);border:1px solid var(--line)"></span>
-  <button id="mapBtn">Map (M)</button><button id="chatBtn">Chat</button>
+  <span id="zoneTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:rgba(46,150,90,.9);border:1px solid var(--line)">Outpost: safe zone</span><span id="radTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;border:1px solid var(--line)"></span><span id="vehTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:var(--panel);border:1px solid var(--line)"></span><button id="mapBtn">Map (M)</button><button id="chatBtn">Chat</button><button id="teamBtn">Team (T)</button>
 </div>
 <div id="minimap" class="ui"><canvas id="mm" width="340" height="340"></canvas></div>
 <div id="prompt" class="ui hidden"></div>
@@ -178,7 +186,7 @@
   <div class="bar" id="foodBar"><i></i><b>🍖 <span id="foodTxt">0</span></b></div>
   <div class="bar" id="hpBar"><i></i><b>✚ <span id="hpTxt">0</span> <span id="bleedTag">BLEEDING</span></b></div>
 </div>
-<div id="chat" class="ui"><div id="chatLog"></div><form id="chatForm" class="hidden" autocomplete="off"><input id="chatIn" maxlength="200" enterkeyhint="send" placeholder="Say something…"><button type="submit" id="chatSend">Send</button></form></div>
+<div id="chat" class="ui"><div id="chatLog"></div><form id="chatForm" class="hidden" autocomplete="off"><button type="button" id="chatMode">All</button><input id="chatIn" maxlength="200" enterkeyhint="send" placeholder="Say something…"><button type="submit" id="chatSend">Send</button></form></div>
 <div id="toasts" class="ui"></div>
 
 <div id="inv" class="ui hidden">
@@ -187,7 +195,7 @@
     <h3>Inventory</h3><div class="grid" id="mainGrid"></div>
     <h3 style="margin-top:12px">Belt</h3><div class="grid" id="beltGrid"></div>
   </div>
-  <div id="invCont" class="panel hidden"><h3><span id="contTitle">Box</span><span id="contInfo"></span></h3><div class="grid" id="contGrid"></div><div class="acts" id="contActs"></div></div>
+  <div id="invCont" class="panel hidden"><h3><span id="contTitle">Box</span><span id="contInfo"></span></h3><div class="grid" id="contGrid"></div><div id="contShop"></div><div class="acts" id="contActs"></div></div>
   <div id="invCraft" class="panel"><h3>Crafting <span id="wbTag"></span></h3><div id="craftTabs"></div><div id="craftList"></div><div id="craftQ"></div></div>
 </div>
 <button id="invClose" class="btn alt ui hidden">Close (Tab)</button>
@@ -226,9 +234,9 @@
 </div>
 
 <script src="/casino/art.js?v=22"></script>
-<script src="/scrapfall/sfdata.js?v=3"></script>
-<script src="/scrapfall/render.js?v=3"></script>
-<script src="/scrapfall/ui.js?v=4"></script>
-<script src="/scrapfall/game.js?v=3"></script>
+<script src="/scrapfall/sfdata.js?v=4"></script>
+<script src="/scrapfall/render.js?v=4"></script>
+<script src="/scrapfall/ui.js?v=5"></script>
+<script src="/scrapfall/game.js?v=4"></script>
 </body>
 </html>

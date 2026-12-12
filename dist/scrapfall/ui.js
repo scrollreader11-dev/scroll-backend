@@ -39,7 +39,10 @@
     $('mapBtn').onclick = function () { U.toggleMap(); };
     $('bigmap').onclick = function () { U.toggleMap(false); };
     var ci = $('chatIn'), cf = $('chatForm');
-    var sendChat = function () { var v = ci.value.trim(); if (v) G.send({ t: 'chat', text: v }); ci.value = ''; U.closeChat(); };
+    var sendChat = function () { var v = ci.value.trim(); if (v) G.send({ t: 'chat', text: v, team: U.chatTeam ? 1 : 0 }); ci.value = ''; U.closeChat(); };
+    $('chatMode').addEventListener('pointerdown', function (e) { e.preventDefault(); });
+    $('chatMode').onclick = function () { U.chatTeam = !U.chatTeam; $('chatMode').textContent = U.chatTeam ? 'Team' : 'All'; $('chatMode').classList.toggle('team', U.chatTeam); ci.focus(); };
+    $('teamBtn').onclick = function () { U.teamPanel(); };
     cf.addEventListener('submit', function (e) { e.preventDefault(); sendChat(); });
     ci.addEventListener('keydown', function (e) {
       e.stopPropagation();
@@ -47,7 +50,7 @@
     });
     ci.addEventListener('keyup', function (e) { e.stopPropagation(); });
     // Tapping or clicking away closes chat, so movement and keys never stay stuck.
-    ci.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== ci && document.activeElement !== $('chatSend')) U.closeChat(); }, 150); });
+    ci.addEventListener('blur', function () { setTimeout(function () { var ae = document.activeElement; if (ae !== ci && ae !== $('chatSend') && ae !== $('chatMode')) U.closeChat(); }, 150); });
     $('chatSend').addEventListener('pointerdown', function (e) { e.preventDefault(); });
     $('chatBtn').onclick = function () { if (U.typing) U.closeChat(); else U.openChat(); };
     var tc = $('tChat'); if (tc) tc.addEventListener('touchend', function (e) { e.preventDefault(); if (U.typing) U.closeChat(); else U.openChat(); });
@@ -140,7 +143,7 @@
     for (var i = 0; i < els.length && i < cq.length; i++) { var t = els[i].querySelector('.t'); if (t && i === 0) { var left = Math.max(0, cq[0][2] - (Date.now() - me._at)); t.textContent = Math.ceil(left / 1000) + 's'; } }
   };
   // ---------- containers ----------
-  var CNAME = { turret: 'Auto Turret (put ammo in)', gtrap: 'Shotgun Trap (put shells in)', airdrop: 'Supply Drop', helicrate: 'Helicopter Crate', box: 'Wooden Box', large_box: 'Large Wood Box', stash: 'Backpack', tc: 'Tool Cupboard', furnace: 'Furnace', campfire: 'Camp Fire', recycler: 'Recycler', crate: 'Crate', military: 'Military Crate' };
+  var CNAME = { elite: 'Elite Crate', vend: 'Vending Machine', shop: 'Outpost Shop', turret: 'Auto Turret (put ammo in)', gtrap: 'Shotgun Trap (put shells in)', airdrop: 'Supply Drop', helicrate: 'Helicopter Crate', box: 'Wooden Box', large_box: 'Large Wood Box', stash: 'Backpack', tc: 'Tool Cupboard', furnace: 'Furnace', campfire: 'Camp Fire', recycler: 'Recycler', crate: 'Crate', military: 'Military Crate' };
   U.renderCont = function () {
     var o = G.open, box = $('invCont');
     if (!o || o.id == null) { box.classList.add('hidden'); return; }
@@ -152,6 +155,8 @@
     if (o.kind === 'recycler') info = o.on ? 'Recycling…' : 'Idle';
     $('contInfo').textContent = info;
     var g = $('contGrid'), inv = o.inv || [];
+    g.style.display = o.inv ? '' : 'none';
+    renderShop(o);
     if (g.children.length !== inv.length) { g.innerHTML = ''; for (var i = 0; i < inv.length; i++) g.appendChild(slotEl('c', i)); }
     [].forEach.call(g.children, function (el, i) { fill(el, inv[i]); el.style.outline = (o.kind === 'recycler' && i >= 6) ? '1px dashed rgba(123,211,106,.5)' : ''; });
     var acts = $('contActs'), ak = o.kind + '|' + o.on + '|' + o.auth;
@@ -164,6 +169,57 @@
       if (o.kind === 'tc') { add('Clear authorized list', function () { G.send({ t: 'tc', id: o.id, op: 'clear' }); }, true); add('Deauthorize me', function () { G.send({ t: 'tc', id: o.id, op: 'deauth' }); }, true); var p = document.createElement('div'); p.style.cssText = 'font-size:12px;color:var(--dim);width:100%'; p.textContent = o.auth + ' authorized. Put wood, stone and metal here to pay upkeep, or your base slowly decays.'; acts.appendChild(p); }
       if (o.kind === 'crate' || o.kind === 'military' || o.kind === 'airdrop' || o.kind === 'helicrate' || o.kind === 'stash' || o.kind === 'box' || o.kind === 'large_box') add('Take all', function () { (G.open.inv || []).forEach(function (s, i) { if (s) G.send({ t: 'mv', a: 'c', i: i, b: 'm', j: -1 }); }); });
     }
+  };
+
+  // ---------- shops and vending machines ----------
+  var PAYS = ['scrap', 'metal', 'hqm', 'sulfur', 'wood', 'stone', 'cloth', 'gunpowder', 'lgf', 'rifle_ammo', 'pistol_ammo'];
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+  function renderShop(o) {
+    var box = $('contShop');
+    if (!o.offers) { box.innerHTML = ''; box._key = ''; return; }
+    var key = JSON.stringify([o.id, o.offers, o.own, o.own ? (o.inv || []).map(function (s) { return s ? s.id : ''; }) : 0]);
+    if (box._key === key) return; box._key = key;
+    var h = '<div style="font-size:13px;color:var(--dim);margin-top:4px">' + esc(o.name || '') + (o.own ? ' · Put stock in the slots above, then add offers.' : '') + '</div>';
+    if (!o.offers.length) h += '<div style="margin-top:8px;color:var(--dim)">' + (o.own ? 'No offers yet.' : 'Nothing for sale right now.') + '</div>';
+    o.offers.forEach(function (f, i) {
+      var out = f.stock === 0;
+      h += '<div class="offer"><img src="' + R.icon(f.sell) + '" alt=""><div class="tx">' + f.sq + '× ' + esc(I[f.sell].n) + '<small>for ' + f.pq + ' ' + esc(I[f.pay].n) + (f.stock >= 0 ? ' · ' + f.stock + ' in stock' : '') + '</small></div>' +
+        (o.own ? '<button class="btn alt" data-del="' + i + '">Remove</button>' : '<button class="btn" data-buy="' + i + '"' + (out ? ' disabled' : '') + '>' + (out ? 'Sold out' : 'Buy') + '</button>') + '</div>';
+    });
+    if (o.own) {
+      var have = {}; (o.inv || []).forEach(function (s) { if (s) have[s.id] = 1; });
+      var sells = Object.keys(have);
+      h += '<div class="edit">Sell <input id="vSq" type="number" min="1" value="1"> <select id="vSell">' + (sells.length ? sells.map(function (id) { return '<option value="' + id + '">' + esc(I[id].n) + '</option>'; }).join('') : '<option value="">(put items in first)</option>') + '</select> for <input id="vPq" type="number" min="1" value="10"> <select id="vPay">' + PAYS.map(function (id) { return '<option value="' + id + '">' + esc(I[id].n) + '</option>'; }).join('') + '</select> <button class="btn" id="vAdd">Add offer</button></div>';
+    }
+    box.innerHTML = h;
+    box.querySelectorAll('[data-buy]').forEach(function (b) { b.onclick = function () { G.send({ t: 'buy', dep: o.id, i: +b.dataset.buy, n: 1 }); G.sfx('ui'); }; });
+    box.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { G.send({ t: 'vend', dep: o.id, op: 'del', i: +b.dataset.del }); }; });
+    var add = $('vAdd'); if (add) add.onclick = function () { var sell = $('vSell').value; if (!sell) return U.toast('Put the items you want to sell in the machine first.'); G.send({ t: 'vend', dep: o.id, op: 'add', sell: sell, sq: +$('vSq').value || 1, pay: $('vPay').value, pq: +$('vPq').value || 1 }); };
+    box.querySelectorAll('input,select').forEach(function (el) { el.addEventListener('keydown', function (e) { e.stopPropagation(); }); el.addEventListener('focus', function () { U.typing = true; }); el.addEventListener('blur', function () { U.typing = false; }); });
+  }
+
+  // ---------- team ----------
+  U.teamOpen = false;
+  U.teamPanel = function (refresh) {
+    var me = G.me || {}, tm = me.tm || [];
+    if (refresh && $('modal').classList.contains('hidden')) { U.teamOpen = false; return; }
+    var key = JSON.stringify([tm.map(function (q) { return [q.id, q.on, q.dead, q.lead]; }), me.lead]);
+    if (refresh && U.teamKey === key) return; U.teamKey = key;
+    var h = '<h2>Team</h2>';
+    if (!tm.length) h += '<p>You\'re on your own. Invite someone by their name to start a team (up to 8). Teammates can\'t hurt each other, show on your map, and get team chat.</p>';
+    else {
+      h += '<p>' + tm.length + ' of 8 · tap Chat, then "All" to switch to team chat.</p>';
+      tm.forEach(function (q) { h += '<div class="teamrow"><span class="dot' + (q.on ? ' on' : '') + '"></span><span class="nm">' + esc(q.nick) + (q.lead ? ' <small>(leader)</small>' : '') + '<br><small>' + (q.dead ? 'dead' : q.on ? 'online' : 'asleep') + '</small></span>' + (me.lead && q.id !== G.myId ? '<button class="btn alt" data-lead="' + q.id + '">Make leader</button><button class="btn alt" data-kick="' + q.id + '">Remove</button>' : '') + '</div>'; });
+    }
+    if (!tm.length || me.lead) h += '<div class="row" style="margin-top:10px"><input id="tName" placeholder="Player name" maxlength="24" style="flex:1;min-width:0;background:rgba(0,0,0,.5);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px;font:inherit"><button class="btn" id="tInvite">Invite</button></div>';
+    h += '<div class="row" style="margin-top:12px">' + (tm.length ? '<button class="btn alt" id="tLeave">Leave team</button>' : '') + '<button class="btn alt" id="tClose">Close</button></div>';
+    var m = $('modal'); $('modalBox').innerHTML = h; m.classList.remove('hidden'); U.typing = true; U.teamOpen = true;
+    var bx = $('modalBox');
+    var inv = bx.querySelector('#tInvite'); if (inv) { var ti = bx.querySelector('#tName'); var go = function () { var v = ti.value.trim(); if (v) { G.send({ t: 'team', op: 'invite', name: v }); ti.value = ''; } }; inv.onclick = go; ti.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') go(); if (e.key === 'Escape') U.closeModal(); }); }
+    bx.querySelectorAll('[data-kick]').forEach(function (b) { b.onclick = function () { G.send({ t: 'team', op: 'kick', pid: +b.dataset.kick }); }; });
+    bx.querySelectorAll('[data-lead]').forEach(function (b) { b.onclick = function () { G.send({ t: 'team', op: 'lead', pid: +b.dataset.lead }); }; });
+    var lv = bx.querySelector('#tLeave'); if (lv) lv.onclick = function () { G.send({ t: 'team', op: 'leave' }); U.closeModal(); };
+    bx.querySelector('#tClose').onclick = U.closeModal;
   };
 
   // ---------- drag & drop ----------
@@ -266,6 +322,10 @@
     $('hpBar').querySelector('i').style.width = me.hp + '%'; $('foodBar').querySelector('i').style.width = me.food + '%';
     $('hpBar').classList.toggle('low', me.hp < 35); $('bleedTag').classList.toggle('on', !!me.bleed);
     var sf = $('safeTag'); if (sf) { if (me.safe > 0 && !me.dead) { sf.classList.remove('hidden'); sf.textContent = 'Animals leave you alone: ' + Math.floor(me.safe / 60) + ':' + String(me.safe % 60).padStart(2, '0'); } else sf.classList.add('hidden'); }
+    $('zoneTag').classList.toggle('hidden', !me.zone || me.dead);
+    var rt = $('radTag'); if (me.rad && !me.dead) { rt.classList.remove('hidden'); rt.textContent = me.rad === 2 ? '☢ RADIATION: you need a Hazmat Suit' : '☢ Radiation: Hazmat Suit protecting you'; rt.style.background = me.rad === 2 ? 'rgba(200,40,30,.9)' : 'rgba(170,140,20,.9)'; } else rt.classList.add('hidden');
+    var vt = $('vehTag'); if (me.veh && !me.dead) { var fuel = 0; [me.belt, me.main].forEach(function (inv) { (inv || []).forEach(function (s) { if (s && s.id === 'lgf') fuel += s.q; }); }); vt.classList.remove('hidden'); vt.textContent = SF.VEH[me.veh].n + ' · fuel ' + fuel + ' · E to get out'; } else vt.classList.add('hidden');
+    if (U.teamOpen) U.teamPanel(true);
     var pt = $('privTag');
     if (me.priv === 1) { pt.className = 'ok'; pt.textContent = 'Building allowed'; } else if (me.priv === 2) { pt.className = 'no'; pt.textContent = 'Building blocked'; } else pt.className = 'hidden';
   };
@@ -277,14 +337,14 @@
   U.chatLine = function (m) {
     var d = document.createElement('div');
     if (m.sys) { d.className = 'sys'; d.textContent = m.text; }
-    else { var b = document.createElement('b'); b.textContent = m.nick + ': '; d.appendChild(b); d.appendChild(document.createTextNode(m.text)); }
+    else { if (m.team) d.className = 'team'; var b = document.createElement('b'); b.textContent = (m.team ? '[Team] ' : '') + m.nick + ': '; d.appendChild(b); d.appendChild(document.createTextNode(m.text)); }
     var log = $('chatLog'); log.appendChild(d); while (log.children.length > 9) log.firstChild.remove();
   };
   U.gather = function (txt) { var d = document.createElement('div'); d.textContent = txt; $('gather').appendChild(d); setTimeout(function () { d.remove(); }, 1600); while ($('gather').children.length > 4) $('gather').firstChild.remove(); };
 
   // ---------- modals ----------
   function modal(html, wire) { var m = $('modal'); $('modalBox').innerHTML = html; m.classList.remove('hidden'); U.typing = true; wire($('modalBox')); }
-  U.closeModal = function () { $('modal').classList.add('hidden'); U.typing = false; };
+  U.closeModal = function () { $('modal').classList.add('hidden'); U.typing = false; U.teamOpen = false; };
   U.codePad = function (title, sub, onOk) {
     modal('<h2>' + title + '</h2><p>' + sub + '</p><input id="codeIn" inputmode="numeric" maxlength="4" autocomplete="off"><div class="pad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 'C', 0, '←'].map(function (k) { return '<button data-k="' + k + '">' + k + '</button>'; }).join('') + '</div><div class="row"><button class="btn" id="mOk">OK</button><button class="btn alt" id="mNo">Cancel</button></div>', function (box) {
       var inp = box.querySelector('#codeIn'); setTimeout(function () { inp.focus(); }, 30);
@@ -319,7 +379,7 @@
     for (var i = 0; i < N * N; i++) { var cc = col[map.g[i]]; id.data[i * 4] = cc[0]; id.data[i * 4 + 1] = cc[1]; id.data[i * 4 + 2] = cc[2]; id.data[i * 4 + 3] = 255; }
     c.putImageData(id, 0, 0); mapBase = cv; mapBase.mons = mons;
   };
-  var MON = { scrapyard: 'Scrap Yard', station: 'Gas Station', market: 'Supermarket' };
+  var MON = { scrapyard: 'Scrap Yard', yard2: 'Junkyard', station: 'Gas Station', market: 'Supermarket', outpost: 'Outpost (safe)', launch: '☢ Launch Site' };
   U.drawMap = function (cv, me, center, zoomTiles, extras) {
     if (!mapBase) return; var c = cv.getContext('2d'), W = cv.width, N = mapBase.width;
     c.imageSmoothingEnabled = false; c.fillStyle = '#1f60a0'; c.fillRect(0, 0, W, W);
@@ -332,7 +392,7 @@
     if (extras && extras.blocks) { c.fillStyle = 'rgba(30,24,20,.8)'; extras.blocks.forEach(function (b) { var p = P(b.x * SF.TILE, b.y * SF.TILE); c.fillRect(p[0], p[1], Math.max(1.5, k), Math.max(1.5, k)); }); }
     if (!center) mapBase.mons.forEach(function (m) { var p = P((m.x + m.w / 2) * SF.TILE, (m.y + m.h / 2) * SF.TILE); c.font = 'bold ' + Math.round(W / 55) + 'px sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(0,0,0,.6)'; c.fillText(MON[m.kind], p[0] + 1, p[1] + 1); c.fillStyle = '#ffe2b8'; c.fillText(MON[m.kind], p[0], p[1]); });
     (extras && extras.bags || []).forEach(function (b) { var p = P(b.x, b.y); c.fillStyle = '#3f7fbf'; c.fillRect(p[0] - 4, p[1] - 4, 8, 8); });
-    (extras && extras.mates || []).forEach(function (b) { var p = P(b.x, b.y); c.fillStyle = '#8dff7a'; c.beginPath(); c.arc(p[0], p[1], 5, 0, 7); c.fill(); });
+    (extras && extras.mates || []).forEach(function (b) { var p = P(b.x, b.y); c.fillStyle = b.on === 0 ? '#5d8a58' : '#8dff7a'; c.strokeStyle = '#0b2a0b'; c.lineWidth = 2; c.beginPath(); c.arc(p[0], p[1], 5, 0, 7); c.fill(); c.stroke(); if (!center && b.nick) { c.font = 'bold ' + Math.max(11, Math.round(W / 70)) + 'px sans-serif'; c.textAlign = 'center'; c.fillStyle = '#0b2a0b'; c.fillText(b.nick, p[0] + 1, p[1] - 8); c.fillStyle = '#c9ffbf'; c.fillText(b.nick, p[0], p[1] - 9); } });
     var mark = function (pt, col, label, pulse) { if (!pt) return; var p2 = P(pt[0], pt[1]); c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 3; c.beginPath(); c.arc(p2[0], p2[1], 7 + (pulse ? Math.sin(Date.now() / 160) * 3 : 0), 0, 7); c.stroke(); c.font = 'bold ' + Math.max(11, Math.round(W / 60)) + 'px sans-serif'; c.textAlign = 'center'; c.fillText(label, p2[0], p2[1] - 12); c.restore(); };
     if (extras) { mark(extras.drop, '#ff5a4f', '✈ Drop', true); mark(extras.heli, '#ffd27f', '🚁', true); mark(extras.wreck, '#ff9248', 'Heli crates', false); }
     if (extras && extras.raid) { var rp = P(extras.raid.x, extras.raid.y); c.strokeStyle = '#ff3b30'; c.lineWidth = 3; c.beginPath(); c.arc(rp[0], rp[1], 12 + Math.sin(Date.now() / 150) * 4, 0, 7); c.stroke(); }

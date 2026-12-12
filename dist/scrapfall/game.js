@@ -69,6 +69,9 @@
   var PHYS = { solid: solid, circles: function (x, y, r) { return circles(x, y, r, 0); }, ground: function (tx, ty) { return map ? SF.ground(map, tx, ty) : 3; } };
   var PHYS1 = { solid: solid1, circles: function (x, y, r) { return circles(x, y, r, 1); }, ground: function () { return 3; } };
   function physNow() { return self.z ? PHYS1 : PHYS; }
+  function moveOpt() { var me = G.me || {}; return me.veh ? { veh: me.veh } : { mul: SF.speedMul(me.wear) }; }
+  function hasFuel() { var me = G.me || {}; return [me.belt, me.main].some(function (inv) { return (inv || []).some(function (s) { return s && s.id === 'lgf'; }); }); }
+  var vehA = 0; G.vehicles = function () { return vehicles; }; G.depsAll = function () { var o = []; deps.forEach(function (d) { o.push(d); }); return o; };
 
   // ---------- networking ----------
   function connect() {
@@ -88,7 +91,7 @@
   function onMsg(m) {
     switch (m.t) {
       case 'hello':
-        myId = m.you; t0 = m.t0; dayLen = m.day; mons = m.mons;
+        myId = m.you; G.myId = myId; t0 = m.t0; dayLen = m.day; mons = m.mons;
         if (!map || map.seed !== m.seed) { map = SF.genMap(m.seed); map.seed = m.seed; R.dropTerrain(); U.mapBase(map, mons); }
         self.x = m.x; self.y = m.y; self.z = 0; smooth.x = smooth.y = 0; pending = []; G.nextWipe = m.nextWipe;
         chunks.clear(); blocks.clear(); deps.clear(); nodes.clear(); ents.clear(); npcs.clear();
@@ -144,7 +147,7 @@
       if (m.lv != null && m.lv !== (self.z || 0)) { self.z = m.lv; pending = []; }
       self.x = m.x; self.y = m.y;
       pending = pending.filter(function (p) { return p.s > m.a; });
-      for (var i = 0; i < pending.length; i++) { var q = SF.move(physNow(), self.x, self.y, pending[i].mx, pending[i].my, pending[i].run, pending[i].dt); self.x = q.x; self.y = q.y; }
+      for (var i = 0; i < pending.length; i++) { var q = SF.move(physNow(), self.x, self.y, pending[i].mx, pending[i].my, pending[i].run, pending[i].dt, moveOpt()); self.x = q.x; self.y = q.y; }
       var ex = px - self.x, ey = py - self.y;
       if (Math.abs(ex) < 80 && Math.abs(ey) < 80) { smooth.x += ex; smooth.y += ey; } else { smooth.x = smooth.y = 0; }
     } else { self.x = m.x; self.y = m.y; }
@@ -153,7 +156,7 @@
       seen[a[0]] = 1; var e = ents.get(a[0]);
       if (!e) { var inf = info.get(a[0]) || {}; e = { id: a[0], x: a[1], y: a[2], buf: [], nick: inf.nick, look: inf.look, walk: 0, swing: 0 }; ents.set(a[0], e); }
       e.buf.push([now, a[1], a[2], a[3]]); if (e.buf.length > 12) e.buf.shift();
-      e.sleep = !!(a[4] & 1); e.moving = !!(a[4] & 2); e.reloading = !!(a[4] & 4); e.mate = !!(a[4] & 8); e.held = a[5] || null; e.z = (a[4] & 16) ? 1 : 0; e.seen = now;
+      e.sleep = !!(a[4] & 1); e.moving = !!(a[4] & 2); e.reloading = !!(a[4] & 4); e.mate = !!(a[4] & 8); e.held = a[5] || null; e.z = (a[4] & 16) ? 1 : 0; e.veh = !!(a[4] & 32); e.seen = now;
     });
     ents.forEach(function (e, id) { if (!seen[id]) ents.delete(id); });
     var seenN = {};
@@ -228,8 +231,9 @@
   addEventListener('keydown', function (e) {
     audioInit();
     if (!started) return;
-    if (U.typing) return;
+    if (U.typing) { if (e.key === 'Escape' && U.teamOpen) U.closeModal(); return; }
     var k = e.key.toLowerCase();
+    if (k === 't') { U.teamPanel(); return; }
     if (e.key === 'Tab') { e.preventDefault(); U.toggleInv(); return; }
     if (e.key === 'Enter') { e.preventDefault(); U.openChat(); return; }
     if (e.key === 'Escape') { if (U.mapOpen) U.toggleMap(false); else if (U.invOpen) U.toggleInv(false); return; }
@@ -300,11 +304,13 @@
   }
   // E: open / pick up / door
   function useTarget() {
+    if (G.me && G.me.veh) return { dismount: true };
     var best = null, bd = 1e9, ax = self.x + Math.cos(self.aim) * 40, ay = self.y + Math.sin(self.aim) * 40;
     var score = function (x, y, reach) { var d = Math.hypot(x - self.x, y - self.y); if (d > reach) return -1; return Math.hypot(x - ax, y - ay); };
-    var z = self.z || 0, PICK = { hemp: 1, berry: 1, mushroom: 1, crate: 1, military: 1, airdrop: 1, helicrate: 1 };
+    var z = self.z || 0, PICK = { hemp: 1, berry: 1, mushroom: 1, crate: 1, military: 1, elite: 1, airdrop: 1, helicrate: 1 };
+    if (!z) vehicles.forEach(function (v) { if (!SF.VEH[v[0]] || v[6]) return; var s = score(v[1], v[2], 130); if (s >= 0 && s - 20 < bd) { bd = s - 20; best = { veh: v }; } });
     if (!z) nodes.forEach(function (n) { if (!PICK[n.k]) return; var s = score(n.x, n.y, 95); if (s >= 0 && s < bd) { bd = s; best = { node: n }; } });
-    deps.forEach(function (d) { if ((d.z || 0) !== z) return; var D = SF.DEPLOY[d.t]; if (!D || (!D.slots && d.t !== 'bag')) return; var s = score(d.x, d.y, 100); if (s >= 0 && s < bd) { bd = s; best = { dep: d }; } });
+    deps.forEach(function (d) { if ((d.z || 0) !== z) return; var D = SF.DEPLOY[d.t]; if (!D || (!D.slots && d.t !== 'bag' && d.t !== 'shop')) return; var s = score(d.x, d.y, 100); if (s >= 0 && s < bd) { bd = s; best = { dep: d }; } });
     var tx = Math.floor(self.x / T), ty = Math.floor(self.y / T);
     for (var oy = -2; oy <= 2; oy++) for (var ox = -2; ox <= 2; ox++) { var b = blockAt(tx + ox, ty + oy), dd = b && (z ? b.ud : b.d); if (!dd) continue; var s = score((b.x + 0.5) * T, (b.y + 0.5) * T, 110); if (s >= 0 && s - 10 < bd) { bd = s - 10; best = { door: b, dd: dd }; } }
     var here = blockAt(tx, ty); if (here && here.s && here.s[0] === 'stairs') best = { stairs: true };
@@ -312,15 +318,17 @@
   }
   function useLabel(t) {
     if (!t) return '';
+    if (t.dismount) return 'Get out';
+    if (t.veh) return 'Get in ' + SF.VEH[t.veh[0]].n;
     if (t.stairs) return self.z ? 'Go downstairs' : 'Go upstairs';
-    if (t.node) return { hemp: 'Pick hemp', berry: 'Pick berries', mushroom: 'Pick mushrooms', crate: 'Open crate', military: 'Open military crate', airdrop: 'Open supply drop', helicrate: 'Open helicopter crate' }[t.node.k];
-    if (t.dep) return t.dep.t === 'bag' ? 'Sleeping bag' : t.dep.t === 'tc' ? 'Open Tool Cupboard' : 'Open ' + (SF.DEPLOY[t.dep.t] || {}).n;
+    if (t.node) return { hemp: 'Pick hemp', berry: 'Pick berries', mushroom: 'Pick mushrooms', crate: 'Open crate', military: 'Open military crate', elite: 'Open elite crate', airdrop: 'Open supply drop', helicrate: 'Open helicopter crate' }[t.node.k];
+    if (t.dep) return t.dep.t === 'bag' ? 'Sleeping bag' : t.dep.t === 'tc' ? 'Open Tool Cupboard' : t.dep.t === 'shop' ? 'Shop' : t.dep.t === 'vend' ? 'Vending machine' : 'Open ' + (SF.DEPLOY[t.dep.t] || {}).n;
     if (t.door) return t.dd[3] ? (t.dd[2] ? 'Close door' : 'Open door (locked)') : (t.dd[2] ? 'Close door' : 'Open door');
     return '';
   }
   function doUse() {
     var t = useTarget(); if (!t) return;
-    if (t.stairs) send({ t: 'use', stairs: 1 }); else if (t.node) send({ t: 'use', node: t.node.id }); else if (t.dep) send({ t: 'use', dep: t.dep.id }); else if (t.door) send({ t: 'use', door: 1, x: t.door.x, y: t.door.y });
+    if (t.dismount) send({ t: 'use', dismount: 1 }); else if (t.veh) send({ t: 'use', veh: t.veh[5] }); else if (t.stairs) send({ t: 'use', stairs: 1 }); else if (t.node) send({ t: 'use', node: t.node.id }); else if (t.dep) send({ t: 'use', dep: t.dep.id }); else if (t.door) send({ t: 'use', door: 1, x: t.door.x, y: t.door.y });
   }
 
   // ---------- touch ----------
@@ -376,9 +384,11 @@
         if (G.touch) { mx = stickL.x; my = stickL.y; var sm = Math.hypot(mx, my); if (sm < 0.18) mx = my = 0; run = touchRun || sm > 0.88; }
         else { mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); run = !!keys.shift; }
       }
-      var fire = wantsFire();
+      if (me && me.veh && (mx || my) && !hasFuel()) mx = my = 0;
+      if (me && me.veh && (mx || my)) vehA = Math.atan2(my, mx);
+      var fire = wantsFire() && !(me && me.veh);
       var inp = { s: ++seq, mx: mx, my: my, run: run && !fire, dt: 1 / 30 };
-      if (me && !me.dead) { var q = SF.move(physNow(), self.x, self.y, mx, my, inp.run, inp.dt); self.x = q.x; self.y = q.y; pending.push(inp); if (pending.length > 90) pending.shift(); }
+      if (me && !me.dead) { var q = SF.move(physNow(), self.x, self.y, mx, my, inp.run, inp.dt, moveOpt()); self.x = q.x; self.y = q.y; pending.push(inp); if (pending.length > 90) pending.shift(); }
       selfEnt.moving = !!(mx || my);
       if (mx || my) { selfEnt.walk += (inp.run ? 0.55 : 0.4); if (now - stepAt > (inp.run ? 280 : 400)) { stepAt = now; var g = SF.ground(map, Math.floor(self.x / T), Math.floor(self.y / T)); var b0 = blockAt(Math.floor(self.x / T), Math.floor(self.y / T)); play(b0 && b0.f ? 'stepW' : g >= 5 ? 'stepC' : 'step', null, null, 0.18); } }
       send({ t: 'in', s: inp.s, mx: mx, my: my, run: inp.run, dt: inp.dt, a: Math.round(self.aim * 1000) / 1000, ad: Math.round(aimD), f: fire });
@@ -387,6 +397,7 @@
     // camera
     var W = innerWidth, H = innerHeight, long = Math.max(W, H);
     cam.z = long / (G.touch ? 1250 : 1450); cam.dpr = DPR;
+    var hz = heldItem(); if (me && me.veh === 'mini') cam.z *= 0.8; else if (hz && I[hz.id] && I[hz.id].scope) cam.z *= 0.74;
     var shx = (Math.random() - 0.5) * shake, shy = (Math.random() - 0.5) * shake; shake *= Math.pow(0.002, dt);
     var px = self.x + smooth.x, py = self.y + smooth.y;
     cam.x0 = px - W / 2 / cam.z + shx; cam.y0 = py - H / 2 / cam.z + shy; cam.x1 = cam.x0 + W / cam.z; cam.y1 = cam.y0 + H / cam.z;
@@ -459,19 +470,21 @@
     if (roofCells.length) R.drawRoof(c, roofCells, t);
     var people = [], upPeople = [];
     ents.forEach(function (e) {
-      if (e.id === myId || e.x == null || !visible(e.x, e.y, 80) || hidden(e.x, e.y, e.z)) return;
+      if (e.id === myId || e.veh || e.x == null || !visible(e.x, e.y, 80) || hidden(e.x, e.y, e.z)) return;
       var inf = info.get(e.id); if (inf) { e.nick = inf.nick; e.look = inf.look; }
       var g0 = SF.ground(map, Math.floor(e.x / T), Math.floor(e.y / T)); e.wet = e.z ? 0 : g0 === 0 ? 2 : g0 === 1 ? 1 : 0;
       (e.z ? upPeople : people).push({ y: e.y, f: function () { R.drawAvatar(c, e, t); } });
     });
     npcs.forEach(function (n) { if (n.x != null && visible(n.x, n.y, 80) && !hidden(n.x, n.y, 0)) people.push({ y: n.y, f: function () { R.drawNpc(c, n, t); } }); });
     var me = G.me;
-    if (me && !me.dead) {
+    if (me && !me.dead && !me.veh) {
       var inf2 = info.get(myId) || {};
       var mine = { id: myId, x: self.x + smooth.x - Math.cos(self.aim) * kick, y: self.y + smooth.y - Math.sin(self.aim) * kick, aim: self.aim, held: (heldItem() || {}).id, moving: selfEnt.moving, walk: selfEnt.walk, swing: selfEnt.swing, look: inf2.look, flash: selfEnt.flash };
       var g1 = SF.ground(map, Math.floor(mine.x / T), Math.floor(mine.y / T)); mine.wet = myZ ? 0 : g1 === 0 ? 2 : g1 === 1 ? 1 : 0;
       (myZ ? upPeople : people).push({ y: mine.y, f: function () { R.drawAvatar(c, mine, t); } });
     }
+    var vehNow = function (v) { if (me && me.veh && v[6] === myId) { v = v.slice(); v[1] = self.x + smooth.x; v[2] = self.y + smooth.y; v[3] = vehA; v.mine = 1; } return v; };
+    vehicles.forEach(function (v) { if (v[0] === 'boat' && visible(v[1], v[2], 120)) { var vv = vehNow(v); people.push({ y: vv[2] - 30, f: function () { R.drawVehicle(c, vv, t, vv[6] ? (vv.mine ? info.get(myId) : info.get(vv[6])) : null); } }); } });
     people.sort(function (a, b) { return a.y - b.y; }).forEach(function (p) { p.f(); });
     projs.forEach(function (p) { if (!p[5] && visible(p[1], p[2], 40)) R.drawProj(c, p, t); });
     // ----- upper floor: ceilings, upstairs walls and things, people upstairs -----
@@ -487,7 +500,7 @@
     var roofed = function (x, y) { return hidden(x, y, 0); };
     // canopies above people (fade the one you're under)
     vn.forEach(function (n) { if (n.k === 'tree') R.drawNodeHigh(c, n, t, Math.hypot(n.x - self.x, n.y - 6 - self.y) < 70); });
-    vehicles.forEach(function (v) { if (visible(v[1], v[2], 400)) R.drawVehicle(c, v, t); });
+    vehicles.forEach(function (v) { if (v[0] !== 'boat' && visible(v[1], v[2], 400)) { var vv = vehNow(v); R.drawVehicle(c, vv, t, vv[6] ? (vv.mine ? info.get(myId) : info.get(vv[6])) : null); } });
     R.drawParts(c, dt, 'air');
     drawGhost(t);
     ents.forEach(function (e) { if (e.id !== myId && e.x != null && visible(e.x, e.y, 60) && !roofed(e.x, e.y)) R.drawName(c, e, false, e.mate); });
@@ -570,7 +583,7 @@
     if (now - mmAt > 250) {
       mmAt = now;
       var bl = []; blocks.forEach(function (b) { if (b.f || b.s) bl.push(b); });
-      var mates = []; ents.forEach(function (e) { if (e.mate) mates.push(e); });
+      var mates = []; if (me.tm) me.tm.forEach(function (q) { if (q.id !== myId && !q.dead) mates.push({ x: q.x, y: q.y, nick: q.nick, on: q.on }); }); else ents.forEach(function (e) { if (e.mate) mates.push(e); });
       var extras = { blocks: bl, mates: mates, bags: [], raid: raidMark && raidMark.until > Date.now() ? raidMark : null, drop: evMarks.drop, heli: evMarks.heli, wreck: evMarks.wreck && evMarks.wreck[2] > Date.now() ? evMarks.wreck : null };
       var wt = $('wipeTag'); if (wt && G.nextWipe) { var ms = G.nextWipe - Date.now(); if (ms > 0) { var dd = Math.floor(ms / 86400000), hh = Math.floor(ms / 3600000) % 24, mm = Math.floor(ms / 60000) % 60, ss2 = Math.floor(ms / 1000) % 60; wt.textContent = 'Wipe in ' + (dd ? dd + 'd ' + hh + 'h' : hh ? hh + 'h ' + mm + 'm' : mm + 'm ' + String(ss2).padStart(2, '0') + 's'); wt.classList.toggle('soon', ms < 3600000); } }
       deps.forEach(function (d) { if (d.t === 'bag' && d.o === undefined) return; });

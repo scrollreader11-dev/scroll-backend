@@ -68,13 +68,15 @@
     shotgun: { n: 'Pump Shotgun', k: 'gun', st: 1, ammo: 'shell', dmg: 14, pellets: 8, rate: 1.0, range: 420, mag: 6, reload: 4.2, spread: 0.16, pose: 'rifle' },
     rifle: { n: 'Assault Rifle', k: 'gun', st: 1, ammo: 'rifle_ammo', dmg: 40, rate: 0.12, range: 1300, mag: 30, reload: 3.8, spread: 0.05, auto: true, pose: 'rifle' },
     bolt: { n: 'Bolt Action Rifle', k: 'gun', st: 1, ammo: 'rifle_ammo', dmg: 85, rate: 1.6, range: 1700, mag: 4, reload: 4.0, spread: 0.004, pose: 'rifle' },
-    launcher: { n: 'Rocket Launcher', k: 'gun', st: 1, ammo: 'rocket', dmg: 0, rate: 1.0, range: 1200, mag: 1, reload: 5.5, spread: 0.01, pose: 'rifle', rocket: true },
+    l96: { n: 'L96 Sniper Rifle', k: 'gun', st: 1, ammo: 'rifle_ammo', dmg: 110, rate: 1.9, range: 2600, mag: 5, reload: 4.5, spread: 0.0015, pose: 'rifle', scope: true },
+    launcher: { n: 'Rocket Launcher', k: 'gun', st: 1, ammo: 'rocket', alt: ['hv_rocket'], dmg: 0, rate: 1.0, range: 1200, mag: 1, reload: 5.5, spread: 0.01, pose: 'rifle', rocket: true },
 
     arrow: { n: 'Arrow', k: 'ammo', st: 64 },
     pistol_ammo: { n: 'Pistol Bullet', k: 'ammo', st: 128 },
     shell: { n: 'Shotgun Shell', k: 'ammo', st: 64 },
     rifle_ammo: { n: '5.56 Rifle Ammo', k: 'ammo', st: 128 },
-    rocket: { n: 'Rocket', k: 'ammo', st: 3, boom: 'rocket' },
+    rocket: { n: 'Rocket', k: 'ammo', st: 3, boom: 'rocket', speed: 620 },
+    hv_rocket: { n: 'High Velocity Rocket', k: 'ammo', st: 3, boom: 'hv', speed: 1150 },
 
     beancan: { n: 'Beancan Grenade', k: 'throw', st: 10, boom: 'beancan', fuse: 2.2, dud: 0.15 },
     satchel: { n: 'Satchel Charge', k: 'throw', st: 10, boom: 'satchel', fuse: 5, dud: 0.15, stick: true },
@@ -89,6 +91,10 @@
     metal_mask: { n: 'Metal Facemask', k: 'wear', st: 1, slot: 0, prot: 0.3 },
     metal_chest: { n: 'Metal Chest Plate', k: 'wear', st: 1, slot: 1, prot: 0.36 },
     rs_kilt: { n: 'Road Sign Kilt', k: 'wear', st: 1, slot: 2, prot: 0.16 },
+    hazmat: { n: 'Hazmat Suit', k: 'wear', st: 1, slot: 1, prot: 0.14, rad: true },
+    heavy_helmet: { n: 'Heavy Plate Helmet', k: 'wear', st: 1, slot: 0, prot: 0.38, heavy: true },
+    heavy_jacket: { n: 'Heavy Plate Jacket', k: 'wear', st: 1, slot: 1, prot: 0.45, heavy: true },
+    heavy_pants: { n: 'Heavy Plate Pants', k: 'wear', st: 1, slot: 2, prot: 0.3, heavy: true },
 
     tc: { n: 'Tool Cupboard', k: 'deploy', st: 1, dep: 'tc' },
     auto_turret: { n: 'Auto Turret', k: 'deploy', st: 1, dep: 'turret' },
@@ -102,6 +108,9 @@
     wb2: { n: 'Workbench Level 2', k: 'deploy', st: 1, dep: 'wb2' },
     wb3: { n: 'Workbench Level 3', k: 'deploy', st: 1, dep: 'wb3' },
     bag: { n: 'Sleeping Bag', k: 'deploy', st: 1, dep: 'bag' },
+    vending_machine: { n: 'Vending Machine', k: 'deploy', st: 1, dep: 'vend' },
+    v_mini: { n: 'Minicopter', k: 'veh', st: 1 },
+    v_boat: { n: 'Rowboat', k: 'veh', st: 1 },
     wood_door: { n: 'Wooden Door', k: 'door', st: 1, door: 'wood' },
     metal_door: { n: 'Sheet Metal Door', k: 'door', st: 1, door: 'metal' },
     garage_door: { n: 'Garage Door', k: 'door', st: 1, door: 'garage' },
@@ -137,18 +146,21 @@
     ['wb3', 1, { metal: 1000, hqm: 100, scrap: 1250 }, 40, 2], ['auto_turret', 1, { hqm: 40, metal: 250, scrap: 100 }, 30, 2],
     ['shotgun_trap', 1, { wood: 300, metal: 150 }, 15, 1], ['landmine', 1, { metal: 50, gunpowder: 30 }, 6, 1],
     ['rifle', 1, { hqm: 50, wood: 200, metal: 150 }, 40, 3], ['bolt', 1, { hqm: 40, wood: 150, metal: 150 }, 40, 3],
-    ['c4', 1, { gunpowder: 1000, sulfur: 200, metal: 100, cloth: 10 }, 30, 3], ['armored_door', 1, { hqm: 20, metal: 100 }, 20, 3]
+    ['c4', 1, { gunpowder: 1000, sulfur: 200, metal: 100, cloth: 10 }, 30, 3], ['armored_door', 1, { hqm: 20, metal: 100 }, 20, 3],
+    ['vending_machine', 1, { metal: 150, hqm: 10 }, 12, 0], ['hazmat', 1, { cloth: 80, hqm: 8, scrap: 10 }, 15, 1], ['hv_rocket', 1, { gunpowder: 150, metal: 100 }, 10, 2],
+    ['heavy_helmet', 1, { hqm: 30, metal: 100, cloth: 20 }, 25, 3], ['heavy_jacket', 1, { hqm: 40, metal: 150, cloth: 30 }, 30, 3], ['heavy_pants', 1, { hqm: 30, metal: 120, cloth: 20 }, 25, 3],
+    ['l96', 1, { hqm: 50, metal: 200, wood: 150 }, 40, 3]
   ];
   SF.RECIPE = {}; SF.RECIPES.forEach(function (r) { SF.RECIPE[r[0]] = { id: r[0], qty: r[1], cost: r[2], time: r[3], wb: r[4] }; });
   // Blueprints: like Rust, you start knowing the basics and learn the rest at a Workbench with scrap.
   SF.DEFAULT_BP = ['rock', 'torch', 'lgf', 'plan', 'hammer', 'stone_hatchet', 'stone_pick', 'spear', 'bow', 'arrow', 'bandage', 'burlap_shirt', 'burlap_pants', 'hood',
-    'campfire', 'furnace', 'box', 'tc', 'bag', 'wood_door', 'code_lock', 'wb1', 'wood_armor'];
+    'campfire', 'furnace', 'box', 'tc', 'bag', 'wood_door', 'code_lock', 'wb1', 'wood_armor', 'vending_machine'];
   // [item, scrap cost, workbench level needed to learn]
   SF.TECH = [
     ['metal_hatchet', 75, 1], ['metal_pick', 75, 1], ['large_box', 40, 1], ['metal_door', 75, 1], ['machete', 60, 1], ['medkit', 75, 1],
     ['gunpowder', 100, 1], ['beancan', 125, 1], ['revolver', 125, 1], ['pistol_ammo', 75, 1], ['shell', 75, 1], ['coffee_can', 75, 1], ['roadsign', 125, 1], ['rs_kilt', 75, 1], ['satchel', 125, 1], ['wb2', 150, 1], ['shotgun_trap', 125, 1], ['landmine', 100, 1],
     ['salvaged_axe', 200, 2], ['salvaged_icepick', 200, 2], ['smg', 250, 2], ['shotgun', 250, 2], ['rifle_ammo', 150, 2], ['garage_door', 125, 2], ['metal_mask', 250, 2], ['metal_chest', 300, 2], ['rocket', 500, 2], ['launcher', 500, 2], ['wb3', 300, 2], ['auto_turret', 400, 2],
-    ['rifle', 500, 3], ['bolt', 500, 3], ['c4', 750, 3], ['armored_door', 300, 3]
+    ['rifle', 500, 3], ['bolt', 500, 3], ['c4', 750, 3], ['armored_door', 300, 3], ['hazmat', 75, 1], ['hv_rocket', 300, 2], ['heavy_helmet', 400, 3], ['heavy_jacket', 500, 3], ['heavy_pants', 400, 3], ['l96', 600, 3]
   ];
   SF.TECH_OF = {}; SF.TECH.forEach(function (t) { SF.TECH_OF[t[0]] = { cost: t[1], wb: t[2] }; });
   SF.knows = function (bps, id) { return SF.DEFAULT_BP.indexOf(id) >= 0 || (bps && bps.indexOf(id) >= 0) || !SF.TECH_OF[id]; };
@@ -177,9 +189,10 @@
     c4: { twig: 1, wood: 1, stone: 2, metal: 4, armored: 8, d_wood: 1, d_metal: 1, d_garage: 2, d_armored: 3, player: 220, radius: 130, dep: 600 },
     rocket: { twig: 1, wood: 2, stone: 4, metal: 8, armored: 15, d_wood: 1, d_metal: 2, d_garage: 3, d_armored: 5, player: 160, radius: 110, dep: 400 },
     satchel: { twig: 1, wood: 3, stone: 10, metal: 23, armored: 46, d_wood: 2, d_metal: 4, d_garage: 9, d_armored: 15, player: 90, radius: 100, dep: 160 },
+    hv: { twig: 1, wood: 4, stone: 8, metal: 16, armored: 30, d_wood: 2, d_metal: 4, d_garage: 6, d_armored: 10, player: 125, radius: 80, dep: 200 },
     beancan: { twig: 1, wood: 18, stone: 64, metal: 131, armored: 262, d_wood: 7, d_metal: 21, d_garage: 49, d_armored: 82, player: 55, radius: 90, dep: 40 }
   };
-  SF.SULFUR = { c4: 2200, rocket: 1400, satchel: 480, beancan: 120 };
+  SF.SULFUR = { c4: 2200, rocket: 1400, hv: 200, satchel: 480, beancan: 120 };
   SF.raidDamage = function (boom, tierOrDoor, maxHp) {
     var r = SF.RAID[boom]; if (!r) return 0; var c = r[tierOrDoor]; if (!c) return 0;
     return Math.ceil(maxHp / c) + 0.01;
@@ -200,6 +213,8 @@
     wb2: { n: 'Workbench 2', hp: 750, r: 28, solid: true, wb: 2 },
     wb3: { n: 'Workbench 3', hp: 1000, r: 28, solid: true, wb: 3 },
     bag: { n: 'Sleeping Bag', hp: 50, r: 18 },
+    vend: { n: 'Vending Machine', hp: 600, r: 22, slots: 30, solid: true },
+    shop: { n: 'Outpost Shop', hp: 0, r: 24, solid: true, fixed: true },
     recycler: { n: 'Recycler', hp: 0, r: 30, slots: 12, solid: true, fixed: true },
     stash: { n: 'Backpack', hp: 30, r: 16, slots: 36 }
   };
@@ -215,7 +230,8 @@
       ['metal_chest', 1, 1, 2], ['rocket', 1, 2, 1], ['launcher', 1, 1, 0.6], ['c4', 1, 1, 0.5], ['satchel', 1, 3, 2], ['medkit', 1, 2, 4]],
     feral: [['cloth', 8, 20, 6], ['beans', 1, 1, 3], ['scrap', 2, 6, 5], ['bandage', 1, 1, 2]],
     airdrop: [['hqm', 15, 40, 6], ['rifle', 1, 1, 3], ['bolt', 1, 1, 2], ['smg', 1, 1, 3], ['shotgun', 1, 1, 3], ['rifle_ammo', 40, 90, 6], ['metal_mask', 1, 1, 3], ['metal_chest', 1, 1, 3], ['medkit', 1, 3, 5], ['satchel', 2, 4, 3], ['c4', 1, 1, 1.2], ['rocket', 1, 2, 1.2], ['scrap', 40, 80, 6], ['auto_turret', 1, 1, 1], ['landmine', 2, 4, 2]],
-    heli: [['hqm', 30, 60, 6], ['rifle', 1, 1, 4], ['bolt', 1, 1, 3], ['launcher', 1, 1, 2], ['rocket', 2, 4, 3], ['c4', 1, 2, 3], ['rifle_ammo', 60, 128, 6], ['metal_mask', 1, 1, 3], ['metal_chest', 1, 1, 3], ['scrap', 80, 150, 6], ['auto_turret', 1, 1, 2], ['salvaged_icepick', 1, 1, 2]],
+    heli: [['hqm', 30, 60, 6], ['rifle', 1, 1, 4], ['bolt', 1, 1, 3], ['launcher', 1, 1, 2], ['rocket', 2, 4, 3], ['c4', 1, 2, 3], ['rifle_ammo', 60, 128, 6], ['metal_mask', 1, 1, 3], ['metal_chest', 1, 1, 3], ['scrap', 80, 150, 6], ['auto_turret', 1, 1, 2], ['salvaged_icepick', 1, 1, 2], ['l96', 1, 1, 1.5], ['heavy_jacket', 1, 1, 1], ['hv_rocket', 2, 3, 2]],
+    elite: [['hqm', 30, 60, 6], ['rifle', 1, 1, 3], ['l96', 1, 1, 1.2], ['launcher', 1, 1, 1.5], ['rocket', 2, 3, 2], ['hv_rocket', 2, 4, 2], ['c4', 1, 2, 2], ['heavy_helmet', 1, 1, 1.2], ['heavy_jacket', 1, 1, 1.2], ['heavy_pants', 1, 1, 1.2], ['metal_chest', 1, 1, 2], ['rifle_ammo', 60, 128, 6], ['scrap', 60, 120, 6], ['medkit', 2, 3, 4], ['auto_turret', 1, 1, 1]],
     chicken: [['raw_meat', 2, 3, 10], ['animal_fat', 3, 6, 6], ['bone', 4, 8, 4], ['cloth', 3, 6, 3]],
     boar: [['raw_meat', 5, 8, 10], ['animal_fat', 10, 16, 8], ['bone', 10, 18, 5], ['cloth', 8, 14, 6]],
     wolf: [['raw_meat', 4, 6, 10], ['animal_fat', 8, 12, 6], ['bone', 8, 14, 5], ['cloth', 6, 12, 6]],
@@ -253,6 +269,7 @@
     var wants = [{ kind: 'scrapyard', w: 18, h: 18 }];
     for (var y2k = 0; y2k < 5; y2k++) wants.push({ kind: 'yard2', w: 14, h: 14 });
     for (var mk = 0; mk < 9; mk++) wants.push({ kind: 'station', w: 9, h: 8 }, { kind: 'market', w: 11, h: 9 });
+    wants.push({ kind: 'outpost', w: 20, h: 20 }, { kind: 'launch', w: 34, h: 26 });
     var tries = 0;
     wants.forEach(function (wnt) {
       for (var t = 0; t < 400; t++) {
@@ -264,7 +281,7 @@
         for (var k = 0; k < mons.length && ok; k++) { var o = mons[k]; if (mx < o.x + o.w + 12 && mx + wnt.w + 12 > o.x && my < o.y + o.h + 12 && my + wnt.h + 12 > o.y) ok = false; }
         if (!ok) continue;
         mons.push({ kind: wnt.kind, x: mx, y: my, w: wnt.w, h: wnt.h });
-        for (var y2 = my; y2 < my + wnt.h; y2++) for (var x2 = mx; x2 < mx + wnt.w; x2++) g[y2 * N + x2] = (wnt.kind === 'scrapyard' || wnt.kind === 'yard2' ? ((x2 + y2) % 7 === 0 ? 7 : 6) : 7);
+        for (var y2 = my; y2 < my + wnt.h; y2++) for (var x2 = mx; x2 < mx + wnt.w; x2++) g[y2 * N + x2] = (wnt.kind === 'scrapyard' || wnt.kind === 'yard2' || wnt.kind === 'launch' ? ((x2 + y2) % 7 === 0 ? 7 : 6) : wnt.kind === 'outpost' ? ((x2 % 4 === 0 || y2 % 4 === 0) ? 7 : 6) : 7);
         break;
       }
     });
@@ -272,6 +289,12 @@
   };
   SF.ground = function (map, tx, ty) { if (tx < 0 || ty < 0 || tx >= map.N || ty >= map.N) return 0; return map.g[ty * map.N + tx]; };
   SF.walkable = function (gv) { return gv !== 0; };
+  SF.monAt = function (map, x, y, kind, pad) { var tx = x / SF.TILE, ty = y / SF.TILE; pad = pad || 0; for (var i = 0; i < map.mons.length; i++) { var m = map.mons[i]; if ((!kind || m.kind === kind) && tx >= m.x - pad && tx < m.x + m.w + pad && ty >= m.y - pad && ty < m.y + m.h + pad) return m; } return null; };
+  SF.safeAt = function (map, x, y) { return !!SF.monAt(map, x, y, 'outpost'); };
+  // heavy plate is strong but slow
+  SF.speedMul = function (wear) { for (var i = 0; i < (wear || []).length; i++) { var s = wear[i]; if (s && I[s.id] && I[s.id].heavy) return 0.88; } return 1; };
+  // vehicles: sp speed, r radius, hp, fuel = milliseconds of driving per Low Grade Fuel
+  SF.VEH = { mini: { n: 'Minicopter', sp: 560, r: 30, hp: 400, fuel: 5000 }, boat: { n: 'Rowboat', sp: 330, r: 30, hp: 300, fuel: 10000 } };
 
   // ---------- shared movement (server simulates, client predicts with the same code) ----------
   // W: { solid(tx,ty) -> bool, circles(x,y,r) -> [{x,y,r}], ground(tx,ty) -> ground type }
@@ -303,9 +326,22 @@
       var d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * rr; p.y = c.y + dy / d * rr;
     }
   }
-  SF.move = function (W, x, y, mx, my, run, dt) {
+  var BOAT_W = null;
+  SF.move = function (W, x, y, mx, my, run, dt, opt) {
     var l = Math.sqrt(mx * mx + my * my); if (l > 1) { mx /= l; my /= l; }
-    var sp = SF.speedAt(W, x, y, run), p = { x: x, y: y }, r = SF.PR;
+    var veh = opt && opt.veh;
+    if (veh === 'mini') { // flies over everything
+      var V = SF.VEH.mini, nx = x + mx * V.sp * dt, ny = y + my * V.sp * dt;
+      return { x: Math.max(40, Math.min(SF.WORLD - 40, nx)), y: Math.max(40, Math.min(SF.WORLD - 40, ny)) };
+    }
+    if (veh === 'boat') { // water only
+      var BW = { solid: function (tx, ty) { return W.ground(tx, ty) >= 2; }, circles: function () { return []; } };
+      var bp = { x: x, y: y }, bsp = SF.VEH.boat.sp, bst = Math.max(1, Math.ceil(bsp * dt / 12)), bdt = dt / bst;
+      for (var bi = 0; bi < bst; bi++) { bp.x += mx * bsp * bdt; pushCells(BW, bp, 24); bp.y += my * bsp * bdt; pushCells(BW, bp, 24); }
+      bp.x = Math.max(24, Math.min(SF.WORLD - 24, bp.x)); bp.y = Math.max(24, Math.min(SF.WORLD - 24, bp.y));
+      return bp;
+    }
+    var sp = SF.speedAt(W, x, y, run) * (opt && opt.mul || 1), p = { x: x, y: y }, r = SF.PR;
     var steps = Math.max(1, Math.ceil(sp * dt / 12)), sdt = dt / steps;
     for (var i = 0; i < steps; i++) {
       p.x += mx * sp * sdt; pushCells(W, p, r); pushCircles(W, p, r);
