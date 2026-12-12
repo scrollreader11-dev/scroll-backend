@@ -1075,7 +1075,9 @@ function damagePlayer(q, dmg, by, kind) {
   if (q.dead || dmg <= 0 || q.god) return;
   if (inSafe(q)) return; // nobody gets hurt inside the Outpost
   if (by && by.team && q.team === by.team && by !== q) return; // no team damage
+  const hp0 = q.hp;
   q.hp -= dmg * (1 - (kind === 'boom' ? armor(q) * 0.5 : armor(q)));
+  if (by && by.cid && by !== q) hitmark(by, q.x, q.y, hp0 - Math.max(0, q.hp), q.hp <= 0 ? 2 : 0, q.nick);
   q.hurtAt = now();
   if ((kind === 'bullet' || kind === 'melee' || kind === 'arrow') && rnd() < 0.3) q.bleed = Math.max(q.bleed || 0, now() + 25000);
   fx(q.x, q.y, 'hit', kind || 'melee');
@@ -1359,7 +1361,9 @@ function spawnNpcs(t) {
     }
   }
 }
+function hitmark(by, x, y, d, kill, name) { if (d <= 0) return; for (const c of conns) if (c.p === by) { send(c, { t: 'hm', x: Math.round(x), y: Math.round(y), d: Math.max(1, Math.round(d)), k: kill || 0, n: kill ? name : undefined }); return; } }
 function damageNpc(n, dmg, by) {
+  if (by && by.cid) hitmark(by, n.x, n.y, Math.min(dmg, Math.max(0, n.hp)), n.hp - dmg <= 0 ? 1 : 0, n.kind === 'scientist' ? 'a scientist' : 'a ' + n.kind);
   n.hp -= dmg; n.hurtAt = now();
   if (by && by.cid) { n.target = by; n.angry = now() + 20000; }
   fx(n.x, n.y, 'hit', n.kind === 'chicken' || n.kind === 'boar' || n.kind === 'wolf' ? 'animal' : 'npc');

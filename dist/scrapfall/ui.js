@@ -302,7 +302,8 @@
     if (!mode) { bar.classList.add('hidden'); return; }
     bar.classList.remove('hidden'); bar.innerHTML = '';
     (mode === 'plan' ? PIECES : HOPS).forEach(function (p) {
-      var b = document.createElement('button'); b.innerHTML = p[1] + (p[2] ? '<small>' + p[2] + '</small>' : '');
+      var b = document.createElement('button'), ic = G.pieceIcon ? (mode === 'plan' ? G.pieceIcon(p[0], 1) : ({ wood: 1, stone: 2, metal: 3, armored: 4 }[p[0]] ? G.pieceIcon('wall', { wood: 1, stone: 2, metal: 3, armored: 4 }[p[0]]) : p[0] === 'repair' ? R.icon('hammer') : '')) : '';
+      b.innerHTML = (ic ? '<img src="' + ic + '" alt="">' : '') + p[1] + (p[2] ? '<small>' + p[2] + '</small>' : '');
       b.classList.toggle('on', mode === 'plan' ? U.piece === p[0] : U.htier === p[0]);
       b.onpointerdown = function (e) { e.stopPropagation(); if (mode === 'plan') U.piece = p[0]; else U.htier = p[0]; U.renderToolbar(); G.sfx('ui'); };
       bar.appendChild(b);

@@ -66,6 +66,17 @@
   #contShop select, #contShop input { background: rgba(0,0,0,.5); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 6px; font: inherit; } #contShop input { width: 64px; }
   .teamrow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; margin: 4px 0; text-align: left; } .teamrow .nm { flex: 1; } .teamrow small { color: var(--dim); }
   .teamrow .dot { width: 9px; height: 9px; border-radius: 50%; background: #666; } .teamrow .dot.on { background: #8dff7a; }
+  #wheel { position: fixed; z-index: 30; pointer-events: none; width: 0; height: 0; }
+  #wheel::before { content: ''; position: absolute; left: -175px; top: -175px; width: 350px; height: 350px; border-radius: 50%; background: radial-gradient(circle, rgba(8,12,16,.15) 0 30%, rgba(8,12,16,.72) 31% 100%); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 10px 40px rgba(0,0,0,.45); animation: wheelIn .14s ease-out; }
+  @keyframes wheelIn { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .wslice { position: absolute; width: 92px; margin: -46px 0 0 -46px; text-align: center; color: #e8eef2; font-size: 12px; font-weight: 600; transition: transform .1s; animation: wheelIn .16s ease-out; }
+  .wslice img { width: 54px; height: 54px; display: block; margin: 0 auto 2px; border-radius: 8px; background: rgba(255,255,255,.06); padding: 4px; border: 2px solid transparent; }
+  .wslice .x { display: block; width: 54px; height: 54px; line-height: 54px; margin: 0 auto 2px; border-radius: 8px; background: rgba(255,80,60,.2); color: #ff8a7a; font-size: 26px; }
+  .wslice small { display: block; color: #9fb0bc; font-weight: 500; font-size: 11px; }
+  .wslice.cur img { border-color: rgba(255,255,255,.35); }
+  .wslice.on { transform: scale(1.18); } .wslice.on img { border-color: #e0752b; background: rgba(224,117,43,.25); }
+  .whub { position: absolute; width: 96px; margin: -12px 0 0 -48px; text-align: center; font-weight: 800; font-size: 14px; color: #fff; text-shadow: 0 1px 3px #000; }
+  #toolbar button img { width: 34px; height: 34px; display: block; margin: 0 auto 2px; }
   #chatSend { pointer-events: auto; background: #e0752b; color: #fff; border: 0; border-radius: 4px; padding: 0 14px; font: inherit; font-weight: 700; }
   html.sh-touch #chatSend { padding: 0 18px; font-size: 16px; } html.sh-touch #chatIn { font-size: 16px; padding: 10px 12px; }
   #tChat { left: max(30px, env(safe-area-inset-left)); bottom: 420px; }
@@ -201,6 +212,7 @@
 <button id="invClose" class="btn alt ui hidden">Close (Tab)</button>
 <div id="invTabs" class="ui hidden"><button data-tab="items" class="on">Items</button><button data-tab="craft">Crafting</button></div>
 <div id="tip" class="hidden"></div>
+<div id="wheel" class="hidden"></div>
 <div id="modal" class="ui hidden"><div class="panel" id="modalBox"></div></div>
 <div id="bigmap" class="ui hidden"><canvas id="bm" width="1100" height="1100"></canvas></div>
 <div id="death" class="ui hidden"><div class="panel"><h1>YOU DIED</h1><p id="deathTxt" style="color:var(--dim)"></p><div class="bags" id="deathBags"></div><button class="btn" id="respawnBeach">Respawn on a random beach</button></div></div>
@@ -235,8 +247,8 @@
 
 <script src="/casino/art.js?v=22"></script>
 <script src="/scrapfall/sfdata.js?v=4"></script>
-<script src="/scrapfall/render.js?v=4"></script>
-<script src="/scrapfall/ui.js?v=5"></script>
-<script src="/scrapfall/game.js?v=4"></script>
+<script src="/scrapfall/render.js?v=5"></script>
+<script src="/scrapfall/ui.js?v=6"></script>
+<script src="/scrapfall/game.js?v=5"></script>
 </body>
 </html>
