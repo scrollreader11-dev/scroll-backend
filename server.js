@@ -26,6 +26,7 @@ import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
 import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom } from './bedwars.js';
+import { gcInit, gcGet, gcPut, runDoctor, isBroken, healthReport, healthTrusted } from './gamecache.js';
 import { initScrapfall, handleScrapfallUpgrade, scrapfallOnline, scrapfallBoard } from './scrapfall.js';
 import { worldIdentity, bwStats, hasProfile, grantPyramid, grantBoss, bossQuests } from './casino.js';
 import { oldProfileInfo, combineProfiles } from './casino.js';
@@ -1743,6 +1744,9 @@ function serveCached(res, e) {
 // automatically, with the bundled snapshot as a safe fallback. Cached
 // briefly so we don't refetch on every page load.
 let collectionCache = { data: null, ts: 0, source: '', ubg: 0 };
+const directHosts = new Set(); let allCatalogGames = [];
+function noteDirectHosts(games) { for (const g of games || []) { const u = String(g && g.url || ''); const i = u.indexOf('/!!/'); if (i < 0) continue; try { directHosts.add(new URL(decodeURIComponent(u.slice(i + 4))).hostname); } catch (e) {} } }
+try { const bd = JSON.parse(nfs.readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'dist/storage/data/collection.json'), 'utf8')); noteDirectHosts(Array.isArray(bd) ? bd : bd.games); } catch (e) {}
 function countGames(txt) { try { const d = JSON.parse(txt); const g = Array.isArray(d) ? d : (d.games || []); return g.length; } catch (e) { return -1; } }
 
 // ---- ubgwtf.gitlab.io game pack ----
@@ -1878,6 +1882,10 @@ async function buildCatalog(now) {
   const thumb = (srcUrl) => IMG_PROXY
     ? IMG_PROXY + '?url=' + encodeURIComponent(srcUrl) + '&w=360&output=webp&q=72&maxage=30d'
     : null;
+  noteDirectHosts(obj.games);
+  allCatalogGames = obj.games.filter((g) => g && g.url).map((g) => ({ url: g.url }));
+  // Hide games the game doctor found broken (twice in a row), unless nearly everything failed (then it's our network).
+  if (process.env.GAME_HIDE_BROKEN !== '0' && healthTrusted()) obj.games = obj.games.filter((g) => !g || !g.url || !isBroken(g.url));
   for (const g of obj.games) {
     if (!g || typeof g.imageUrl !== 'string') continue;
     const img = g.imageUrl;
@@ -2026,9 +2034,20 @@ async function proxyUpstream(req, res) {
     }
   }
 
+  // Static copy on disk from an earlier load: serve it like a local file.
+  const diskOk = isCacheable && !req.url.startsWith('/imgx/');
+  if (diskOk) {
+    const d = await gcGet(key);
+    if (d) {
+      if (d.body.length <= CACHE_MAX_ITEM) cachePut(key, 200, d.ctype, d.body);
+      if (req.method === 'HEAD') { res.writeHead(200, { 'content-type': d.ctype, 'content-length': d.body.length }); res.end(); }
+      else { res.writeHead(200, { 'content-type': d.ctype, 'cache-control': cacheControlFor(d.ctype), 'access-control-allow-origin': '*', 'content-length': d.body.length, 'x-sh-cache': 'disk' }); res.end(d.body); }
+      return;
+    }
+  }
   // Same-origin passthroughs to external game hosts (so games load directly,
   // not through the Wisp proxy): /ubg/* -> ubgwtf, /gf/* -> gameflare.
-  let target;
+  let target, targets = null;
   if (req.url.startsWith('/imgx/')) {
     // Cached proxy for an arbitrary external thumbnail. Validate the URL and
     // block internal/private hosts so this can't be abused as an open relay.
@@ -2045,6 +2064,14 @@ async function proxyUpstream(req, res) {
   else if (req.url.startsWith('/ubg/')) target = 'https://ubgwtf.gitlab.io' + req.url.slice(4);
   else if (req.url.startsWith('/gf/')) target = 'https://www.gameflare.com' + req.url.slice(3);
   else target = UPSTREAM + req.url;
+  // Catalog games hosted elsewhere (/!!/https://host/...): fetch them straight from
+  // their own host first, and only fall back to PeteZah's copy if that fails.
+  if (req.url.startsWith('/!!/')) {
+    const raw = req.url.slice(4); let host = '';
+    try { host = new URL(raw).hostname; } catch (e) {}
+    if (host && directHosts.has(host)) targets = [raw, UPSTREAM + req.url];
+  }
+  if (!targets) targets = [target];
   const headers = {
     'user-agent': req.headers['user-agent'] || 'Mozilla/5.0',
     'accept': req.headers['accept'] || '*/*',
@@ -2061,15 +2088,17 @@ async function proxyUpstream(req, res) {
 
   // One upstream fetch with a timeout, honoring the global concurrency limit and
   // retrying once on a 429 (after a short wait) before giving up.
-  async function fetchUpstream() {
+  async function fetchOne(tg) {
     await acquireUpstream();
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
         const ac = new AbortController();
         const to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 25000);
         let up;
-        try { up = await fetch(target, { headers, redirect: 'follow', signal: ac.signal }); }
+        try { up = await fetch(tg, { headers, redirect: 'follow', signal: ac.signal }); }
+        catch (e) { up = null; }
         finally { clearTimeout(to); }
+        if (!up) return null;
         if (up.status === 429 && attempt === 0) {
           const ra = Number(up.headers.get('retry-after')) || 0;
           await new Promise((r) => setTimeout(r, Math.min(1500, ra ? ra * 1000 : 600)));
@@ -2079,6 +2108,17 @@ async function proxyUpstream(req, res) {
       }
     } finally { releaseUpstream(); }
     return null;
+  }
+  // Try each source in turn; skip ones that error, refuse, or put up a bot check.
+  async function fetchUpstream() {
+    let last = null;
+    for (let i = 0; i < targets.length; i++) {
+      const up = await fetchOne(targets[i]);
+      const blocked = !up || up.status >= 400 || up.headers.get('cf-mitigated') === 'challenge';
+      if (!blocked || i === targets.length - 1) return up;
+      last = up; try { up.body && up.body.cancel(); } catch (e) {}
+    }
+    return last;
   }
 
   try {
@@ -2118,11 +2158,12 @@ async function proxyUpstream(req, res) {
     if (!enc && len) outHeaders['content-length'] = len;
 
     // Decide whether to buffer+cache: 200, cacheable request, and known size <= limit.
-    const sizeOk = !len || Number(len) <= CACHE_MAX_ITEM;
+    const sizeOk = !len || Number(len) <= (diskOk ? 40 * 1024 * 1024 : CACHE_MAX_ITEM);
     if (isCacheable && up.status === 200 && sizeOk && up.body) {
       const ab = await up.arrayBuffer();
       const body = Buffer.from(ab);
       if (body.length <= CACHE_MAX_ITEM) cachePut(key, 200, ctype, body);
+      if (diskOk && !/text\/html/i.test(ctype) || (diskOk && !/Just a moment\.\.\.|cf-chl|challenge-platform/i.test(body.subarray(0, 4000).toString('utf8')))) gcPut(key, ctype, body);
       finishInflight(body.length <= CACHE_MAX_ITEM ? { status: 200, ctype, body } : null);
       outHeaders['content-length'] = body.length;
       outHeaders['x-sh-cache'] = 'miss';
@@ -3052,6 +3093,11 @@ const httpServer = createServer(async (req, res) => {
   if (url.startsWith('/ci/')) return serveGameImg(req, res, url);
   // Which commit is live (Render sets RENDER_GIT_COMMIT). Open /api/version to check a deploy.
   // On our own server it's read from the git checkout.
+  if (url === '/api/games/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(healthReport()));
+    return;
+  }
   if (url === '/api/rust2d/leaderboard') {
     let bd = null; try { bd = scrapfallBoard(); } catch (e) { bd = null; }
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -3189,6 +3235,25 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   banner(PORT);
   console.log(`Scroll Unblocker running on port ${PORT}`);
   console.log(kvEnabled ? 'Durable storage: Upstash Redis (ON)' : 'Durable storage: OFF (set UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN)');
+});
+// ---- game files: keep static copies on disk, and check every catalog game in the background ----
+gcInit().then(() => {
+  const local = 'http://127.0.0.1:' + PORT;
+  const fetchVia = async (u, ms) => {
+    const ac = new AbortController(); const to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, ms || 30000);
+    try {
+      const r = await fetch(u.startsWith('/') ? local + u : u, { headers: { 'user-agent': 'Mozilla/5.0 (ScrollHub game check)', accept: '*/*' }, redirect: 'follow', signal: ac.signal });
+      const body = Buffer.from(await r.arrayBuffer());
+      return { status: r.status, ctype: r.headers.get('content-type') || '', body };
+    } finally { clearTimeout(to); }
+  };
+  const doctor = async () => {
+    try {
+      if (!allCatalogGames.length) await buildCatalog(Date.now());
+      await runDoctor(allCatalogGames, fetchVia, { concurrency: Number(process.env.GAME_DOCTOR_CONC) || 3, onDone: () => { collectionCache.ts = 0; } });
+    } catch (e) { console.warn('game doctor failed:', e && e.message); }
+  };
+  if (process.env.GAME_DOCTOR !== '0') { setTimeout(doctor, 90 * 1000); setInterval(doctor, 12 * 3600 * 1000); }
 });
 // Best-effort final flush so the last messages aren't lost on shutdown.
 for (const sig of ['SIGTERM', 'SIGINT']) {
