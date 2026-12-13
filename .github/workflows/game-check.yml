@@ -15,7 +15,9 @@ on:
     paths: ['tools/gamecheck/**', '.github/workflows/game-check.yml']
 permissions:
   contents: write
-concurrency: { group: game-check, cancel-in-progress: true }
+concurrency:
+  group: game-check
+  cancel-in-progress: true
 env:
   SITE: ${{ github.event.inputs.site || 'http://ec2-18-188-131-233.us-east-2.compute.amazonaws.com' }}
 jobs:
@@ -37,7 +39,10 @@ jobs:
         run: SHARD=${{ matrix.shard }} SHARDS=12 node check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shard-${{ matrix.shard }}, path: tools/gamecheck/out, retention-days: 7 }
+        with:
+          name: shard-${{ matrix.shard }}
+          path: tools/gamecheck/out
+          retention-days: 7
   report:
     needs: photos
     if: always()
