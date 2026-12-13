@@ -1,0 +1,59 @@
+// Game photographer: opens every game on the live site in a real browser, waits for it
+// to load, takes a small photo, and notes errors. Results go to out/<shard>.json + out/shots/.
+// Run: SITE=http://your-site SHARD=0 SHARDS=8 node check.mjs
+import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
+import fs from 'node:fs';
+
+const SITE = (process.env.SITE || '').replace(/\/$/, '');
+const SHARD = Number(process.env.SHARD || 0), SHARDS = Number(process.env.SHARDS || 1);
+const WAIT = Number(process.env.WAIT_MS || 9000);
+const LIMIT = Number(process.env.LIMIT || 0);
+if (!SITE) { console.error('set SITE'); process.exit(1); }
+fs.mkdirSync('out/shots', { recursive: true });
+
+const all = await (await fetch(SITE + '/api/games/all')).json();
+let games = all.map((g, i) => ({ ...g, i })).filter((g) => g.i % SHARDS === SHARD);
+if (LIMIT) games = games.slice(0, LIMIT);
+console.log(`shard ${SHARD}/${SHARDS}: ${games.length} of ${all.length} games`);
+
+function stats(buf) {
+  const png = PNG.sync.read(buf); const d = png.data; let n = 0, sum = 0, sum2 = 0; const cols = new Set();
+  for (let i = 0; i < d.length; i += 4 * 7) { const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; sum += l; sum2 += l * l; n++; cols.add((d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4)); }
+  const mean = sum / n; return { mean: Math.round(mean), std: Math.round(Math.sqrt(Math.max(0, sum2 / n - mean * mean))), colors: cols.size };
+}
+
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const results = [];
+for (const g of games) {
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 600 } });
+  const page = await ctx.newPage();
+  const errs = [], fails = [];
+  page.on('pageerror', (e) => errs.push(String(e.message || e).slice(0, 160)));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
+  page.on('response', (r) => { const s = r.status(); if (s >= 400) fails.push(s + ' ' + r.url().replace(SITE, '').slice(0, 140)); });
+  page.on('requestfailed', (r) => fails.push('ERR ' + (r.failure() && r.failure().errorText) + ' ' + r.url().replace(SITE, '').slice(0, 120)));
+  page.on('dialog', (d) => d.dismiss().catch(() => {}));
+  const t0 = Date.now(); let status = 0, nav = '';
+  try { const resp = await page.goto(SITE + g.url, { waitUntil: 'domcontentloaded', timeout: 30000 }); status = resp ? resp.status() : 0; }
+  catch (e) { nav = String(e.message || e).split('\n')[0].slice(0, 120); }
+  await page.waitForTimeout(WAIT);
+  // many games wait for a click: click the middle once, then give it a moment
+  try { await page.mouse.click(480, 300); } catch (e) {}
+  await page.waitForTimeout(2500);
+  let st = { mean: 0, std: 0, colors: 0 }, shot = '';
+  try {
+    const png = await page.screenshot({ type: 'png', timeout: 15000 });
+    st = stats(png);
+    shot = `shots/${String(g.i).padStart(4, '0')}.jpg`;
+    fs.writeFileSync('out/' + shot, await page.screenshot({ type: 'jpeg', quality: 45, scale: 'css', clip: { x: 0, y: 0, width: 960, height: 600 }, timeout: 15000 }));
+  } catch (e) { nav = nav || 'screenshot failed'; }
+  const r = { i: g.i, title: g.title, url: g.url, status, nav, ms: Date.now() - t0, ...st, errs: errs.slice(0, 6), errCount: errs.length, fails: fails.slice(0, 8), failCount: fails.length, shot };
+  r.verdict = nav ? 'no-load' : st.colors < 6 || st.std < 4 ? 'blank' : r.failCount > 10 && st.colors < 40 ? 'missing-files' : 'ok';
+  results.push(r);
+  console.log(`${g.i} ${r.verdict} ${g.title} (${st.colors} colors, ${r.errCount} errors, ${r.failCount} failed files)`);
+  await ctx.close().catch(() => {});
+  if (results.length % 20 === 0) fs.writeFileSync(`out/${SHARD}.json`, JSON.stringify(results));
+}
+fs.writeFileSync(`out/${SHARD}.json`, JSON.stringify(results));
+await browser.close();

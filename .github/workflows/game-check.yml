@@ -1,0 +1,61 @@
+# Photographs every game on the live site and saves the photos + an error report
+# to the "game-report" branch. Runs daily, when the checker changes, or by hand
+# (Actions tab -> Game check -> Run workflow).
+name: Game check
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Site to check
+        default: http://ec2-18-188-131-233.us-east-2.compute.amazonaws.com
+  schedule:
+    - cron: '17 9 * * *'
+  push:
+    branches: [main]
+    paths: ['tools/gamecheck/**', '.github/workflows/game-check.yml']
+permissions:
+  contents: write
+concurrency: { group: game-check, cancel-in-progress: true }
+env:
+  SITE: ${{ github.event.inputs.site || 'http://ec2-18-188-131-233.us-east-2.compute.amazonaws.com' }}
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install browser
+        working-directory: tools/gamecheck
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: Photograph games
+        working-directory: tools/gamecheck
+        run: SHARD=${{ matrix.shard }} SHARDS=12 node check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shard-${{ matrix.shard }}, path: tools/gamecheck/out, retention-days: 7 }
+  report:
+    needs: photos
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: parts }
+      - name: Build report
+        run: |
+          sudo apt-get install -y imagemagick >/dev/null 2>&1 || true
+          mkdir -p out/shots
+          for d in parts/*; do cp -r $d/* out/ 2>/dev/null || true; done
+          node tools/gamecheck/report.mjs out
+      - name: Save to the game-report branch
+        run: |
+          cd out
+          git init -q -b game-report
+          git config user.name "game-check bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -qm "Game check $(date -u +%F' '%H:%M)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" game-report

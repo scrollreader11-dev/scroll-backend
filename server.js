@@ -1883,7 +1883,7 @@ async function buildCatalog(now) {
     ? IMG_PROXY + '?url=' + encodeURIComponent(srcUrl) + '&w=360&output=webp&q=72&maxage=30d'
     : null;
   noteDirectHosts(obj.games);
-  allCatalogGames = obj.games.filter((g) => g && g.url).map((g) => ({ url: g.url }));
+  allCatalogGames = obj.games.filter((g) => g && g.url).map((g) => ({ url: g.url, title: g.label || g.name || g.title || '' }));
   // Hide games the game doctor found broken (twice in a row), unless nearly everything failed (then it's our network).
   if (process.env.GAME_HIDE_BROKEN !== '0' && healthTrusted()) obj.games = obj.games.filter((g) => !g || !g.url || !isBroken(g.url));
   for (const g of obj.games) {
@@ -3093,6 +3093,12 @@ const httpServer = createServer(async (req, res) => {
   if (url.startsWith('/ci/')) return serveGameImg(req, res, url);
   // Which commit is live (Render sets RENDER_GIT_COMMIT). Open /api/version to check a deploy.
   // On our own server it's read from the git checkout.
+  if (url === '/api/games/all') {
+    if (!allCatalogGames.length) { try { await buildCatalog(Date.now()); } catch (e) {} }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(allCatalogGames));
+    return;
+  }
   if (url === '/api/games/health') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(healthReport()));

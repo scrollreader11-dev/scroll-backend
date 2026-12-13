@@ -76,7 +76,8 @@ export function looksBlocked(status, ctype, bodyStart) {
   if (status !== 200) return true;
   if (/text\/html/i.test(ctype || '')) {
     const s = String(bodyStart || '').slice(0, 4000);
-    if (/Just a moment\.\.\.|cf-chl|challenge-platform|Attention Required! \| Cloudflare|DDoS protection by|Access denied \| /i.test(s)) return true;
+    // a real bot-check wall (not the small Cloudflare script some game pages just include)
+    if (/<title>\s*Just a moment\.\.\.|_cf_chl_opt|cf-chl-widget|Attention Required! \| Cloudflare|DDoS protection by/i.test(s)) return true;
   }
   return false;
 }
@@ -122,10 +123,14 @@ async function checkOne(entry, fetchVia) {
         // load the first few files the page needs; most broken games fail here
         const refs = [], re = /(?:src|href)\s*=\s*["']([^"'#?]+\.(?:js|wasm|data|unityweb|json|swf|css)(?:\?[^"']*)?)["']/gi;
         let m; while ((m = re.exec(txt)) && refs.length < 5) refs.push(m[1]);
+        // pages with <base href> load their files from there, so resolve against it
+        const bm = /<base\s[^>]*href\s*=\s*["']([^"']+)["']/i.exec(txt);
+        const baseUrl = bm ? new URL(bm[1], entry.startsWith('http') ? entry : 'http://local' + entry).href : null;
         let bad = 0, tried = 0;
         for (const ref of refs) {
           if (/^(?:https?:)?\/\/(?:www\.googletagmanager|pagead2|www\.google-analytics|cdn\.jsdelivr|fonts\.googleapis|cdnjs|unpkg)/i.test(ref)) continue;
-          let abs; try { const uu = new URL(ref, entry.startsWith('http') ? entry : 'http://local' + entry); abs = uu.origin === 'http://local' ? uu.pathname + uu.search : uu.href; } catch (e) { continue; }
+          if (/storage\/ruffle\/|storage\/js\/cloak|^\/js\/main\.js|sitelock|gamepog|whatbrowser/i.test(ref)) continue; // extras from the site the game was copied from; games run without them
+          let abs; try { const uu = new URL(ref, baseUrl || (entry.startsWith('http') ? entry : 'http://local' + entry)); abs = uu.origin === 'http://local' ? uu.pathname + uu.search : uu.href; } catch (e) { continue; }
           tried++;
           const a = await fetchVia(abs, 30000);
           if (!a || a.status !== 200 || looksBlocked(a.status, a.ctype, a.body && /html/.test(a.ctype || '') ? a.body.toString('utf8') : '')) bad++;
