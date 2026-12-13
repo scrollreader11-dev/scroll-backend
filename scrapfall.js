@@ -226,8 +226,9 @@ function inMonument(tx, ty, pad) {
   pad = pad || 0;
   return map.mons.some((m) => tx >= m.x - pad && tx < m.x + m.w + pad && ty >= m.y - pad && ty < m.y + m.h + pad);
 }
+const NODE_HP = 300, GATHER_X = 1.5; // trees and ore break in about a third of the hits, and each hit gives 50% more
 const NODE_INFO = {
-  tree: { amt: [1000, 1000], res: 'wood' }, stone: { amt: [1000, 1000], res: 'stone' }, metal: { amt: [1000, 1000], res: 'metal_ore' }, sulfur: { amt: [1000, 1000], res: 'sulfur_ore' }, mushroom: { amt: [1, 1] },
+  tree: { amt: [NODE_HP, NODE_HP], res: 'wood' }, stone: { amt: [NODE_HP, NODE_HP], res: 'stone' }, metal: { amt: [NODE_HP, NODE_HP], res: 'metal_ore' }, sulfur: { amt: [NODE_HP, NODE_HP], res: 'sulfur_ore' }, mushroom: { amt: [1, 1] },
   hemp: { amt: [1, 1] }, berry: { amt: [1, 1] }, barrel: { amt: [50, 50] }, crate: { amt: [1, 1] }, military: { amt: [1, 1] }, elite: { amt: [1, 1] }
 };
 function spawnNode(kind, x, y) {
@@ -371,6 +372,7 @@ function startWorld(w, seed) {
       for (const n of [...W.nodes.values()]) { const tx = n.x / T, ty = n.y / T; if (tx >= m.x && tx < m.x + m.w && ty >= m.y && ty < m.y + m.h) delNode(n); }
     }
   }
+  for (const n of W.nodes.values()) if (NODE_INFO[n.kind] && NODE_INFO[n.kind].res && n.max > NODE_HP) { n.left = Math.max(1, Math.round(n.left / n.max * NODE_HP)); n.max = NODE_HP; }
   if (!w || (W.monV || 1) < 2) buildMonuments();
   W.monV = 2;
   W.vehs = W.vehs || []; W.tlead = W.tlead || {};
@@ -1316,12 +1318,12 @@ function gather(p, n, it) {
   fx(n.x, n.y, 'hitn', n.kind);
   if (!g || !g[0]) return;
   const mult = isTree ? 1 : n.kind === 'metal' ? 0.65 : n.kind === 'sulfur' ? 0.55 : 1;
-  const y = Math.max(g[1] > 0 ? 1 : 0, Math.round(g[1] * mult * (0.95 + rnd() * 0.1)));
+  const y = Math.max(g[1] > 0 ? 1 : 0, Math.round(g[1] * GATHER_X * mult * (0.95 + rnd() * 0.1)));
   n.left -= g[0];
   if (y > 0) { give(p, inf.res, y); p.lastGather = { id: inf.res, q: y, at: now() }; }
   if (n.left <= 0) {
     // bonus for finishing it off, like Rust's final hit
-    if (isTree) give(p, 'wood', Math.round(g[1] * 2.5)); else if (n.kind === 'metal') { give(p, 'hqm_ore', 2); give(p, 'metal_ore', Math.round(g[1] * 2)); } else if (n.kind === 'sulfur') give(p, 'sulfur_ore', Math.round(g[1] * 2)); else give(p, 'stone', Math.round(g[1] * 3));
+    if (isTree) give(p, 'wood', Math.round(g[1] * GATHER_X * 2.5)); else if (n.kind === 'metal') { give(p, 'hqm_ore', 2); give(p, 'metal_ore', Math.round(g[1] * 2)); } else if (n.kind === 'sulfur') give(p, 'sulfur_ore', Math.round(g[1] * 2)); else give(p, 'stone', Math.round(g[1] * 3));
     delNode(n); respawnQueue.push({ kind: n.kind, at: now() + (isTree ? 6 : 8) * 60000 }); fx(n.x, n.y, 'breakn', n.kind);
   } else updNode(n);
 }

@@ -48,7 +48,7 @@
     bandage: { n: 'Bandage', k: 'med', st: 3, heal: 15, stopBleed: true, use: 1.6 },
     medkit: { n: 'Medkit', k: 'med', st: 2, heal: 60, stopBleed: true, use: 3.2 },
 
-    rock: { n: 'Rock', k: 'tool', st: 1, dmg: 10, rate: 0.85, reach: 54, tr: [20, 10], or: [10, 5], keep: true },
+    rock: { n: 'Rock', k: 'tool', st: 1, dmg: 10, rate: 0.85, reach: 54, tr: [20, 10], or: [16, 6], keep: true },
     torch: { n: 'Torch', k: 'tool', st: 1, dmg: 8, rate: 0.7, reach: 50, light: 260, tr: [5, 2], or: [3, 1] },
     stone_hatchet: { n: 'Stone Hatchet', k: 'tool', st: 1, dmg: 13, rate: 0.85, reach: 56, tr: [25, 20], or: [6, 2] },
     stone_pick: { n: 'Stone Pickaxe', k: 'tool', st: 1, dmg: 13, rate: 0.95, reach: 56, tr: [6, 2], or: [22, 13], soft: 1 },
@@ -299,6 +299,8 @@
     return { g: g, mons: mons, N: N };
   };
   SF.ground = function (map, tx, ty) { if (tx < 0 || ty < 0 || tx >= map.N || ty >= map.N) return 0; return map.g[ty * map.N + tx]; };
+  // gathering tools swing a bit faster than Rust's, so farming doesn't drag
+  for (var tk in I) if (I[tk].k === 'tool' && (I[tk].tr || I[tk].or) && I[tk].rate > 0.3) I[tk].rate = Math.round(I[tk].rate * 0.82 * 100) / 100;
   SF.walkable = function (gv) { return gv !== 0; };
   SF.monAt = function (map, x, y, kind, pad) { var tx = x / SF.TILE, ty = y / SF.TILE; pad = pad || 0; for (var i = 0; i < map.mons.length; i++) { var m = map.mons[i]; if ((!kind || m.kind === kind) && tx >= m.x - pad && tx < m.x + m.w + pad && ty >= m.y - pad && ty < m.y + m.h + pad) return m; } return null; };
   SF.safeAt = function (map, x, y) { return !!SF.monAt(map, x, y, 'outpost'); };
