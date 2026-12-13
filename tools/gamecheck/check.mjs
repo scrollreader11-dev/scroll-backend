@@ -12,7 +12,13 @@ const LIMIT = Number(process.env.LIMIT || 0);
 if (!SITE) { console.error('set SITE'); process.exit(1); }
 fs.mkdirSync('out/shots', { recursive: true });
 
-const all = await (await fetch(SITE + '/api/games/all')).json();
+let all = null;
+try { const r = await fetch(SITE + '/api/games/all'); if (r.ok) all = await r.json(); } catch (e) { console.log('site list failed:', e.message); }
+if (!Array.isArray(all) || !all.length) { // older server: use the catalog file in the repo
+  const raw = JSON.parse(fs.readFileSync(new URL('../../dist/storage/data/collection.json', import.meta.url), 'utf8'));
+  all = (Array.isArray(raw) ? raw : raw.games).filter((g) => g && g.url).map((g) => ({ url: g.url, title: g.label || g.name || '' }));
+  console.log('using the repo catalog');
+}
 let games = all.map((g, i) => ({ ...g, i })).filter((g) => g.i % SHARDS === SHARD);
 if (LIMIT) games = games.slice(0, LIMIT);
 console.log(`shard ${SHARD}/${SHARDS}: ${games.length} of ${all.length} games`);
