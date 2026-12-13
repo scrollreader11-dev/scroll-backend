@@ -27,7 +27,7 @@
     if ((href === '#/discord' || href === '#/friends') && !(Hub.me && Hub.me.kind === 'user')) return false;
     return true;
   }
-  function go(href) { if (href.charAt(0) === '#') location.hash = href.slice(1); else location.href = href; }
+  function go(href) { if (/^https?:/.test(href)) { window.open(href, '_blank', 'noopener'); return; } if (href.charAt(0) === '#') location.hash = href.slice(1); else location.href = href; }
 
   function hero() {
     var wrap = h('section', { class: 'lx-hero', 'aria-label': 'Search ScrollHub' });
@@ -36,7 +36,7 @@
 
     // search: games and pages as you type; Enter opens the top pick, or the full results
     var box = h('div', { class: 'lx-search', role: 'combobox', 'aria-expanded': 'false', 'aria-haspopup': 'listbox' });
-    var input = h('input', { type: 'search', placeholder: 'Search games or pages', 'aria-label': 'Search games or pages', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search' });
+    var input = h('input', { type: 'search', placeholder: 'Search games, pages or the web', 'aria-label': 'Search games, pages or the web', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search' });
     var list = h('div', { class: 'lx-sugg', role: 'listbox', hidden: '' }), sel = -1, items = [];
     box.appendChild(icon('search')); box.appendChild(input); box.appendChild(h('kbd', { class: 'lx-kbd', text: '/' })); box.appendChild(list);
     function close() { list.hidden = true; box.setAttribute('aria-expanded', 'false'); sel = -1; }
@@ -49,8 +49,9 @@
       var games = (Hub.search ? Hub.search(q, 7) : []).map(function (g) { return { t: g.title, img: g.art, href: '#/game/' + encodeURIComponent(g.id), k: g.kind === 'original' ? 'Original' : 'Game' }; });
       pages.slice(0, 3).forEach(function (p) { items.push({ t: p[0], i: p[1], href: p[2], k: 'Page' }); });
       items = items.concat(games);
-      items = items.slice(0, 8);
-      if (!items.length) items.push({ t: 'No match for "' + input.value.trim() + '". See all results', i: 'search', href: '#/search/' + encodeURIComponent(input.value.trim()), k: '' });
+      items = items.slice(0, 7);
+      // a normal web search, opened in a new tab (it goes straight to DuckDuckGo, not through ScrollHub)
+      items.push({ t: 'Search the web for "' + input.value.trim() + '"', i: 'globe', href: 'https://duckduckgo.com/?q=' + encodeURIComponent(input.value.trim()), k: 'Web' });
       items.forEach(function (it, n) {
         var a = h('a', { class: 'lx-opt', role: 'option', href: it.href, id: 'lx-o' + n }, [
           it.img ? h('img', { src: it.img, alt: '', loading: 'lazy' }) : h('span', { class: 'lx-oi' }, icon(it.i || 'gamepad-2')),
