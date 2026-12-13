@@ -248,7 +248,7 @@ function wildSpot(kinds, avoidMon) {
   }
   return null;
 }
-const QUOTA = { tree: 16500, stone: 2800, metal: 2200, sulfur: 1800, hemp: 2600, berry: 1500, mushroom: 1000, barrel: 1600, crate: 300 };
+const QUOTA = Object.fromEntries(Object.entries({ tree: 16500, stone: 2800, metal: 2200, sulfur: 1800, hemp: 2600, berry: 1500, mushroom: 1000, barrel: 1600, crate: 300 }).map(([k, v]) => [k, Math.round(v * SF.SCALE)]));
 function nodeKinds(kind) {
   const G = SF.G;
   return { tree: [G.FOREST, G.FOREST, G.FOREST, G.GRASS], stone: [G.ROCKY, G.ROCKY, G.GRASS, G.SAND], metal: [G.ROCKY, G.ROCKY, G.FOREST], sulfur: [G.ROCKY, G.GRASS], hemp: [G.GRASS, G.FOREST, G.GRASS], berry: [G.FOREST, G.GRASS], mushroom: [G.FOREST], barrel: [G.GRASS, G.SAND, G.ROCKY], crate: [G.GRASS, G.FOREST] }[kind];
@@ -940,11 +940,13 @@ const SHOPS = [
   { n: 'Resource Exchange', o: [['scrap', 10, 'wood', 1000], ['scrap', 10, 'stone', 1000], ['scrap', 15, 'metal', 500], ['scrap', 20, 'sulfur', 500], ['hqm', 5, 'scrap', 50], ['metal', 250, 'scrap', 25]] }
 ];
 function setupOutpost() {
-  const m = map.mons.find((q) => q.kind === 'outpost'); if (!m) return;
   for (const d of [...W.deps.values()]) if (d.type === 'shop' || (d.fixed && d.type === 'wb1')) delDep(d);
-  const cx = (m.x + m.w / 2) * T, cy = (m.y + m.h / 2) * T, r = 5 * T;
-  SHOPS.forEach((sh, i) => { const a = -Math.PI / 2 + i * (Math.PI * 2 / SHOPS.length); addDep({ id: newId(), type: 'shop', shop: i, x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, hp: 1, owner: '', fixed: true }); });
-  addDep({ id: newId(), type: 'wb1', x: cx - 2.5 * T, y: cy + 1.5 * T, hp: 1, owner: '', fixed: true });
+  for (const m of map.mons) {
+    if (m.kind !== 'outpost') continue;
+    const cx = (m.x + m.w / 2) * T, cy = (m.y + m.h / 2) * T, r = 5 * T;
+    SHOPS.forEach((sh, i) => { const a = -Math.PI / 2 + i * (Math.PI * 2 / SHOPS.length); addDep({ id: newId(), type: 'shop', shop: i, x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, hp: 1, owner: '', fixed: true }); });
+    addDep({ id: newId(), type: 'wb1', x: cx - 2.5 * T, y: cy + 1.5 * T, hp: 1, owner: '', fixed: true });
+  }
 }
 function vendOwner(d, p) { return d.owner === p.cid || (p.team && W.players.get(d.owner) && W.players.get(d.owner).team === p.team); }
 function contWritable(c) { const o = openObj(c); if (!o) return false; if (o.type === 'shop') return false; if (o.type === 'vend') return vendOwner(o, c.p); return true; }
@@ -1001,7 +1003,7 @@ function vehSpawnNear(kind, x, y) {
   return null;
 }
 function tickVehSpawns() {
-  const want = { mini: 12, boat: 18 }, have = { mini: 0, boat: 0 };
+  const want = { mini: Math.round(12 * SF.SCALE), boat: Math.round(18 * SF.SCALE) }, have = { mini: 0, boat: 0 };
   for (const v of W.vehs) if (!v.bought) have[v.kind]++;
   for (const kind in want) if (have[kind] < want[kind]) {
     for (let k = 0; k < 20; k++) {
@@ -1343,7 +1345,7 @@ function spawnNpcs(t) {
   const night = isNight(t), count = {};
   for (const n of npcs.values()) count[n.kind] = (count[n.kind] || 0) + 1;
   // ferals live deep inland; more come out at night
-  const want = { feral: night ? 150 : 70, chicken: 150, boar: 110, wolf: night ? 60 : 0 };
+  const K = SF.SCALE, want = { feral: Math.round((night ? 150 : 70) * K), chicken: Math.round(150 * K), boar: Math.round(110 * K), wolf: Math.round((night ? 60 : 0) * K) };
   const minIn = { feral: 14, chicken: 3, boar: 5, wolf: 10 };
   for (const k in want) if ((count[k] || 0) < want[k]) { const sp = mobSpot(minIn[k]); if (sp) addMob(k, sp.x, sp.y); }
   // wolves go home at dawn

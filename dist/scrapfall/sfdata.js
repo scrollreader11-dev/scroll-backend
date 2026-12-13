@@ -4,7 +4,8 @@
   'use strict';
   var SF = {};
   SF.TILE = 64;                 // world units per tile / building cell
-  SF.MAP = 640;                 // tiles per side: a huge island (41 km² of tiles, minutes to cross)
+  SF.MAP = 1008;                // tiles per side: a giant island (63 chunks across)
+  SF.SCALE = (SF.MAP / 640) * (SF.MAP / 640); // how much more of everything than the 640 island
   SF.CHUNK = 16;                // tiles per chunk
   SF.WORLD = SF.TILE * SF.MAP;
   SF.TICK = 20;
@@ -267,9 +268,10 @@
     // monuments
     var mons = [];
     var wants = [{ kind: 'scrapyard', w: 18, h: 18 }];
-    for (var y2k = 0; y2k < 5; y2k++) wants.push({ kind: 'yard2', w: 14, h: 14 });
-    for (var mk = 0; mk < 9; mk++) wants.push({ kind: 'station', w: 9, h: 8 }, { kind: 'market', w: 11, h: 9 });
+    for (var y2k = 0; y2k < Math.round(5 * SF.SCALE * 0.7); y2k++) wants.push({ kind: 'yard2', w: 14, h: 14 });
+    for (var mk = 0; mk < Math.round(9 * SF.SCALE * 0.7); mk++) wants.push({ kind: 'station', w: 9, h: 8 }, { kind: 'market', w: 11, h: 9 });
     wants.push({ kind: 'outpost', w: 20, h: 20 }, { kind: 'launch', w: 34, h: 26 });
+    if (SF.SCALE > 2) wants.push({ kind: 'outpost', w: 20, h: 20 });
     var tries = 0;
     wants.forEach(function (wnt) {
       for (var t = 0; t < 400; t++) {
