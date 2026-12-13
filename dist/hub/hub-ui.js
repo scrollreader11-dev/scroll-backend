@@ -490,10 +490,34 @@
     var desc = g.desc || (g.cats.length ? g.title + ' is a ' + g.cats.slice(0, 3).join(', ').toLowerCase() + ' game. Install it to keep it in your library and get new versions as they are published.' : g.title + '. Install it to keep it in your library and get new versions as they are published.');
     v.appendChild(h('div', { class: 'rel' }, [h('div', { class: 'panel' }, [h('h3', { text: 'About this game' }), h('p', { text: desc })]),
       h('div', { class: 'panel' }, [h('h3', { text: "What's new" }), changelog(g)])]));
+    if (g.id === 'scrollhub-rust2d') v.appendChild(rustBoard());
     var rel = row('More like this', Hub.related(g, 14), {}); if (rel) v.appendChild(rel);
     if (Hub.me.owner) v.appendChild(ownerPanel(g));
     return v;
   };
+  // Rust 2D leaderboards for the current wipe
+  function rustBoard() {
+    var box = h('div', { class: 'panel', style: 'margin-top:18px' }, [h('h3', { text: 'Rust 2D leaderboards' }), h('p', { class: 'muted', text: 'Loading this wipe\u2019s leaders\u2026' })]);
+    fetch('/api/rust2d/leaderboard', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (b) {
+      Hub.clear(box); box.appendChild(h('h3', { text: 'Rust 2D leaderboards' }));
+      if (!b || b.error) { box.appendChild(h('p', { text: 'The island is starting up. Check back in a minute.' })); return; }
+      box.appendChild(h('p', { class: 'muted', text: (b.online || 0) + ' on the island now' + (b.nextWipe ? ' \u00b7 next wipe ' + new Date(b.nextWipe).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : '') }));
+      var grid = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:10px' });
+      function col(title, rows, key, unit) {
+        var c2 = h('div', {}, [h('div', { style: 'font-weight:700;margin-bottom:6px', text: title })]);
+        if (!rows || !rows.length) c2.appendChild(h('div', { class: 'muted', text: 'Nobody yet this wipe.' }));
+        (rows || []).forEach(function (r, i) { c2.appendChild(h('div', { style: 'display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--stroke)' }, [h('span', { class: 'muted', style: 'width:18px', text: String(i + 1) }), h('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: r.n + (r.c ? ' [' + r.c + ']' : '') }), h('b', { text: String(r[key]) }), h('span', { class: 'muted', text: unit })])); });
+        return c2;
+      }
+      grid.appendChild(col('Most kills', b.kills, 'k', 'kills'));
+      grid.appendChild(col('Top raiders', b.raids, 'r', 'pieces'));
+      grid.appendChild(col('Biggest bases', b.bases, 'b', 'pieces'));
+      grid.appendChild(col('Clans', (b.clans || []).map(function (k) { return { n: k.n, c: '', k: k.k }; }), 'k', 'kills'));
+      box.appendChild(grid);
+      if (b.last) { var w = ['kills', 'raids', 'bases'].map(function (k) { var x = b.last[k] && b.last[k][0]; return x ? { kills: 'Most kills', raids: 'Top raider', bases: 'Biggest base' }[k] + ': ' + x.n : ''; }).filter(Boolean).join(' \u00b7 '); if (w) box.appendChild(h('p', { class: 'muted', style: 'margin-top:10px', text: 'Last wipe \u2014 ' + w })); }
+    }).catch(function () { Hub.clear(box); box.appendChild(h('h3', { text: 'Rust 2D leaderboards' })); box.appendChild(h('p', { text: 'Couldn\u2019t load the leaderboards right now.' })); });
+    return box;
+  }
   function changelog(g) {
     var hist = (g.hist || []).slice(0, 4), box = h('div', { class: 'chlog' });
     if (!hist.length) { box.appendChild(h('div', { class: 'it' }, [h('span', { class: 'vv', text: 'v' + g.v }), h('div', {}, [h('div', { class: 'nn', text: 'Launch version.' })])])); return box; }

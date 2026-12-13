@@ -116,6 +116,10 @@
     metal_door: { n: 'Sheet Metal Door', k: 'door', st: 1, door: 'metal' },
     garage_door: { n: 'Garage Door', k: 'door', st: 1, door: 'garage' },
     armored_door: { n: 'Armored Door', k: 'door', st: 1, door: 'armored' },
+    electric_door: { n: 'Electric Door', k: 'door', st: 1, door: 'electric' },
+    solar_panel: { n: 'Solar Panel', k: 'deploy', st: 1, dep: 'solar' },
+    battery: { n: 'Battery', k: 'deploy', st: 1, dep: 'battery' },
+    lamp: { n: 'Ceiling Light', k: 'deploy', st: 1, dep: 'lamp' },
     code_lock: { n: 'Code Lock', k: 'lock', st: 1 }
   };
   for (var id in I) I[id].id = id;
@@ -150,7 +154,8 @@
     ['c4', 1, { gunpowder: 1000, sulfur: 200, metal: 100, cloth: 10 }, 30, 3], ['armored_door', 1, { hqm: 20, metal: 100 }, 20, 3],
     ['vending_machine', 1, { metal: 150, hqm: 10 }, 12, 0], ['hazmat', 1, { cloth: 80, hqm: 8, scrap: 10 }, 15, 1], ['hv_rocket', 1, { gunpowder: 150, metal: 100 }, 10, 2],
     ['heavy_helmet', 1, { hqm: 30, metal: 100, cloth: 20 }, 25, 3], ['heavy_jacket', 1, { hqm: 40, metal: 150, cloth: 30 }, 30, 3], ['heavy_pants', 1, { hqm: 30, metal: 120, cloth: 20 }, 25, 3],
-    ['l96', 1, { hqm: 50, metal: 200, wood: 150 }, 40, 3]
+    ['l96', 1, { hqm: 50, metal: 200, wood: 150 }, 40, 3],
+    ['solar_panel', 1, { metal: 150, hqm: 3 }, 15, 1], ['battery', 1, { metal: 100, scrap: 30, lgf: 20 }, 15, 1], ['lamp', 1, { metal: 25, lgf: 5 }, 6, 1], ['electric_door', 1, { metal: 200, hqm: 5, scrap: 20 }, 20, 2]
   ];
   SF.RECIPE = {}; SF.RECIPES.forEach(function (r) { SF.RECIPE[r[0]] = { id: r[0], qty: r[1], cost: r[2], time: r[3], wb: r[4] }; });
   // Blueprints: like Rust, you start knowing the basics and learn the rest at a Workbench with scrap.
@@ -161,7 +166,7 @@
     ['metal_hatchet', 75, 1], ['metal_pick', 75, 1], ['large_box', 40, 1], ['metal_door', 75, 1], ['machete', 60, 1], ['medkit', 75, 1],
     ['gunpowder', 100, 1], ['beancan', 125, 1], ['revolver', 125, 1], ['pistol_ammo', 75, 1], ['shell', 75, 1], ['coffee_can', 75, 1], ['roadsign', 125, 1], ['rs_kilt', 75, 1], ['satchel', 125, 1], ['wb2', 150, 1], ['shotgun_trap', 125, 1], ['landmine', 100, 1],
     ['salvaged_axe', 200, 2], ['salvaged_icepick', 200, 2], ['smg', 250, 2], ['shotgun', 250, 2], ['rifle_ammo', 150, 2], ['garage_door', 125, 2], ['metal_mask', 250, 2], ['metal_chest', 300, 2], ['rocket', 500, 2], ['launcher', 500, 2], ['wb3', 300, 2], ['auto_turret', 400, 2],
-    ['rifle', 500, 3], ['bolt', 500, 3], ['c4', 750, 3], ['armored_door', 300, 3], ['hazmat', 75, 1], ['hv_rocket', 300, 2], ['heavy_helmet', 400, 3], ['heavy_jacket', 500, 3], ['heavy_pants', 400, 3], ['l96', 600, 3]
+    ['rifle', 500, 3], ['bolt', 500, 3], ['c4', 750, 3], ['armored_door', 300, 3], ['hazmat', 75, 1], ['hv_rocket', 300, 2], ['heavy_helmet', 400, 3], ['heavy_jacket', 500, 3], ['heavy_pants', 400, 3], ['l96', 600, 3], ['solar_panel', 75, 1], ['battery', 75, 1], ['lamp', 50, 1], ['electric_door', 150, 2]
   ];
   SF.TECH_OF = {}; SF.TECH.forEach(function (t) { SF.TECH_OF[t[0]] = { cost: t[1], wb: t[2] }; });
   SF.knows = function (bps, id) { return SF.DEFAULT_BP.indexOf(id) >= 0 || (bps && bps.indexOf(id) >= 0) || !SF.TECH_OF[id]; };
@@ -184,12 +189,13 @@
     metal: { n: 'Sheet Metal', hp: 1000, cost: { metal: 200 } },
     armored: { n: 'Armored', hp: 2000, cost: { hqm: 25 } }
   };
-  SF.DOOR = { wood: { hp: 200 }, metal: { hp: 250 }, garage: { hp: 600 }, armored: { hp: 1000 } };
+  SF.DOOR = { wood: { hp: 200 }, metal: { hp: 250 }, garage: { hp: 600 }, armored: { hp: 1000 }, electric: { hp: 350 } };
   // Explosives needed to break one piece (from the Rust raid chart). Damage per explosive = hp / count.
   SF.RAID = {
     c4: { twig: 1, wood: 1, stone: 2, metal: 4, armored: 8, d_wood: 1, d_metal: 1, d_garage: 2, d_armored: 3, player: 220, radius: 130, dep: 600 },
     rocket: { twig: 1, wood: 2, stone: 4, metal: 8, armored: 15, d_wood: 1, d_metal: 2, d_garage: 3, d_armored: 5, player: 160, radius: 110, dep: 400 },
     satchel: { twig: 1, wood: 3, stone: 10, metal: 23, armored: 46, d_wood: 2, d_metal: 4, d_garage: 9, d_armored: 15, player: 90, radius: 100, dep: 160 },
+    cannon: { twig: 1, wood: 6, stone: 12, metal: 20, armored: 40, d_wood: 3, d_metal: 5, d_garage: 8, d_armored: 14, player: 55, radius: 90, dep: 120 },
     hv: { twig: 1, wood: 4, stone: 8, metal: 16, armored: 30, d_wood: 2, d_metal: 4, d_garage: 6, d_armored: 10, player: 125, radius: 80, dep: 200 },
     beancan: { twig: 1, wood: 18, stone: 64, metal: 131, armored: 262, d_wood: 7, d_metal: 21, d_garage: 49, d_armored: 82, player: 55, radius: 90, dep: 40 }
   };
@@ -214,6 +220,9 @@
     wb2: { n: 'Workbench 2', hp: 750, r: 28, solid: true, wb: 2 },
     wb3: { n: 'Workbench 3', hp: 1000, r: 28, solid: true, wb: 3 },
     bag: { n: 'Sleeping Bag', hp: 50, r: 18 },
+    solar: { n: 'Solar Panel', hp: 200, r: 24, solid: true },
+    battery: { n: 'Battery', hp: 250, r: 18, solid: true },
+    lamp: { n: 'Ceiling Light', hp: 60, r: 12 },
     vend: { n: 'Vending Machine', hp: 600, r: 22, slots: 30, solid: true },
     shop: { n: 'Outpost Shop', hp: 0, r: 24, solid: true, fixed: true },
     recycler: { n: 'Recycler', hp: 0, r: 30, slots: 12, solid: true, fixed: true },
@@ -296,7 +305,11 @@
   // heavy plate is strong but slow
   SF.speedMul = function (wear) { for (var i = 0; i < (wear || []).length; i++) { var s = wear[i]; if (s && I[s.id] && I[s.id].heavy) return 0.88; } return 1; };
   // vehicles: sp speed, r radius, hp, fuel = milliseconds of driving per Low Grade Fuel
-  SF.VEH = { mini: { n: 'Minicopter', sp: 560, r: 30, hp: 400, fuel: 5000 }, boat: { n: 'Rowboat', sp: 330, r: 30, hp: 300, fuel: 10000 } };
+  SF.VEH = { mini: { n: 'Minicopter', sp: 560, r: 30, hp: 400, fuel: 5000 }, boat: { n: 'Rowboat', sp: 330, r: 30, hp: 300, fuel: 10000 }, horse: { n: 'Horse', sp: 0, mul: 1.8, r: 24, hp: 300, fuel: 0 } };
+  for (var rk in SF.RAID) if (SF.RAID[rk].d_metal) SF.RAID[rk].d_electric = Math.ceil(SF.RAID[rk].d_metal * 1.4);
+  // the cargo ship's deck, in ship-local units (x along the hull)
+  SF.DECK = { hx: 300, hy: 82 };
+  SF.onDeck = function (ship, x, y) { if (!ship) return false; var dx = x - ship.x, dy = y - ship.y, c = Math.cos(-ship.a), s = Math.sin(-ship.a), lx = dx * c - dy * s, ly = dx * s + dy * c; return Math.abs(lx) < SF.DECK.hx && Math.abs(ly) < SF.DECK.hy; };
 
   // ---------- shared movement (server simulates, client predicts with the same code) ----------
   // W: { solid(tx,ty) -> bool, circles(x,y,r) -> [{x,y,r}], ground(tx,ty) -> ground type }
@@ -332,6 +345,7 @@
   SF.move = function (W, x, y, mx, my, run, dt, opt) {
     var l = Math.sqrt(mx * mx + my * my); if (l > 1) { mx /= l; my /= l; }
     var veh = opt && opt.veh;
+    if (veh === 'horse') { veh = null; run = true; opt = { mul: SF.VEH.horse.mul }; }
     if (veh === 'mini') { // flies over everything
       var V = SF.VEH.mini, nx = x + mx * V.sp * dt, ny = y + my * V.sp * dt;
       return { x: Math.max(40, Math.min(SF.WORLD - 40, nx)), y: Math.max(40, Math.min(SF.WORLD - 40, ny)) };

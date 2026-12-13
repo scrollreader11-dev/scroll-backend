@@ -26,7 +26,7 @@ import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
 import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom } from './bedwars.js';
-import { initScrapfall, handleScrapfallUpgrade, scrapfallOnline } from './scrapfall.js';
+import { initScrapfall, handleScrapfallUpgrade, scrapfallOnline, scrapfallBoard } from './scrapfall.js';
 import { worldIdentity, bwStats, hasProfile, grantPyramid, grantBoss, bossQuests } from './casino.js';
 import { oldProfileInfo, combineProfiles } from './casino.js';
 setOldAccountHook({ info: oldProfileInfo, combine: combineProfiles });
@@ -3052,6 +3052,12 @@ const httpServer = createServer(async (req, res) => {
   if (url.startsWith('/ci/')) return serveGameImg(req, res, url);
   // Which commit is live (Render sets RENDER_GIT_COMMIT). Open /api/version to check a deploy.
   // On our own server it's read from the git checkout.
+  if (url === '/api/rust2d/leaderboard') {
+    let bd = null; try { bd = scrapfallBoard(); } catch (e) { bd = null; }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(bd ? { ...bd, online: scrapfallOnline() } : { error: 'not ready' }));
+    return;
+  }
   if (url === '/api/version') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ commit: (process.env.RENDER_GIT_COMMIT || gitHead() || 'unknown').slice(0, 7), startedAt: new Date(SERVER_STARTED).toISOString() }));

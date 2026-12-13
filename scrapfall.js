@@ -58,15 +58,16 @@ function blockOut(b) {
   const o = { x: b.x, y: b.y };
   if (b.f) o.f = [SF.TIERS.indexOf(b.f.tier), Math.ceil(b.f.hp)];
   if (b.s) o.s = [b.s.kind, SF.TIERS.indexOf(b.s.tier), Math.ceil(b.s.hp)];
-  if (b.door) o.d = [b.door.type, Math.ceil(b.door.hp), b.door.open ? 1 : 0, b.door.lock ? 1 : 0];
+  if (b.door) o.d = [b.door.type, Math.ceil(b.door.hp), b.door.open ? 1 : 0, b.door.lock ? 1 : 0, b.door.pw ? 1 : 0];
   if (b.c) o.c = [SF.TIERS.indexOf(b.c.tier), Math.ceil(b.c.hp)];
   if (b.u) o.u = [b.u.kind, SF.TIERS.indexOf(b.u.tier), Math.ceil(b.u.hp)];
-  if (b.udoor) o.ud = [b.udoor.type, Math.ceil(b.udoor.hp), b.udoor.open ? 1 : 0, b.udoor.lock ? 1 : 0];
+  if (b.udoor) o.ud = [b.udoor.type, Math.ceil(b.udoor.hp), b.udoor.open ? 1 : 0, b.udoor.lock ? 1 : 0, b.udoor.pw ? 1 : 0];
   return o;
 }
 function depOut(d) {
   const o = { id: d.id, t: d.type, x: Math.round(d.x), y: Math.round(d.y), r: d.rot || 0 };
   if (d.on) o.on = 1;
+  if (d.type === 'battery') o.ch = Math.round((d.ch || 0) / BATT_CAP * 100);
   if (d.type === 'bag') o.o = d.owner;
   if (d.lock) o.lk = d.lock.code ? 1 : 2;
   if (d.z) o.z = 1;
@@ -79,6 +80,11 @@ function setBlock(b) { const k = SF.cellKey(b.x, b.y); W.blocks.set(k, b); chunk
 function delBlock(b) { const k = SF.cellKey(b.x, b.y); W.blocks.delete(k); chunk(cellChunk(b.x, b.y)).b.delete(k); pushUpd(cellChunk(b.x, b.y), ['bx', b.x, b.y]); }
 function updBlock(b) { pushUpd(cellChunk(b.x, b.y), ['b', blockOut(b)]); }
 function addDep(d) { W.deps.set(d.id, d); chunk(SF.chunkOf(d.x, d.y)).d.add(d.id); pushUpd(SF.chunkOf(d.x, d.y), ['d', depOut(d)]); }
+function depsNear(x, y, r) {
+  const out = [], cx = Math.floor(x / CH), cy = Math.floor(y / CH), rc = Math.ceil(r / CH);
+  for (let ox = -rc; ox <= rc; ox++) for (let oy = -rc; oy <= rc; oy++) { const ch = chunkIdx.get((cx + ox) * 64 + (cy + oy)); if (!ch) continue; for (const id of ch.d) { const d = W.deps.get(id); if (d && Math.abs(d.x - x) <= r && Math.abs(d.y - y) <= r) out.push(d); } }
+  return out;
+}
 function updDep(d) { pushUpd(SF.chunkOf(d.x, d.y), ['d', depOut(d)]); }
 function delDep(d) {
   W.deps.delete(d.id); chunk(SF.chunkOf(d.x, d.y)).d.delete(d.id); pushUpd(SF.chunkOf(d.x, d.y), ['dx', d.id]);
@@ -122,7 +128,9 @@ function circlesNear(x, y, r, z) {
   }
   return out;
 }
-const PHYS = { solid: cellSolid, circles: (x, y, r) => circlesNear(x, y, r, 0), ground: (tx, ty) => SF.ground(map, tx, ty) };
+let cargo = null, bradley = null, nextCargo = 0, nextBradley = 0;
+const groundAt = (tx, ty) => (cargo && SF.onDeck(cargo, tx * T + T / 2, ty * T + T / 2) ? SF.G.SAND : SF.ground(map, tx, ty));
+const PHYS = { solid: cellSolid, circles: (x, y, r) => circlesNear(x, y, r, 0), ground: groundAt };
 const PHYS1 = { solid: (tx, ty) => solidAt(1, tx, ty), circles: (x, y, r) => circlesNear(x, y, r, 1), ground: () => SF.G.GRASS };
 const physOf = (z) => (z ? PHYS1 : PHYS);
 
@@ -324,12 +332,12 @@ function buildMonuments() {
 
 // ---------------- persistence ----------------
 function serialize() {
-  const o = { v: 1, monV: W.monV, vehs: (W.vehs || []).map((v) => ({ ...v, driver: 0 })), tlead: W.tlead, mapN: SF.MAP, nextWipe: W.nextWipe, bpKeep: W.bpKeep, seed: W.seed, t0: W.t0, nextId: W.nextId, wipe: W.wipe, blocks: [...W.blocks.values()], deps: [...W.deps.values()], nodes: [...W.nodes.values()], players: [...W.players.values()].map((p) => { const q = { ...p }; delete q.id; delete q.invDirty; delete q.crafting; return q; }) };
+  const o = { v: 1, lb: W.lb, lastLb: W.lastLb, tname: W.tname, monV: W.monV, vehs: (W.vehs || []).map((v) => ({ ...v, driver: 0 })), tlead: W.tlead, mapN: SF.MAP, nextWipe: W.nextWipe, bpKeep: W.bpKeep, seed: W.seed, t0: W.t0, nextId: W.nextId, wipe: W.wipe, blocks: [...W.blocks.values()], deps: [...W.deps.values()], nodes: [...W.nodes.values()], players: [...W.players.values()].map((p) => { const q = { ...p }; delete q.id; delete q.invDirty; delete q.crafting; return q; }) };
   return zlib.gzipSync(JSON.stringify(o));
 }
 function deserialize(buf) {
   const o = JSON.parse(zlib.gunzipSync(buf).toString('utf8'));
-  const w = freshWorld(o.seed); w.monV = o.monV || 1; w.vehs = o.vehs || []; w.tlead = o.tlead || {}; w.t0 = o.t0; w.nextId = o.nextId; w.wipe = o.wipe || o.t0; w.mapN = o.mapN || 176; w.nextWipe = o.nextWipe; w.bpKeep = o.bpKeep || {};
+  const w = freshWorld(o.seed); w.monV = o.monV || 1; w.lb = o.lb || {}; w.lastLb = o.lastLb || null; w.tname = o.tname || {}; w.vehs = o.vehs || []; w.tlead = o.tlead || {}; w.t0 = o.t0; w.nextId = o.nextId; w.wipe = o.wipe || o.t0; w.mapN = o.mapN || 176; w.nextWipe = o.nextWipe; w.bpKeep = o.bpKeep || {};
   for (const b of o.blocks) w.blocks.set(SF.cellKey(b.x, b.y), b);
   for (const d of o.deps) w.deps.set(d.id, d);
   for (const n of o.nodes) w.nodes.set(n.id, n);
@@ -376,10 +384,11 @@ function startWorld(w, seed) {
 export function wipeScrapfall(seed) {
   // Blueprints survive a map wipe (like Rust's weekly wipes); bases, items and the map don't.
   const keep = {}; if (W) { Object.assign(keep, W.bpKeep || {}); for (const p of W.players.values()) if (p.bps && p.bps.length) keep[p.cid] = p.bps; }
+  let lastLb = null; try { if (W) { measureBases(); const bd = scrapfallBoard(); lastLb = { wipe: W.wipe, end: now(), kills: bd.kills.slice(0, 3), raids: bd.raids.slice(0, 3), bases: bd.bases.slice(0, 3), clans: bd.clans.slice(0, 3) }; } } catch (e) {}
   for (const c of conns) { try { c.ws.send(JSON.stringify({ t: 'wipe' })); c.ws.close(4100); } catch (e) {} }
   conns.clear();
   startWorld(null, seed);
-  W.bpKeep = keep;
+  W.bpKeep = keep; if (lastLb) W.lastLb = lastLb;
   const buf = saveDisk(); if (buf) saveKv(buf);
 }
 // ---------------- scheduled wipes: every Monday and Thursday at 5 pm US Central ----------------
@@ -464,7 +473,7 @@ function subscribe(c, force) {
 function sendMe(c, full) {
   const p = c.p;
   const o = { t: 'me', hp: Math.ceil(p.hp), food: Math.round(p.food), bleed: p.bleed > 0 ? 1 : 0, sel: p.sel, dead: p.dead ? 1 : 0, sleep: p.sleep ? 1 : 0, wb: wbLevel(p), priv: privState(p), team: p.team || 0, safe: Math.max(0, Math.round(((p.safeUntil || 0) - now()) / 1000)), veh: p.veh ? (vehById(p.veh) || {}).kind || 0 : 0, rad: p.rad || 0, zone: inSafe(p) ? 1 : 0 };
-  if (p.team) { o.tm = roster(p); o.lead = W.tlead[p.team] === p.cid ? 1 : 0; }
+  if (p.team) { o.tm = roster(p); o.lead = W.tlead[p.team] === p.cid ? 1 : 0; o.clan = (W.tname || {})[p.team] || ''; }
   if (full || p.invDirty) { o.belt = p.belt; o.main = p.main; o.wear = p.wear; o.craft = (p.crafting || []).map((q) => [q.id, q.n, Math.max(0, q.end - now())]); o.bps = p.bps || []; p.invDirty = false; }
   if (p.dead) o.bags = bagsOf(p.cid).map((b) => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y), cd: Math.max(0, (b.cd || 0) - now()) }));
   send(c, o);
@@ -506,6 +515,7 @@ function onMsg(c, m) {
   if (t === 'eat') return eat(c, m);
   if (t === 'learn') return learn(c, String(m.id));
   if (t === 'buy') return buy(c, m);
+  if (t === 'board') { measureBases(); return send(c, { t: 'board', b: scrapfallBoard() }); }
   if (t === 'vend') return vendEdit(c, m);
 }
 function chat(c, raw, toTeam) {
@@ -525,7 +535,9 @@ function ownerCmd(c, text) {
   if (cmd === '/wipe') return toast(c, 'Type /wipe yes to wipe the whole island (all bases and inventories).');
   if (cmd === '/tp') { let x, y; const m = map.mons.find((q) => q.kind === (a === 'yard' ? 'scrapyard' : a)); if (m) { x = (m.x + m.w / 2) * T; y = (m.y - 2) * T; } else { x = ((parseInt(a, 10) || 0) + 0.5) * T; y = ((parseInt(b, 10) || 0) + 0.5) * T; } if (x > 0 && y > 0) { c.p.x = x; c.p.y = y; c.inputs = []; send(c, { t: 'tp', x, y }); subscribe(c, true); } return; }
   if (cmd === '/stats') { const k = {}; for (const n of npcs.values()) k[n.kind] = (k[n.kind] || 0) + 1; return toast(c, 'tick ' + scrapfallTickMs() + 'ms, nodes ' + W.nodes.size + ', mobs ' + JSON.stringify(k)); }
-  if (cmd === '/veh' && SF.VEH[a]) { const sp = a === 'mini' ? { x: c.p.x + 110, y: c.p.y } : vehSpawnNear('boat', c.p.x, c.p.y); if (sp) { spawnVeh(a, sp.x, sp.y, true); toast(c, 'Spawned a ' + SF.VEH[a].n + (a === 'boat' ? ' on the nearest shore.' : '.')); } return; }
+  if (cmd === '/cargo') { if (cargo) endCargo(); startCargo(); if (a === 'here') { cargo.x = c.p.x + 600; cargo.y = c.p.y; for (const id of cargo.guards) { const n = npcs.get(id); if (n) { const ps = cargoLocal(n.ship.dx, n.ship.dy); n.x = ps.x; n.y = ps.y; } } } return; }
+  if (cmd === '/bradley') { bradley = null; spawnBradley(); return toast(c, 'Bradley spawned at the Launch Site.'); }
+  if (cmd === '/veh' && SF.VEH[a]) { const sp = a === 'mini' || a === 'horse' ? { x: c.p.x + 110, y: c.p.y } : vehSpawnNear('boat', c.p.x, c.p.y); if (sp) { spawnVeh(a, sp.x, sp.y, true); toast(c, 'Spawned a ' + SF.VEH[a].n + (a === 'boat' ? ' on the nearest shore.' : '.')); } return; }
   if (cmd === '/spawn' && NPC[a]) { for (let i = 0; i < clamp(parseInt(b || '1', 10) || 1, 1, 10); i++) addMob(a, c.p.x + 120 + rnd() * 120, c.p.y + (rnd() - 0.5) * 200); return; }
   if (cmd === '/drop') { startAirdrop(a === 'here' ? { x: c.p.x + 200, y: c.p.y } : null); return; }
   if (cmd === '/heli') { startHeli(); if (a === 'here') { heli.x = c.p.x - 900; heli.y = c.p.y; } return; }
@@ -576,7 +588,7 @@ function invOf(c, where) {
   if (where === 'c' && c.open != null) { const o = openObj(c); return o ? o.inv : null; }
   return null;
 }
-function openObj(c) { if (c.open == null) return null; if (typeof c.open === 'string' && c.open[0] === 'n') return W.nodes.get(+c.open.slice(1)) || null; return W.deps.get(c.open) || null; }
+function openObj(c) { if (c.open == null) return null; if (typeof c.open === 'string' && c.open.startsWith('cg')) { const k = cargo && cargo.crates[+c.open.slice(2)]; return k ? { kind: 'elite', inv: k.inv, cargo: true } : null; } if (typeof c.open === 'string' && c.open[0] === 'n') return W.nodes.get(+c.open.slice(1)) || null; return W.deps.get(c.open) || null; }
 function moveItem(c, m) {
   const a = invOf(c, m.a), b = invOf(c, m.b); if (!a || !b) return;
   const i = m.i | 0, j = m.j | 0; if (i < 0 || i >= a.length) return;
@@ -803,6 +815,7 @@ function use(c, m) {
   const p = c.p;
   if (m.dismount) { if (p.veh) dismount(c); return; }
   if (m.veh != null) return mountVeh(c, m.veh);
+  if (m.cargo != null) { const i = m.cargo | 0, off = CARGO_CRATES[i]; if (!cargo || !off) return; const pos = cargoLocal(off[0], off[1]); if (dist2(pos.x, pos.y, p.x, p.y) > 140 * 140) return; c.open = 'cg' + i; sendOpen(c); return; }
   if (p.veh) return;
   if (m.stairs) { // go up or down
     const tx = Math.floor(p.x / T), ty = Math.floor(p.y / T), b = blockAt(tx, ty);
@@ -835,6 +848,8 @@ function use(c, m) {
     if (d.type === 'tc') { if (!d.auth.includes(p.cid)) return send(c, { t: 'tcask', id: d.id }); c.open = d.id; sendOpen(c); return; }
     if ((d.type === 'turret' || d.type === 'gtrap') && !friendly(d, p)) return toast(c, 'You\'re not authorized on this. Get on the Tool Cupboard first.');
     if (d.type === 'shop' || d.type === 'vend') { c.open = d.id; sendOpen(c); return; }
+    if (d.type === 'battery') { const n = depsNear(d.x, d.y, WIRE).filter((q) => q.type === 'solar').length; return toast(c, 'Battery ' + Math.round((d.ch || 0) / BATT_CAP * 100) + '% charged · ' + n + ' solar panel' + (n === 1 ? '' : 's') + ' nearby. It powers lights and electric doors within 7 squares.'); }
+    if (d.type === 'solar') { const bt = nearestBattery(d.x, d.y, false); return toast(c, bt ? 'Charging a battery ' + Math.round(Math.sqrt(dist2(bt.x, bt.y, d.x, d.y)) / T) + ' squares away (only in daylight).' : 'No battery within 7 squares. Place one nearby to store power.'); }
     if (d.type === 'bag') { if (d.owner === p.cid) toast(c, 'This is your sleeping bag. You can respawn here.'); else { d.owner = p.cid; toast(c, 'You now own this sleeping bag.'); updDep(d); } return; }
     if (SF.DEPLOY[d.type].slots) {
       if (d.type !== 'stash' && d.type !== 'recycler' && blockedByPriv(p.cid, d.x, d.y) && d.lockedBy && false) return;
@@ -916,6 +931,14 @@ function team(c, m) {
     if (!p.team || W.tlead[p.team] !== p.cid) return;
     const q = byPid.get(m.pid | 0); if (!q || q === p || q.team !== p.team) return;
     leaveTeam(q); toast(c, q.nick + ' was removed from the team.'); for (const x of conns) if (x.p === q) toast(x, 'You were removed from the team.');
+  } else if (m.op === 'name') {
+    if (!p.team || W.tlead[p.team] !== p.cid) return toast(c, 'Only the team leader can name the clan.');
+    const raw = String(m.name || '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 16);
+    if (raw.length < 2) return toast(c, 'Clan names need 2 to 16 letters or numbers.');
+    const r = chatSay({ scope: 'games', cid: c.cid, nick: p.nick, ip: '', st: { n: 0, t: [] } }, raw, now());
+    if (r.err || r.text !== raw) return toast(c, 'Pick a different clan name.');
+    W.tname = W.tname || {}; if (Object.entries(W.tname).some(([tm, nm]) => +tm !== p.team && nm.toLowerCase() === raw.toLowerCase() && teamOf(+tm).length)) return toast(c, 'Another clan already has that name.');
+    W.tname[p.team] = raw; teamChanged(p.team); toast(c, 'Your clan is now called ' + raw + '.');
   } else if (m.op === 'lead') {
     if (!p.team || W.tlead[p.team] !== p.cid) return;
     const q = byPid.get(m.pid | 0); if (!q || q.team !== p.team) return; W.tlead[p.team] = q.cid; teamChanged(p.team);
@@ -929,6 +952,126 @@ function leaveTeam(p) {
   if (rest.length === 1) { rest[0].team = 0; delete W.tlead[team]; rest[0].invDirty = true; }
   teamChanged(team);
 }
+
+// ---------------- electricity: solar panels charge batteries, batteries power lights and electric doors ----------------
+const BATT_CAP = 2000, WIRE = 7 * T;
+function nearestBattery(x, y, needCharge) { let best = null, bd = WIRE * WIRE; for (const d of depsNear(x, y, WIRE)) { if (d.type !== 'battery' || (needCharge && !(d.ch > 0))) continue; const q = dist2(d.x, d.y, x, y); if (q < bd) { bd = q; best = d; } } return best; }
+function tickPower(t) {
+  const sun = isNight(t) ? 0 : 1, night = !sun;
+  for (const d of W.deps.values()) if (d.type === 'solar' && sun) { const b = nearestBattery(d.x, d.y, false); if (b) b.ch = Math.min(BATT_CAP, (b.ch || 0) + 12); }
+  for (const d of W.deps.values()) if (d.type === 'lamp') {
+    const b = nearestBattery(d.x, d.y, true), on = !!(b && night);
+    if (on) b.ch = Math.max(0, b.ch - 0.6);
+    if (!!d.on !== on) { d.on = on; updDep(d); }
+  }
+  edoors = [];
+  for (const b of W.blocks.values()) for (const dk of ['door', 'udoor']) {
+    const door = b[dk]; if (!door || door.type !== 'electric') continue;
+    edoors.push([b, dk]);
+    const bat = nearestBattery(b.x * T + T / 2, b.y * T + T / 2, true), pw = !!bat;
+    if (bat) bat.ch = Math.max(0, bat.ch - 0.3);
+    if (!!door.pw !== pw) { door.pw = pw; updBlock(b); }
+  }
+  for (const d of W.deps.values()) if (d.type === 'battery') { const pct = Math.round((d.ch || 0) / BATT_CAP * 100); if (pct !== d.pctSent) { d.pctSent = pct; updDep(d); } }
+}
+// powered electric doors slide open for their owner, the owner's team, and anyone on the code lock or a covering Tool Cupboard
+let edoors = [];
+function tickAutoDoors() {
+  for (const [b, dk] of edoors) {
+    const door = b[dk]; if (!door || door.type !== 'electric' || !door.pw || W.blocks.get(SF.cellKey(b.x, b.y)) !== b) continue;
+    const z = dk === 'udoor' ? 1 : 0, cx = b.x * T + T / 2, cy = b.y * T + T / 2;
+    let want = false;
+    for (const q of byPid.values()) {
+      if (q.dead || q.sleep || (q.z || 0) !== z || Math.abs(q.x - cx) > 110 || Math.abs(q.y - cy) > 110) continue;
+      if (door.lock ? door.lock.auth.includes(q.cid) : (sameSide(q, door.owner || b.owner) || tcsAt(cx, cy).some((tc) => tc.auth.includes(q.cid)))) { want = true; break; }
+    }
+    if (want && !door.open) { door.open = true; door.autoAt = now(); updBlock(b); fx(cx, cy, 'dopen'); }
+    else if (!want && door.open && door.autoAt && now() - door.autoAt > 700 && !playerInCell(b.x, b.y, z)) { door.open = false; door.autoAt = 0; updBlock(b); fx(cx, cy, 'dclose'); }
+  }
+}
+
+// ---------------- Bradley APC at the Launch Site ----------------
+function bradleyPath() {
+  const m = map.mons.find((q) => q.kind === 'launch'); if (!m) return null;
+  const a = (m.x + 1.5) * T, b = (m.x + m.w - 1.5) * T, c = (m.y + 1.5) * T, d = (m.y + m.h - 1.5) * T;
+  return [{ x: a, y: c }, { x: b, y: c }, { x: b, y: d }, { x: a, y: d }];
+}
+function spawnBradley() {
+  const path = bradleyPath(); if (!path) return;
+  bradley = { kind: 'bradley', nick: 'the Bradley APC', x: path[0].x, y: path[0].y, a: 0, tur: 0, hp: 2000, max: 2000, path, wp: 1, nextGun: 0, nextCannon: 0, target: null };
+}
+function damageBradley(dmg, by) {
+  if (!bradley) return; bradley.hp -= dmg; fx(bradley.x, bradley.y, 'hitd', 'turret');
+  if (by && by.cid) bradley.target = by;
+  if (bradley.hp > 0) return;
+  const bx = bradley.x, by2 = bradley.y; bradley = null; nextBradley = now() + 30 * 60000;
+  fx(bx, by2, 'boom', 'c4'); fx(bx - 30, by2 + 20, 'boom', 'rocket');
+  sysChat('💥 The Bradley APC at the Launch Site was destroyed' + (by && by.nick ? ' by ' + by.nick : '') + '!');
+  for (let k = 0; k < 3; k++) { const ang = k * 2.1, x2 = bx + Math.cos(ang) * 80, y2 = by2 + Math.sin(ang) * 80; const n = { id: newId(), kind: 'helicrate', x: x2, y: y2, left: 1, max: 1, v: 0, inv: rollLoot('heli', 5, 12), born: now() }; addNode(n); }
+}
+function tickBradley(dt, t) {
+  if (!bradley) { if (t > nextBradley) spawnBradley(); return; }
+  const B = bradley;
+  if (B.target && (protectedFrom(B.target, t) || dist2(B.x, B.y, B.target.x, B.target.y) > 1100 * 1100)) B.target = null;
+  if (!B.target && t > (B.scanAt || 0)) { B.scanAt = t + 800; let bd = 900 * 900; for (const q of byPid.values()) { if (protectedFrom(q, t) || q.veh) continue; const d = dist2(q.x, q.y, B.x, B.y); if (d < bd && los(B.x, B.y, q.x, q.y)) { bd = d; B.target = q; } } }
+  // drive the loop (slow down while fighting)
+  const wp = B.path[B.wp], dx = wp.x - B.x, dy = wp.y - B.y, dd = Math.hypot(dx, dy);
+  if (dd < 20) B.wp = (B.wp + 1) % B.path.length;
+  else { const want = Math.atan2(dy, dx); let da = Math.atan2(Math.sin(want - B.a), Math.cos(want - B.a)); B.a += clamp(da, -1.4 * dt, 1.4 * dt); const sp = B.target ? 45 : 85; if (Math.abs(da) < 0.6) { B.x += Math.cos(B.a) * sp * dt; B.y += Math.sin(B.a) * sp * dt; } }
+  if (B.target) {
+    const q = B.target, aim = Math.atan2(q.y - B.y, q.x - B.x); let da = Math.atan2(Math.sin(aim - B.tur), Math.cos(aim - B.tur)); B.tur += clamp(da, -2.4 * dt, 2.4 * dt);
+    if (Math.abs(da) < 0.15 && los(B.x, B.y, q.x, q.y)) {
+      if (t > B.nextGun) { B.burst = (B.burst || 0) + 1; B.nextGun = t + (B.burst % 10 === 0 ? 2200 : 130); const a = B.tur + (rnd() - 0.5) * 0.1, ox = B.x + Math.cos(B.tur) * 50, oy = B.y + Math.sin(B.tur) * 50, tr = traceShot(B, ox, oy, a, 950, 0); if (tr.q) damagePlayer(tr.q, 7, B, 'bullet'); fx(ox, oy, 'shoot', 'rifle', 'brad', [[Math.round(tr.x), Math.round(tr.y)]]); }
+      if (t > B.nextCannon) { B.nextCannon = t + 6000; const d = Math.sqrt(dist2(q.x, q.y, B.x, B.y)); projs.push({ kind: 'rocket', x: B.x + Math.cos(B.tur) * 60, y: B.y + Math.sin(B.tur) * 60, a: B.tur, sp: 900, life: (d + 40) / 900, by: B, boom: 'cannon', z: 0 }); fx(B.x, B.y, 'shoot', 'launcher', 'brad'); }
+    }
+  } else { let da = Math.atan2(Math.sin(B.a - B.tur), Math.cos(B.a - B.tur)); B.tur += clamp(da, -1 * dt, 1 * dt); }
+}
+
+// ---------------- Cargo Ship: sails around the island with crates and scientists on deck ----------------
+function cargoRoute() {
+  // a ring out in the ocean, about 60 tiles off the coast
+  const pts = [], cx = SF.WORLD / 2, cy = SF.WORLD / 2, R0 = SF.WORLD / 2 - 40 * T;
+  for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; pts.push({ x: cx + Math.cos(a) * R0, y: cy + Math.sin(a) * R0 }); }
+  return pts;
+}
+const CARGO_CRATES = [[-200, -40], [-200, 40], [40, -45], [40, 45], [200, 0]];
+const CARGO_GUARDS = [[-240, 0], [-110, -55], [-110, 55], [110, -55], [110, 55], [240, 30]];
+function cargoLocal(lx, ly) { const c = Math.cos(cargo.a), s = Math.sin(cargo.a); return { x: cargo.x + lx * c - ly * s, y: cargo.y + lx * s + ly * c }; }
+function startCargo() {
+  const route = cargoRoute(), i0 = Math.floor(rnd() * route.length), from = route[i0], a = Math.atan2(SF.WORLD / 2 - from.y, SF.WORLD / 2 - from.x) + Math.PI / 2;
+  const sx = SF.WORLD / 2 + Math.cos(Math.atan2(from.y - SF.WORLD / 2, from.x - SF.WORLD / 2)) * SF.WORLD * 0.75, sy = SF.WORLD / 2 + Math.sin(Math.atan2(from.y - SF.WORLD / 2, from.x - SF.WORLD / 2)) * SF.WORLD * 0.75;
+  cargo = { x: sx, y: sy, a: Math.atan2(from.y - sy, from.x - sy * 0 - sy + sy) , vx: 0, vy: 0, route, wp: i0, until: now() + 30 * 60000, crates: CARGO_CRATES.map(() => ({ inv: rollLoot('elite', 5, 12) })), guards: [] };
+  cargo.a = Math.atan2(from.y - sy, from.x - sx);
+  void a;
+  for (const g of CARGO_GUARDS) { const pos = cargoLocal(g[0], g[1]); const n = spawnNpcAt('scientist', pos.x, pos.y); if (n) { n.ship = { dx: g[0], dy: g[1] }; cargo.guards.push(n.id); } }
+  sysChat('🚢 A Cargo Ship is sailing around the island. Its deck is full of locked-up loot and scientists. Use a boat or a minicopter to board it.');
+}
+function tickCargo(dt, t) {
+  if (!cargo) return;
+  const C = cargo;
+  if (t > C.until && !C.leaving) { C.leaving = true; sysChat('The Cargo Ship is heading out to sea. Get off it now!'); C.leaveAt = t + 60000; }
+  let gx, gy;
+  if (C.leaving) { gx = C.x + Math.cos(C.a) * 2000; gy = C.y + Math.sin(C.a) * 2000; }
+  else { const w = C.route[C.wp]; gx = w.x; gy = w.y; if (dist2(C.x, C.y, w.x, w.y) < 250 * 250) C.wp = (C.wp + 1) % C.route.length; }
+  const want = Math.atan2(gy - C.y, gx - C.x); let da = Math.atan2(Math.sin(want - C.a), Math.cos(want - C.a));
+  const turn = clamp(da, -0.12 * dt, 0.12 * dt), sp = 70;
+  const ox = C.x, oy = C.y, oa = C.a;
+  C.a += turn; C.x += Math.cos(C.a) * sp * dt; C.y += Math.sin(C.a) * sp * dt;
+  // carry everything standing on the deck
+  const carry = (q) => { const dx = q.x - ox, dy = q.y - oy, c0 = Math.cos(-oa), s0 = Math.sin(-oa), lx = dx * c0 - dy * s0, ly = dx * s0 + dy * c0; if (Math.abs(lx) >= SF.DECK.hx || Math.abs(ly) >= SF.DECK.hy) return false; const c1 = Math.cos(C.a), s1 = Math.sin(C.a); q.x = C.x + lx * c1 - ly * s1; q.y = C.y + lx * s1 + ly * c1; return true; };
+  for (const q of byPid.values()) if (!q.dead && !(q.z) && (!q.veh || (vehById(q.veh) || {}).kind !== 'mini')) carry(q);
+  for (const v of W.vehs) if (!v.driver && v.kind === 'mini') carry(v);
+  for (const id of C.guards) { const n = npcs.get(id); if (n) { const pos = cargoLocal(n.ship.dx, n.ship.dy); n.x = pos.x; n.y = pos.y; } }
+  if (C.leaving && t > C.leaveAt) endCargo();
+}
+function endCargo() {
+  if (!cargo) return; const C = cargo;
+  for (const id of C.guards) npcs.delete(id);
+  // anyone still aboard gets washed up on the nearest beach
+  for (const q of byPid.values()) if (!q.dead && SF.onDeck(C, q.x, q.y)) { const sp = vehSpawnNear('horse', q.x, q.y) || landSpot(); cargo = null; q.x = sp.x; q.y = sp.y; cargo = C; for (const x of conns) if (x.p === q) { x.inputs = []; send(x, { t: 'tp', x: q.x, y: q.y, z: 0 }); toast(x, 'You washed up on the shore.'); } }
+  cargo = null;
+}
+const CARGO_OUT = () => cargo && ['cargo', Math.round(cargo.x), Math.round(cargo.y), Math.round(cargo.a * 1000) / 1000, cargo.crates.map((k) => (k.inv.some(Boolean) ? 1 : 0)).join('')];
 
 // ---------------- Outpost, shops and vending machines ----------------
 const inSafe = (q) => !!q && SF.safeAt(map, q.x, q.y) && !(q.z);
@@ -993,9 +1136,9 @@ const vehById = (id) => (W.vehs || []).find((v) => v.id === id);
 function spawnVeh(kind, x, y, bought) { const V = SF.VEH[kind]; const v = { id: newId(), kind, x, y, a: rnd() * 6.28, hp: V.hp, driver: 0, burn: 0, bought: !!bought }; W.vehs.push(v); dirty = true; return v; }
 function vehSpawnNear(kind, x, y) {
   const tx0 = Math.floor(x / T), ty0 = Math.floor(y / T);
-  for (let r = kind === 'mini' ? 12 : 1; r < 120; r++) for (let k = 0; k < 24; k++) {
+  for (let r = kind === 'mini' ? 12 : 1; r < (kind === 'horse' ? 30 : 120); r++) for (let k = 0; k < 24; k++) {
     const a = k / 24 * 6.283, tx = Math.round(tx0 + Math.cos(a) * r), ty = Math.round(ty0 + Math.sin(a) * r), g = SF.ground(map, tx, ty);
-    const ok = kind === 'boat' ? (g === SF.G.SHALLOW && [[1, 0], [-1, 0], [0, 1], [0, -1]].some((o) => SF.ground(map, tx + o[0], ty + o[1]) >= SF.G.SAND)) : (g >= SF.G.SAND && !inMonument(tx, ty, 0) && !cellSolid(tx, ty) && !blockAt(tx, ty));
+    const ok = kind === 'horse' ? (g === SF.G.GRASS && !inMonument(tx, ty, 2) && !cellSolid(tx, ty) && !blockAt(tx, ty)) : kind === 'boat' ? (g === SF.G.SHALLOW && [[1, 0], [-1, 0], [0, 1], [0, -1]].some((o) => SF.ground(map, tx + o[0], ty + o[1]) >= SF.G.SAND)) : (g >= SF.G.SAND && !inMonument(tx, ty, 0) && !cellSolid(tx, ty) && !blockAt(tx, ty));
     if (!ok) continue; const px = (tx + 0.5) * T, py = (ty + 0.5) * T;
     if ((W.vehs || []).some((v) => dist2(v.x, v.y, px, py) < 90 * 90) || circlesNear(px, py, 40).length) continue;
     return { x: px, y: py };
@@ -1003,7 +1146,7 @@ function vehSpawnNear(kind, x, y) {
   return null;
 }
 function tickVehSpawns() {
-  const want = { mini: Math.round(12 * SF.SCALE), boat: Math.round(18 * SF.SCALE) }, have = { mini: 0, boat: 0 };
+  const want = { mini: Math.round(12 * SF.SCALE), boat: Math.round(18 * SF.SCALE), horse: Math.round(16 * SF.SCALE) }, have = { mini: 0, boat: 0, horse: 0 };
   for (const v of W.vehs) if (!v.bought) have[v.kind]++;
   for (const kind in want) if (have[kind] < want[kind]) {
     for (let k = 0; k < 20; k++) {
@@ -1020,13 +1163,13 @@ function mountVeh(c, id) {
   if (v.driver) return toast(c, 'Someone is already driving that.');
   v.driver = p.id; p.veh = v.id; p.x = v.x; p.y = v.y; c.inputs = []; p.reloadAt = 0; p.invDirty = true;
   send(c, { t: 'tp', x: p.x, y: p.y, z: 0 }); fx(v.x, v.y, 'dopen');
-  if (!count(p, 'lgf')) toast(c, SF.VEH[v.kind].n + ' runs on Low Grade Fuel. You don\'t have any.');
+  if (SF.VEH[v.kind].fuel && !count(p, 'lgf')) toast(c, SF.VEH[v.kind].n + ' runs on Low Grade Fuel. You don\'t have any.');
 }
 function dismount(c, force) {
   const p = c.p || c, v = vehById(p.veh); if (!v) { p.veh = 0; return true; }
   // step out on the nearest open ground (never into someone else's building)
   const tx0 = Math.floor(v.x / T), ty0 = Math.floor(v.y / T); let best = null;
-  const okCell = (tx, ty) => { if (cellSolid(tx, ty)) return false; const b = blockAt(tx, ty); if (b && b.f && blockedByPriv(p.cid, (tx + 0.5) * T, (ty + 0.5) * T)) return false; return SF.ground(map, tx, ty) >= (v.kind === 'boat' ? SF.G.SAND : SF.G.SHALLOW); };
+  const okCell = (tx, ty) => { if (cellSolid(tx, ty)) return false; const b = blockAt(tx, ty); if (b && b.f && blockedByPriv(p.cid, (tx + 0.5) * T, (ty + 0.5) * T)) return false; return groundAt(tx, ty) >= (v.kind === 'boat' ? SF.G.SAND : SF.G.SHALLOW); };
   for (let r = 0; r < 6 && !best; r++) for (let oy = -r; oy <= r && !best; oy++) for (let ox = -r; ox <= r; ox++) { if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue; if (okCell(tx0 + ox, ty0 + oy)) { best = { x: (tx0 + ox + 0.5) * T, y: (ty0 + oy + 0.5) * T }; break; } }
   if (!best && v.kind === 'boat' && !force) best = { x: v.x, y: v.y }; // hop into the water and swim
   if (!best && !force) { if (c.ws) toast(c, 'Find somewhere open to land first.'); return false; }
@@ -1045,6 +1188,25 @@ function damageVeh(v, dmg, by) {
   W.vehs.splice(W.vehs.indexOf(v), 1); dirty = true;
 }
 const VEH_OUT = (v) => [v.kind, Math.round(v.x), Math.round(v.y), Math.round(v.a * 100) / 100, Math.round(v.hp / SF.VEH[v.kind].hp * 100), v.id, v.driver || 0];
+
+// ---------------- leaderboards (per wipe) ----------------
+function lbOf(p) { W.lb = W.lb || {}; const e = W.lb[p.cid] || (W.lb[p.cid] = { n: p.nick, k: 0, d: 0, r: 0, b: 0 }); e.n = p.nick; return e; }
+const sameSide = (a, ownerCid) => { if (!a || !a.cid) return true; if (a.cid === ownerCid) return true; const o = W.players.get(ownerCid); return !!(o && a.team && o.team === a.team); };
+function raidPoint(by, ownerCid) { if (by && by.cid && ownerCid && !sameSide(by, ownerCid)) lbOf(by).r++; }
+function measureBases() {
+  W.lb = W.lb || {}; const cnt = {};
+  for (const b of W.blocks.values()) if (!b.mon && b.owner) { let n = 0; for (const k of ['f', 's', 'c', 'u']) if (b[k]) n += b[k].tier === 'twig' ? 0.5 : 1; cnt[b.owner] = (cnt[b.owner] || 0) + n; }
+  for (const cid in W.lb) W.lb[cid].b = 0;
+  for (const cid in cnt) { const p = W.players.get(cid); if (p) lbOf(p).b = Math.round(cnt[cid]); }
+}
+function clanOf(cid) { const p = W.players.get(cid); return p && p.team && W.tname && W.tname[p.team] || ''; }
+export function scrapfallBoard() {
+  if (!W) return null;
+  const rows = Object.entries(W.lb || {}).map(([cid, e]) => ({ n: e.n, c: clanOf(cid), k: e.k, d: e.d, r: e.r, b: e.b }));
+  const top = (key) => rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, 10);
+  const clans = {}; for (const [cid, e] of Object.entries(W.lb || {})) { const cn = clanOf(cid); if (!cn) continue; const k = clans[cn] || (clans[cn] = { n: cn, k: 0, r: 0, b: 0, m: 0 }); k.k += e.k; k.r += e.r; k.b += e.b; k.m++; }
+  return { wipe: W.wipe, nextWipe: W.nextWipe || nextWipeAfter(now()), kills: top('k'), raids: top('r'), bases: top('b'), clans: Object.values(clans).sort((a, b) => (b.k + b.r * 2 + b.b / 10) - (a.k + a.r * 2 + a.b / 10)).slice(0, 10), last: W.lastLb || null };
+}
 
 // ---------------- teams ----------------
 const TEAM_MAX = 8;
@@ -1088,6 +1250,7 @@ function damagePlayer(q, dmg, by, kind) {
 }
 function killPlayer(q, by) {
   if (q.veh) dismount(q, true);
+  lbOf(q).d++; if (by && by.cid && by !== q) lbOf(by).k++;
   q.hp = 0; q.dead = true; q.bleed = 0; q.crafting = []; q.deaths = (q.deaths || 0) + 1;
   const items = [...q.belt, ...q.main, ...q.wear].filter(Boolean);
   q.belt = mkInv(SF.BELT); q.main = mkInv(SF.MAIN); q.wear = mkInv(SF.WEAR);
@@ -1170,6 +1333,7 @@ function hitPiece(b, part, dmg, by, boom) {
   if (boom) raidAlert(cx, cy, by);
   if (pc.hp <= 0) {
     fx(cx, cy, 'break', pc.tier);
+    if (boom) raidPoint(by, b.owner);
     breakPart(b, part, null);
   } else updBlock(b);
 }
@@ -1178,7 +1342,7 @@ function hitDoor(b, dmg, by, boom, dk) {
   door.hp -= dmg; const cx = b.x * T + T / 2, cy = b.y * T + T / 2;
   fx(cx, cy, 'hitb', 'door');
   if (boom) raidAlert(cx, cy, by);
-  if (door.hp <= 0) { b[dk] = null; fx(cx, cy, 'break', 'metal'); }
+  if (door.hp <= 0) { if (boom) raidPoint(by, door.owner || b.owner); b[dk] = null; fx(cx, cy, 'break', 'metal'); }
   updBlock(b);
 }
 const alerted = new Map();
@@ -1212,6 +1376,7 @@ function fireGun(c, p, h, it) {
     if (tr.q) damagePlayer(tr.q, it.dmg, p, 'bullet');
     else if (tr.heli) damageHeli(it.dmg, p, tr.x, tr.y);
     else if (tr.veh) damageVeh(tr.veh, it.dmg * 0.5, p);
+    else if (tr.brad) damageBradley(it.dmg * 0.25, p);
     else if (tr.n) damageNpc(tr.n, it.dmg, p);
     else if (tr.node && tr.node.kind === 'barrel') gather(p, tr.node, { dmg: it.dmg, gather: {} });
     else if (tr.dep) damageDep(tr.dep, it.dmg * 0.25, p);
@@ -1234,6 +1399,7 @@ function traceShot(shooter, ox, oy, a, range, z) {
   for (const q of byPid.values()) if (q !== shooter && !q.dead && Math.abs(q.x - ox) < range && Math.abs(q.y - oy) < range) { if ((q.z || 0) !== z && !canReach({ x: ox, y: oy }, z, q, q.z)) continue; test(q.x, q.y, SF.PR + 2, { q }); }
   if (!z || !ceilingAt(ox, oy)) for (const n of npcs.values()) if (n !== shooter && Math.abs(n.x - ox) < range && Math.abs(n.y - oy) < range) test(n.x, n.y, SF.PR + 2, { n });
   for (const v of W.vehs) if (v.driver !== shooter.id && Math.abs(v.x - ox) < range && Math.abs(v.y - oy) < range && (!z || v.kind === 'mini')) test(v.x, v.y, SF.VEH[v.kind].r, { veh: v });
+  if (bradley && shooter !== bradley && Math.abs(bradley.x - ox) < range + 60 && Math.abs(bradley.y - oy) < range + 60 && !z) test(bradley.x, bradley.y, 44, { brad: true });
   // the helicopter flies above the walls, so only the open sky counts
   if (heli && shooter !== heli && !ceilingAt(ox, oy)) { const save = bd; bd = range; const before = best; test(heli.x, heli.y, 46, { heli: true }); if (best === before) bd = save; }
   // solid nodes and deployables along the path
@@ -1280,6 +1446,7 @@ function explode(x, y, boom, by, z) {
   if (!z) for (const n of [...npcs.values()]) { const d = Math.sqrt(dist2(n.x, n.y, x, y)); if (d < R.radius) damageNpc(n, R.player * Math.min(1, 1.15 - d / R.radius), by); }
   if (heli && dist2(heli.x, heli.y, x, y) < (R.radius + 50) ** 2) damageHeli(R.player * 2, by, x, y);
   for (const v of [...W.vehs]) if (dist2(v.x, v.y, x, y) < (R.radius + 30) ** 2) damageVeh(v, R.player * 1.5, by);
+  if (bradley && by !== bradley && dist2(bradley.x, bradley.y, x, y) < (R.radius + 50) ** 2) damageBradley(R.player * 3, by);
 }
 function tickProjs(dt, t) {
   const keep = [];
@@ -1376,6 +1543,7 @@ function damageNpc(n, dmg, by) {
   }
 }
 const protectedFrom = (q, t) => q.dead || q.sleep || (q.safeUntil && q.safeUntil > t) || inSafe(q) || (q.veh && (vehById(q.veh) || {}).kind === 'mini');
+function spawnNpcAt(kind, x, y) { const S = NPC[kind]; const n = { id: newId(), kind, x, y, hp: S.hp, aim: 0, home: { x, y }, next: 0 }; npcs.set(n.id, n); return n; }
 function tickNpcs(dt, t) {
   const night = isNight(t);
   const awake = [...byPid.values()].filter((q) => !q.dead && !q.sleep);
@@ -1418,6 +1586,7 @@ function tickNpcs(dt, t) {
       if (!n.wp || t > n.wpT) { n.wp = { x: n.home.x + (rnd() - 0.5) * 600, y: n.home.y + (rnd() - 0.5) * 600 }; n.wpT = t + 4000 + rnd() * 7000; }
       const dx = n.wp.x - n.x, dy = n.wp.y - n.y; if (dx * dx + dy * dy > 400) { const l = Math.hypot(dx, dy); mx = dx / l; my = dy / l; n.aim = Math.atan2(dy, dx); speed = S.sp * 0.35; }
     }
+    if (n.ship) { mx = my = 0; }
     if (mx || my) {
       const np = SF.move(PHYS, n.x, n.y, mx, my, false, dt * (speed / SF.WALK));
       const g = SF.ground(map, Math.floor(np.x / T), Math.floor(np.y / T));
@@ -1475,7 +1644,7 @@ function tickDefences(t) {
 
 // ---------------- events: cargo plane airdrops and the patrol helicopter ----------------
 let plane = null, heli = null, nextDrop = 0, nextHeli = 0;
-const VIS = () => [plane && ['plane', Math.round(plane.x), Math.round(plane.y), Math.round(plane.a * 100) / 100], heli && ['heli', Math.round(heli.x), Math.round(heli.y), Math.round(heli.a * 100) / 100, Math.round(heli.hp / heli.max * 100), Math.round(heli.rot * 100) / 100]].filter(Boolean);
+const VIS = () => [CARGO_OUT(), bradley && ['bradley', Math.round(bradley.x), Math.round(bradley.y), Math.round(bradley.a * 100) / 100, Math.round(bradley.hp / bradley.max * 100), Math.round(bradley.tur * 100) / 100], plane && ['plane', Math.round(plane.x), Math.round(plane.y), Math.round(plane.a * 100) / 100], heli && ['heli', Math.round(heli.x), Math.round(heli.y), Math.round(heli.a * 100) / 100, Math.round(heli.hp / heli.max * 100), Math.round(heli.rot * 100) / 100]].filter(Boolean);
 function landSpot() { for (let k = 0; k < 400; k++) { const tx = 20 + Math.floor(rnd() * (N - 40)), ty = 20 + Math.floor(rnd() * (N - 40)), g = SF.ground(map, tx, ty); if (g >= SF.G.SAND && g <= SF.G.ROCKY && !blockAt(tx, ty)) return { x: tx * T + 32, y: ty * T + 32 }; } return { x: SF.WORLD / 2, y: SF.WORLD / 2 }; }
 function startAirdrop(at) {
   const drop = at || landSpot(), a = rnd() * Math.PI * 2, L = SF.WORLD * 0.75;
@@ -1548,6 +1717,8 @@ function tickEvents(t) {
   if (!nextDrop) nextDrop = t + 20 * 60000; if (!nextHeli) nextHeli = t + 50 * 60000;
   if (online && t > nextDrop && !plane) { startAirdrop(); nextDrop = t + (35 + rnd() * 20) * 60000; }
   if (online >= 1 && t > nextHeli && !heli) { startHeli(); nextHeli = t + (75 + rnd() * 30) * 60000; }
+  if (!nextCargo) nextCargo = t + 40 * 60000;
+  if (online >= 1 && t > nextCargo && !cargo) { startCargo(); nextCargo = t + (110 + rnd() * 40) * 60000; }
 }
 
 // ---------------- time, upkeep, decay ----------------
@@ -1607,9 +1778,10 @@ function tickInner() {
       const run = inp.run && !c.fire;
       let mx = inp.mx, my = inp.my;
       const v = p.veh && vehById(p.veh);
-      if (v && (mx || my) && !count(p, 'lgf')) { mx = my = 0; if (!c.fuelWarn || now() - c.fuelWarn > 4000) { c.fuelWarn = now(); toast(c, 'Out of Low Grade Fuel.'); } }
-      const np = SF.move(physOf(p.z), p.x, p.y, mx, my, run, d, v ? { veh: v.kind } : { mul: SF.speedMul(p.wear) }); p.x = np.x; p.y = np.y; c.ack = inp.s; if (mx || my) moved = true;
-      if (v) { v.x = p.x; v.y = p.y; if (mx || my) { v.a = Math.atan2(my, mx); v.burn += d * 1000; if (v.burn >= SF.VEH[v.kind].fuel) { v.burn -= SF.VEH[v.kind].fuel; take(p, 'lgf', 1); p.invDirty = true; } } }
+      if (v && SF.VEH[v.kind].fuel && (mx || my) && !count(p, 'lgf')) { mx = my = 0; if (!c.fuelWarn || now() - c.fuelWarn > 4000) { c.fuelWarn = now(); toast(c, 'Out of Low Grade Fuel.'); } }
+      const np = SF.move(physOf(p.z), p.x, p.y, mx, my, run, d, v ? { veh: v.kind } : { mul: SF.speedMul(p.wear) });
+      if (v && v.kind === 'horse' && (mx || my)) v.gait = (v.gait || 0) + d; p.x = np.x; p.y = np.y; c.ack = inp.s; if (mx || my) moved = true;
+      if (v) { v.x = p.x; v.y = p.y; if (mx || my) { v.a = Math.atan2(my, mx); v.burn += d * 1000; if (SF.VEH[v.kind].fuel && v.burn >= SF.VEH[v.kind].fuel) { v.burn -= SF.VEH[v.kind].fuel; take(p, 'lgf', 1); p.invDirty = true; } } }
     }
     p.moving = moved;
     if (p.veh && !vehById(p.veh)) p.veh = 0;
@@ -1649,7 +1821,10 @@ function tickInner() {
   }
   // sleepers keep bleeding/starving slowly? Keep them as they were.
   tickProjs(dt, t);
-  tickPlane(dt); tickHeli(dt, t);
+  tickPlane(dt); tickHeli(dt, t); tickBradley(dt, t); tickCargo(dt, t);
+  if (tickN % 4 === 0) tickAutoDoors();
+  if (tickN % 20 === 0) tickPower(t);
+  if (tickN % 1200 === 0) measureBases();
   if (tickN % 2 === 0) tickDefences(t);
   if (tickN % 2 === 0) tickNpcs(dt * 2, t);
   if (tickN % 40 === 0) spawnNpcs(t);
@@ -1712,7 +1887,7 @@ function tickMachines(t) {
 function sendSnaps(t) {
   const players = [...byPid.values()].filter((q) => !q.dead);
   const fxOut = fxq;
-  const evt = (plane && !plane.dropped) || heli ? { drop: plane && !plane.dropped ? [Math.round(plane.drop.x), Math.round(plane.drop.y)] : null, heli: heli ? [Math.round(heli.x), Math.round(heli.y)] : null } : null;
+  const evt = (plane && !plane.dropped) || heli || cargo ? { drop: plane && !plane.dropped ? [Math.round(plane.drop.x), Math.round(plane.drop.y)] : null, heli: heli ? [Math.round(heli.x), Math.round(heli.y)] : null, cargo: cargo ? [Math.round(cargo.x), Math.round(cargo.y)] : null } : null;
   for (const c of conns) {
     const p = c.p, hh = held(p), V = hh && I[hh.id].scope ? 2500 : SF.VIEW;
     const pl = [];

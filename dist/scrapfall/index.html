@@ -77,6 +77,11 @@
   .wslice.on { transform: scale(1.18); } .wslice.on img { border-color: #e0752b; background: rgba(224,117,43,.25); }
   .whub { position: absolute; width: 96px; margin: -12px 0 0 -48px; text-align: center; font-weight: 800; font-size: 14px; color: #fff; text-shadow: 0 1px 3px #000; }
   #toolbar button img { width: 34px; height: 34px; display: block; margin: 0 auto 2px; }
+  .lbgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; text-align: left; }
+  .lbcol h3 { margin: 0 0 6px; font-size: 14px; color: #ffd27f; } .lbnone { color: var(--dim); font-size: 13px; }
+  .lbrow { display: flex; align-items: baseline; gap: 6px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 13px; }
+  .lbrow .lbn { width: 18px; color: var(--dim); } .lbrow .lbname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lbrow small { color: var(--dim); }
+  #modalBox:has(.lbgrid) { max-width: 860px; width: calc(100vw - 32px); }
   #chatSend { pointer-events: auto; background: #e0752b; color: #fff; border: 0; border-radius: 4px; padding: 0 14px; font: inherit; font-weight: 700; }
   html.sh-touch #chatSend { padding: 0 18px; font-size: 16px; } html.sh-touch #chatIn { font-size: 16px; padding: 10px 12px; }
   #tChat { left: max(30px, env(safe-area-inset-left)); bottom: 420px; }
@@ -185,7 +190,7 @@
   <span id="privTag" class="hidden"></span>
   <span id="wipeTag" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:var(--panel);border:1px solid var(--line)"></span>
   <span id="safeTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:rgba(46,109,180,.85);border:1px solid var(--line)"></span>
-  <span id="zoneTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:rgba(46,150,90,.9);border:1px solid var(--line)">Outpost: safe zone</span><span id="radTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;border:1px solid var(--line)"></span><span id="vehTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:var(--panel);border:1px solid var(--line)"></span><button id="mapBtn">Map (M)</button><button id="chatBtn">Chat</button><button id="teamBtn">Team (T)</button>
+  <span id="zoneTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:rgba(46,150,90,.9);border:1px solid var(--line)">Outpost: safe zone</span><span id="radTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;border:1px solid var(--line)"></span><span id="vehTag" class="hidden" style="font-weight:700;font-size:12px;border-radius:5px;padding:6px 10px;background:var(--panel);border:1px solid var(--line)"></span><button id="mapBtn">Map (M)</button><button id="chatBtn">Chat</button><button id="teamBtn">Team (T)</button><button id="lbBtn">🏆 (L)</button>
 </div>
 <div id="minimap" class="ui"><canvas id="mm" width="340" height="340"></canvas></div>
 <div id="prompt" class="ui hidden"></div>
@@ -246,9 +251,9 @@
 </div>
 
 <script src="/casino/art.js?v=22"></script>
-<script src="/scrapfall/sfdata.js?v=5"></script>
-<script src="/scrapfall/render.js?v=5"></script>
-<script src="/scrapfall/ui.js?v=7"></script>
-<script src="/scrapfall/game.js?v=5"></script>
+<script src="/scrapfall/sfdata.js?v=6"></script>
+<script src="/scrapfall/render.js?v=6"></script>
+<script src="/scrapfall/ui.js?v=8"></script>
+<script src="/scrapfall/game.js?v=6"></script>
 </body>
 </html>

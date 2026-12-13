@@ -43,6 +43,7 @@
     $('chatMode').addEventListener('pointerdown', function (e) { e.preventDefault(); });
     $('chatMode').onclick = function () { U.chatTeam = !U.chatTeam; $('chatMode').textContent = U.chatTeam ? 'Team' : 'All'; $('chatMode').classList.toggle('team', U.chatTeam); ci.focus(); };
     $('teamBtn').onclick = function () { U.teamPanel(); };
+    $('lbBtn').onclick = function () { G.send({ t: 'board' }); };
     cf.addEventListener('submit', function (e) { e.preventDefault(); sendChat(); });
     ci.addEventListener('keydown', function (e) {
       e.stopPropagation();
@@ -205,12 +206,13 @@
     if (refresh && $('modal').classList.contains('hidden')) { U.teamOpen = false; return; }
     var key = JSON.stringify([tm.map(function (q) { return [q.id, q.on, q.dead, q.lead]; }), me.lead]);
     if (refresh && U.teamKey === key) return; U.teamKey = key;
-    var h = '<h2>Team</h2>';
+    var h = '<h2>' + (me.clan ? esc(me.clan) : 'Team') + '</h2>';
     if (!tm.length) h += '<p>You\'re on your own. Invite someone by their name to start a team (up to 8). Teammates can\'t hurt each other, show on your map, and get team chat.</p>';
     else {
       h += '<p>' + tm.length + ' of 8 · tap Chat, then "All" to switch to team chat.</p>';
       tm.forEach(function (q) { h += '<div class="teamrow"><span class="dot' + (q.on ? ' on' : '') + '"></span><span class="nm">' + esc(q.nick) + (q.lead ? ' <small>(leader)</small>' : '') + '<br><small>' + (q.dead ? 'dead' : q.on ? 'online' : 'asleep') + '</small></span>' + (me.lead && q.id !== G.myId ? '<button class="btn alt" data-lead="' + q.id + '">Make leader</button><button class="btn alt" data-kick="' + q.id + '">Remove</button>' : '') + '</div>'; });
     }
+    if (tm.length && me.lead) h += '<div class="row" style="margin-top:10px"><input id="tClan" placeholder="Clan name" maxlength="16" value="' + esc(me.clan || '') + '" style="flex:1;min-width:0;background:rgba(0,0,0,.5);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px;font:inherit"><button class="btn alt" id="tClanGo">Name clan</button></div>';
     if (!tm.length || me.lead) h += '<div class="row" style="margin-top:10px"><input id="tName" placeholder="Player name" maxlength="24" style="flex:1;min-width:0;background:rgba(0,0,0,.5);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px;font:inherit"><button class="btn" id="tInvite">Invite</button></div>';
     h += '<div class="row" style="margin-top:12px">' + (tm.length ? '<button class="btn alt" id="tLeave">Leave team</button>' : '') + '<button class="btn alt" id="tClose">Close</button></div>';
     var m = $('modal'); $('modalBox').innerHTML = h; m.classList.remove('hidden'); U.typing = true; U.teamOpen = true;
@@ -218,8 +220,27 @@
     var inv = bx.querySelector('#tInvite'); if (inv) { var ti = bx.querySelector('#tName'); var go = function () { var v = ti.value.trim(); if (v) { G.send({ t: 'team', op: 'invite', name: v }); ti.value = ''; } }; inv.onclick = go; ti.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') go(); if (e.key === 'Escape') U.closeModal(); }); }
     bx.querySelectorAll('[data-kick]').forEach(function (b) { b.onclick = function () { G.send({ t: 'team', op: 'kick', pid: +b.dataset.kick }); }; });
     bx.querySelectorAll('[data-lead]').forEach(function (b) { b.onclick = function () { G.send({ t: 'team', op: 'lead', pid: +b.dataset.lead }); }; });
+    var cg = bx.querySelector('#tClanGo'); if (cg) { var tcn = bx.querySelector('#tClan'); tcn.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') cg.click(); }); cg.onclick = function () { G.send({ t: 'team', op: 'name', name: tcn.value }); }; }
     var lv = bx.querySelector('#tLeave'); if (lv) lv.onclick = function () { G.send({ t: 'team', op: 'leave' }); U.closeModal(); };
     bx.querySelector('#tClose').onclick = U.closeModal;
+  };
+
+  // ---------- leaderboards ----------
+  U.boardPanel = function (b) {
+    if (!b) return;
+    var tab = function (title, rows, key, unit) {
+      var h = '<div class="lbcol"><h3>' + title + '</h3>';
+      if (!rows || !rows.length) h += '<p class="lbnone">Nobody yet this wipe.</p>';
+      else rows.forEach(function (r, i) { h += '<div class="lbrow"><span class="lbn">' + (i + 1) + '</span><span class="lbname">' + esc(r.n) + (r.c ? ' <small>[' + esc(r.c) + ']</small>' : '') + '</span><b>' + r[key] + '</b><small>' + unit + '</small></div>'; });
+      return h + '</div>';
+    };
+    var h = '<h2>Leaderboards</h2><p>This wipe' + (b.nextWipe ? ' · resets ' + new Date(b.nextWipe).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '') + '</p><div class="lbgrid">' +
+      tab('Most kills', b.kills, 'k', 'kills') + tab('Top raiders', b.raids, 'r', 'pieces') + tab('Biggest bases', b.bases, 'b', 'pieces') +
+      '<div class="lbcol"><h3>Clans</h3>' + ((b.clans || []).length ? b.clans.map(function (k, i) { return '<div class="lbrow"><span class="lbn">' + (i + 1) + '</span><span class="lbname">' + esc(k.n) + ' <small>' + k.m + ' members</small></span><b>' + k.k + '</b><small>kills</small></div>'; }).join('') : '<p class="lbnone">Name your team in the Team panel to show up here.</p>') + '</div></div>';
+    if (b.last) h += '<p style="margin-top:12px">Last wipe\'s winners: ' + ['kills', 'raids', 'bases'].map(function (k) { var w = b.last[k] && b.last[k][0]; return w ? ({ kills: 'kills', raids: 'raids', bases: 'base' }[k] + ' ' + esc(w.n)) : ''; }).filter(Boolean).join(' · ') + '</p>';
+    h += '<div class="row" style="margin-top:12px"><button class="btn alt" id="lbClose">Close</button></div>';
+    var mb = $('modalBox'); mb.innerHTML = h; mb.style.maxWidth = '860px'; mb.style.width = 'calc(100vw - 32px)'; $('modal').classList.remove('hidden'); U.typing = true; U.teamOpen = false; U.boardOpen = true;
+    $('lbClose').onclick = U.closeModal;
   };
 
   // ---------- drag & drop ----------
@@ -325,7 +346,7 @@
     var sf = $('safeTag'); if (sf) { if (me.safe > 0 && !me.dead) { sf.classList.remove('hidden'); sf.textContent = 'Animals leave you alone: ' + Math.floor(me.safe / 60) + ':' + String(me.safe % 60).padStart(2, '0'); } else sf.classList.add('hidden'); }
     $('zoneTag').classList.toggle('hidden', !me.zone || me.dead);
     var rt = $('radTag'); if (me.rad && !me.dead) { rt.classList.remove('hidden'); rt.textContent = me.rad === 2 ? '☢ RADIATION: you need a Hazmat Suit' : '☢ Radiation: Hazmat Suit protecting you'; rt.style.background = me.rad === 2 ? 'rgba(200,40,30,.9)' : 'rgba(170,140,20,.9)'; } else rt.classList.add('hidden');
-    var vt = $('vehTag'); if (me.veh && !me.dead) { var fuel = 0; [me.belt, me.main].forEach(function (inv) { (inv || []).forEach(function (s) { if (s && s.id === 'lgf') fuel += s.q; }); }); vt.classList.remove('hidden'); vt.textContent = SF.VEH[me.veh].n + ' · fuel ' + fuel + ' · E to get out'; } else vt.classList.add('hidden');
+    var vt = $('vehTag'); if (me.veh && !me.dead) { var fuel = 0; [me.belt, me.main].forEach(function (inv) { (inv || []).forEach(function (s) { if (s && s.id === 'lgf') fuel += s.q; }); }); vt.classList.remove('hidden'); vt.textContent = SF.VEH[me.veh].fuel ? SF.VEH[me.veh].n + ' · fuel ' + fuel + ' · E to get out' : 'Riding a horse · E to get off'; } else vt.classList.add('hidden');
     if (U.teamOpen) U.teamPanel(true);
     var pt = $('privTag');
     if (me.priv === 1) { pt.className = 'ok'; pt.textContent = 'Building allowed'; } else if (me.priv === 2) { pt.className = 'no'; pt.textContent = 'Building blocked'; } else pt.className = 'hidden';
@@ -345,7 +366,7 @@
 
   // ---------- modals ----------
   function modal(html, wire) { var m = $('modal'); $('modalBox').innerHTML = html; m.classList.remove('hidden'); U.typing = true; wire($('modalBox')); }
-  U.closeModal = function () { $('modal').classList.add('hidden'); U.typing = false; U.teamOpen = false; };
+  U.closeModal = function () { $('modal').classList.add('hidden'); U.typing = false; U.teamOpen = false; U.boardOpen = false; $('modalBox').style.maxWidth = ''; $('modalBox').style.width = ''; };
   U.codePad = function (title, sub, onOk) {
     modal('<h2>' + title + '</h2><p>' + sub + '</p><input id="codeIn" inputmode="numeric" maxlength="4" autocomplete="off"><div class="pad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 'C', 0, '←'].map(function (k) { return '<button data-k="' + k + '">' + k + '</button>'; }).join('') + '</div><div class="row"><button class="btn" id="mOk">OK</button><button class="btn alt" id="mNo">Cancel</button></div>', function (box) {
       var inp = box.querySelector('#codeIn'); setTimeout(function () { inp.focus(); }, 30);
@@ -395,7 +416,7 @@
     (extras && extras.bags || []).forEach(function (b) { var p = P(b.x, b.y); c.fillStyle = '#3f7fbf'; c.fillRect(p[0] - 4, p[1] - 4, 8, 8); });
     (extras && extras.mates || []).forEach(function (b) { var p = P(b.x, b.y); c.fillStyle = b.on === 0 ? '#5d8a58' : '#8dff7a'; c.strokeStyle = '#0b2a0b'; c.lineWidth = 2; c.beginPath(); c.arc(p[0], p[1], 5, 0, 7); c.fill(); c.stroke(); if (!center && b.nick) { c.font = 'bold ' + Math.max(11, Math.round(W / 70)) + 'px sans-serif'; c.textAlign = 'center'; c.fillStyle = '#0b2a0b'; c.fillText(b.nick, p[0] + 1, p[1] - 8); c.fillStyle = '#c9ffbf'; c.fillText(b.nick, p[0], p[1] - 9); } });
     var mark = function (pt, col, label, pulse) { if (!pt) return; var p2 = P(pt[0], pt[1]); c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 3; c.beginPath(); c.arc(p2[0], p2[1], 7 + (pulse ? Math.sin(Date.now() / 160) * 3 : 0), 0, 7); c.stroke(); c.font = 'bold ' + Math.max(11, Math.round(W / 60)) + 'px sans-serif'; c.textAlign = 'center'; c.fillText(label, p2[0], p2[1] - 12); c.restore(); };
-    if (extras) { mark(extras.drop, '#ff5a4f', '✈ Drop', true); mark(extras.heli, '#ffd27f', '🚁', true); mark(extras.wreck, '#ff9248', 'Heli crates', false); }
+    if (extras) { mark(extras.drop, '#ff5a4f', '✈ Drop', true); mark(extras.heli, '#ffd27f', '🚁', true); mark(extras.cargo, '#7ec8ff', '🚢 Cargo', true); mark(extras.wreck, '#ff9248', 'Heli crates', false); }
     if (extras && extras.raid) { var rp = P(extras.raid.x, extras.raid.y); c.strokeStyle = '#ff3b30'; c.lineWidth = 3; c.beginPath(); c.arc(rp[0], rp[1], 12 + Math.sin(Date.now() / 150) * 4, 0, 7); c.stroke(); }
     if (me) { var mp = P(me.x, me.y); c.save(); c.translate(mp[0], mp[1]); c.rotate(me.aim || 0); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(9, 0); c.lineTo(-6, -6); c.lineTo(-3, 0); c.lineTo(-6, 6); c.closePath(); c.fill(); c.stroke(); c.restore(); }
   };
