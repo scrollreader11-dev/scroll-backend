@@ -3,4 +3,6 @@ Description=Update ScrollHub from GitHub
 
 [Service]
 Type=oneshot
+# never let a stuck download block every later update
+TimeoutStartSec=6min
 ExecStart=/usr/local/bin/scrollhub-update

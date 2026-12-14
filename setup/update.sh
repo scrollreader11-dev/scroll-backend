@@ -4,12 +4,12 @@ set -euo pipefail
 cd /opt/scrollhub
 as() { runuser -u scrollhub -- env HOME=/opt/scrollhub "$@"; }
 before=$(as git rev-parse HEAD)
-as git fetch -q --depth 1 origin main
+as timeout 120 git fetch -q --depth 1 origin main
 after=$(as git rev-parse FETCH_HEAD)
 if [ "$before" != "$after" ]; then
   as git reset -q --hard FETCH_HEAD
   # package.json changed: install the new packages (a shallow copy can't diff, so compare the files instead)
-  if ! cmp -s package.json node_modules/.scrollhub-pkg 2>/dev/null; then as npm install --omit=dev --no-audit --no-fund && as cp package.json node_modules/.scrollhub-pkg; fi
+  if ! cmp -s package.json node_modules/.scrollhub-pkg 2>/dev/null; then as timeout 240 npm install --omit=dev --no-audit --no-fund && as cp package.json node_modules/.scrollhub-pkg; fi
 fi
 # keep this script and its schedule in step with the repo, so fixes to updating reach the server too
 changed=0
