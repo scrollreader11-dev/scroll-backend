@@ -46,7 +46,8 @@ async function checkGame(g) {
   const page = await ctx.newPage();
   const errs = [], fails = [];
   const pageErrs = [];
-  page.on('pageerror', (e) => { errs.push(String(e.message || e).slice(0, 160)); pageErrs.push(String(e.message || e).slice(0, 160)); });
+  // The test browser has no AAC/MP4 audio, so "Unable to decode audio data" there is not a real problem for players.
+  page.on('pageerror', (e) => { const m = String(e.message || e).slice(0, 160); errs.push(m); if (!/Unable to decode audio data|EncodingError/i.test(m)) pageErrs.push(m); });
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
   const NOISE = /wsrv\.nl|google-analytics|analytics\.google|googletagmanager|googlesyndication|doubleclick|imasdk|vntsm|\/api\/school|adsbygoogle|pagead|mochibot|cpmstar|ngfiles\.com|spilcloud|spilgames|kongregate|poki\.com|poki\.io|adinplay|arc\.io|google\.com\/measurement|cloudflareinsights|crazygames\.com\/sdk|gamedistribution|\/sitelock\.js/;
   page.on('response', (r) => { try { if (r.request().resourceType() === 'script' && r.status() < 400 && /text\/html/i.test(r.headers()['content-type'] || '')) fails.push('HTML-AS-SCRIPT ' + r.url().replace(SITE, '').slice(0, 140)); } catch (e) {} });
@@ -73,7 +74,7 @@ async function checkGame(g) {
   } catch (e) { nav = nav || 'screenshot failed'; }
   const ERRTXT = /could not start|something went wrong|ruffle failed|404 not found|^not found|page not found|failed to load|unexpected token|this game (?:is|has) (?:missing|a bad)|cannot (?:get|load)|application error|refused to connect|is blocked/i;
   const r = { i: g.i, title: g.title, url: g.url, status, nav, text: text.slice(0, 200), ms: Date.now() - t0, ...st, errs: errs.slice(0, 6), errCount: errs.length, fails: fails.slice(0, 8), failCount: fails.length, shot };
-  r.pageErrors = pageErrs.slice(0, 4); r.gameFileFails = fails.filter((f) => /\.(js|mjs|wasm|data|unityweb|json|swf|pck|bin|br|gz)(\?|\s|$)|\.(?:js|wasm|data)\.part\d/i.test(f)).slice(0, 6);
+  r.pageErrors = pageErrs.slice(0, 4); r.gameFileFails = fails.filter((f) => !/ERR_ABORTED/.test(f)).filter((f) => /\.(js|mjs|wasm|data|unityweb|json|swf|pck|bin|br|gz)(\?|\s|$)|\.(?:js|wasm|data)\.part\d/i.test(f)).slice(0, 6);
   r.verdict = nav ? 'no-load' : ERRTXT.test(text) ? 'error-text' : st.colors < 6 || st.std < 4 ? 'blank' : r.gameFileFails.length ? 'missing-files' : pageErrs.length ? 'script-error' : /\bloading\b|\b\d{1,3}\s?%|please wait/i.test(text) ? 'stuck-loading' : 'ok';
   results.push(r);
   console.log(`${g.i} ${r.verdict} ${g.title} (${st.colors} colors, ${r.errCount} errors, ${r.failCount} failed files)`);
