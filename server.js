@@ -2073,7 +2073,7 @@ function rewriteBlockedCdn(text) {
 }
 // Small helper scripts from the sites these games were copied from (site locks, cloakers, ad loaders).
 // They're missing upstream and the games run fine without them, so answer with an empty script instead of a 404.
-const HELPER_STUB = /(?:^|\/)(?:sitelock|cloak|prebid[\d.]*|ads?|adsbygoogle|gamepog\.bundle|main)\.js$/i;
+const HELPER_STUB = /(?:^|\/)(?:sitelock|cloak|prebid[\d.]*|ads?|adsbygoogle|gamepog\.bundle|main|all|all\.min|main\.min|adinLoader|paystation|usync|widget\.min)\.js$/i;
 
 async function proxyUpstream(req, res) {
   res._trafficCat = 'upstream';
@@ -2136,6 +2136,13 @@ async function proxyUpstream(req, res) {
   }
   { const m = req.url.split('?')[0].match(/^\/storage\/ag\/[a-z0-9_-]+\/([^/]+)\/(.+)$/i);
     if (!targets && m && GAMESLIB.has(decodeURIComponent(m[1]))) targets = [GAMESLIB_RAW + m[1] + '/' + m[2], target]; }
+  // A game from another host asking for a file by a root path (/resources/...)
+  // means that host's root, not ours: fetch it from the host the game came from.
+  if (!targets && !req.url.startsWith('/storage/') && !req.url.startsWith('/!!/')) {
+    const ref = String(req.headers.referer || ''); const k = ref.indexOf('/!!/');
+    if (k >= 0) { let h = ''; try { h = new URL(decodeURIComponent(ref.slice(k + 4))).origin; } catch (e) {}
+      try { if (h && directHosts.has(new URL(h).hostname)) targets = [h + req.url, target]; } catch (e) {} }
+  }
   if (!targets) targets = [target];
   const headers = {
     'user-agent': req.headers['user-agent'] || 'Mozilla/5.0',
