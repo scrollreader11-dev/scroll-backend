@@ -146,7 +146,7 @@
         self.x = m.x; self.y = m.y; self.z = 0; smooth.x = smooth.y = 0; pending = []; G.nextWipe = m.nextWipe;
         chunks.clear(); blocks.clear(); deps.clear(); nodes.clear(); ents.clear(); npcs.clear();
         started = true; $('start').classList.add('hidden');
-        G.owner = m.owner;
+        G.owner = m.owner; try { document.getElementById('ownBtn').classList.toggle('hidden', !m.owner); } catch (e) {}
         try { if (!localStorage.getItem('sf_help')) { localStorage.setItem('sf_help', '1'); setTimeout(function () { U.toast(G.touch ? 'Left stick moves, right stick aims, USE swings or shoots, BAG opens crafting.' : 'WASD to move, click to swing, Tab for inventory and crafting, E to open things.'); }, 800); setTimeout(function () { U.toast('Hit trees and rocks with your rock, then craft a Building Plan and a Tool Cupboard.'); }, 4800); } } catch (e) {}
         break;
       case 'err':
@@ -289,9 +289,10 @@
   addEventListener('keydown', function (e) {
     audioInit();
     if (!started) return;
-    if (U.typing) { if (e.key === 'Escape' && (U.teamOpen || U.boardOpen)) U.closeModal(); return; }
+    if (U.typing) { if (e.key === 'Escape' && U.ownOpen) { U.closeOwner(); return; } if (e.key === 'Escape' && (U.teamOpen || U.boardOpen)) U.closeModal(); return; }
     var k = e.key.toLowerCase();
     if (k === 't') { U.teamPanel(); return; }
+    if (k === 'o' && G.owner) { U.ownerPanel(); return; }
     if (k === 'l') { send({ t: 'board' }); return; }
     if (e.key === 'Tab') { e.preventDefault(); U.toggleInv(); return; }
     if (e.key === 'Enter') { e.preventDefault(); U.openChat(); return; }

@@ -44,6 +44,7 @@
     $('chatMode').onclick = function () { U.chatTeam = !U.chatTeam; $('chatMode').textContent = U.chatTeam ? 'Team' : 'All'; $('chatMode').classList.toggle('team', U.chatTeam); ci.focus(); };
     $('teamBtn').onclick = function () { U.teamPanel(); };
     $('lbBtn').onclick = function () { G.send({ t: 'board' }); };
+    $('ownBtn').onclick = function () { U.ownerPanel(); };
     cf.addEventListener('submit', function (e) { e.preventDefault(); sendChat(); });
     ci.addEventListener('keydown', function (e) {
       e.stopPropagation();
@@ -224,6 +225,91 @@
     var lv = bx.querySelector('#tLeave'); if (lv) lv.onclick = function () { G.send({ t: 'team', op: 'leave' }); U.closeModal(); };
     bx.querySelector('#tClose').onclick = U.closeModal;
   };
+
+  // ---------- owner command panel (owners only; every button just sends the chat command) ----------
+  var OWN_TABS = [
+    ['events', '🎉 Events'], ['world', '🌍 World'], ['me', '🧭 Teleport & me'], ['spawn', '🐺 Spawn'], ['items', '🎒 Give items'], ['danger', '⚠ Wipe']
+  ];
+  var OWN = {
+    events: [
+      ['🪓', 'Double Gather', 'Trees, rocks and ore give twice as much.', '/event gather', 'min'],
+      ['📦', 'Airdrop Rain', 'A supply drop lands every 2 minutes.', '/event drops', 'min'],
+      ['🧟', 'Zombie Horde', 'Waves of zombies hunt every player.', '/event horde', 'min'],
+      ['👑', 'King of the Hill', 'Hold the Launch Site to score. Most points wins 1,000 scrap.', '/event koth', 'min'],
+      ['⏹', 'End the event', 'Stops whatever event is running and announces the result.', '/event stop', '']
+    ],
+    world: [
+      ['☀', 'Daytime', 'Jump the clock to morning.', '/day', ''], ['🌙', 'Night', 'Jump the clock to night. Zombies come out.', '/night', ''],
+      ['✈', 'Airdrop (random)', 'A plane drops a crate somewhere on the island.', '/drop', ''], ['🎯', 'Airdrop on me', 'The crate lands right next to you.', '/drop here', ''],
+      ['🚁', 'Patrol helicopter', 'Calls the heli onto its normal route.', '/heli', ''], ['🔥', 'Heli at me', 'The heli flies straight at you.', '/heli here', ''],
+      ['🚢', 'Cargo Ship', 'Starts the Cargo Ship on its route.', '/cargo', ''], ['⚓', 'Cargo beside me', 'The ship appears next to you.', '/cargo here', ''],
+      ['🛡', 'Bradley APC', 'A fresh Bradley at the Launch Site.', '/bradley', ''],
+      ['⏳', 'Next wipe', 'Shows when the island resets.', '/nextwipe', ''], ['📊', 'Server stats', 'Tick speed and how many animals and enemies.', '/stats', '']
+    ],
+    me: [
+      ['😇', 'God mode', 'You can\'t be hurt. Run again to turn it off.', '/god', ''],
+      ['🏭', 'Scrap Yard', 'Teleport to the Scrap Yard.', '/tp yard', ''], ['🚀', 'Launch Site', 'Teleport to the Launch Site.', '/tp launch', ''],
+      ['🏪', 'Outpost', 'Teleport to the safe zone.', '/tp outpost', ''], ['🛒', 'Supermarket', 'Teleport to a supermarket.', '/tp market', ''],
+      ['⛽', 'Gas station', 'Teleport to a gas station.', '/tp station', ''], ['📍', 'Coordinates', 'Teleport to a tile on the map.', '/tp', 'xy']
+    ],
+    spawn: [
+      ['🚁', 'Minicopter', 'Spawns next to you. Uses Low Grade Fuel.', '/veh mini', ''], ['🐎', 'Horse', 'Spawns next to you. No fuel needed.', '/veh horse', ''],
+      ['🚣', 'Rowboat', 'Spawns at the nearest water.', '/veh boat', ''],
+      ['🐔', 'Chickens', 'Up to 10 next to you.', '/spawn chicken', 'n'], ['🐗', 'Boars', 'Up to 10 next to you.', '/spawn boar', 'n'],
+      ['🐺', 'Wolves', 'Up to 10 next to you.', '/spawn wolf', 'n'], ['🧟', 'Zombies', 'Up to 10 next to you.', '/spawn feral', 'n'],
+      ['🔫', 'Scientists', 'Armed guards, up to 10.', '/spawn scientist', 'n']
+    ],
+    danger: [
+      ['💣', 'Wipe the island', 'Deletes every base and inventory and makes a fresh island. Blueprints stay. Can\'t be undone.', '/wipe yes', 'confirm']
+    ]
+  };
+  var ownTab = 'events', ownQty = 100, ownLast = '';
+  function runCmd(cmd) { G.send({ t: 'chat', text: cmd }); ownLast = cmd; var f = $('own').querySelector('.ofoot span'); if (f) f.textContent = 'Sent: ' + cmd; }
+  U.ownerPanel = function (tab) {
+    if (!G || !G.owner) return;
+    if (tab) ownTab = tab;
+    var o = $('own'), h = '<div class="ob"><div class="oh"><div class="oc">👑</div><div><h2 id="ownT">Owner commands</h2><p>Every button runs a chat command. Only owners see this.</p></div><button class="ox" type="button" aria-label="Close">✕</button></div><div class="otabs">';
+    OWN_TABS.forEach(function (t) { h += '<button type="button" data-t="' + t[0] + '" class="' + (t[0] === ownTab ? 'on' : '') + '">' + t[1] + '</button>'; });
+    h += '</div><div class="obody">';
+    if (ownTab === 'items') {
+      h += '<div class="itopbar"><input class="osearch" placeholder="Search items… (wood, c4, rifle)" aria-label="Search items"><div class="qty">' + [1, 10, 100, 1000, 10000].map(function (q) { return '<button type="button" data-q="' + q + '" class="' + (q === ownQty ? 'on' : '') + '">' + (q >= 1000 ? q / 1000 + 'k' : q) + '</button>'; }).join('') + '</div></div>';
+      var seen = {}; CATS.forEach(function (c) { c[1].forEach(function (id) { seen[id] = 1; }); });
+      var GIVE = [['Resources and other', Object.keys(I).filter(function (id) { return !seen[id]; })]].concat(CATS);
+      GIVE.forEach(function (c) { h += '<div class="osec" data-sec>' + c[0] + '</div><div class="igrid">' + c[1].filter(function (id) { return I[id]; }).map(function (id) { return '<button type="button" class="it" data-id="' + id + '" data-n="' + esc(I[id].n.toLowerCase()) + ' ' + id + '"><img alt="" src="' + R.icon(id) + '">' + esc(I[id].n) + '</button>'; }).join('') + '</div>'; });
+    } else {
+      h += '<div class="ogrid">';
+      (OWN[ownTab] || []).forEach(function (c, i) {
+        var extra = c[4] === 'min' ? '<input type="number" min="1" max="240" value="20" aria-label="Minutes" data-x="min"><small style="color:var(--dim)">min</small>' : c[4] === 'n' ? '<input type="number" min="1" max="10" value="3" aria-label="How many" data-x="n">' : c[4] === 'xy' ? '<input type="number" placeholder="x" aria-label="X" data-x="x"><input type="number" placeholder="y" aria-label="Y" data-x="y">' : c[4] === 'confirm' ? '<input placeholder="Type WIPE" aria-label="Type WIPE to confirm" data-x="c" style="flex:1">' : '';
+        h += '<div class="ocard' + (ownTab === 'danger' ? ' danger' : '') + '"><div class="ot"><div class="oi">' + c[0] + '</div><b>' + esc(c[1]) + '</b></div><div class="od">' + esc(c[2]) + '</div><code>' + esc(c[3] + (c[4] === 'min' ? ' 20' : c[4] === 'n' ? ' 3' : c[4] === 'xy' ? ' x y' : '')) + '</code><div class="orow">' + extra + '<button type="button" class="go' + (ownTab === 'danger' ? ' red' : '') + '" data-i="' + i + '">' + (ownTab === 'danger' ? 'Wipe' : 'Run') + '</button></div></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div><div class="ofoot">Tip: you can also type any of these in chat. Press O to open this, Esc to close.<span>' + (ownLast ? 'Sent: ' + esc(ownLast) : '') + '</span></div></div>';
+    o.innerHTML = h; o.classList.remove('hidden'); U.typing = true; U.ownOpen = true;
+    o.querySelector('.ox').onclick = U.closeOwner;
+    o.onclick = function (e) { if (e.target === o) U.closeOwner(); };
+    o.querySelectorAll('.otabs button').forEach(function (b) { b.onclick = function () { U.ownerPanel(b.dataset.t); }; });
+    o.querySelectorAll('input').forEach(function (inp) { inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') U.closeOwner(); }); });
+    o.querySelectorAll('.go').forEach(function (b) {
+      b.onclick = function () {
+        var c = OWN[ownTab][+b.dataset.i], card = b.closest('.ocard'), v = function (k) { var x = card.querySelector('[data-x="' + k + '"]'); return x ? x.value.trim() : ''; };
+        var cmd = c[3];
+        if (c[4] === 'min') cmd += ' ' + Math.max(1, Math.min(240, parseInt(v('min'), 10) || 20));
+        else if (c[4] === 'n') cmd += ' ' + Math.max(1, Math.min(10, parseInt(v('n'), 10) || 1));
+        else if (c[4] === 'xy') { var x = parseInt(v('x'), 10), y = parseInt(v('y'), 10); if (!(x >= 0 && y >= 0)) { U.toast('Type the x and y tile numbers first.'); return; } cmd += ' ' + x + ' ' + y; }
+        else if (c[4] === 'confirm') { if (v('c').toUpperCase() !== 'WIPE') { U.toast('Type WIPE in the box to confirm.'); return; } }
+        runCmd(cmd); U.toast('Ran ' + cmd);
+      };
+    });
+    var srch = o.querySelector('.osearch');
+    if (srch) {
+      srch.addEventListener('input', function () { var q = srch.value.trim().toLowerCase(); o.querySelectorAll('.it').forEach(function (b) { b.style.display = !q || b.dataset.n.indexOf(q) >= 0 ? '' : 'none'; }); o.querySelectorAll('[data-sec]').forEach(function (sec) { var g = sec.nextElementSibling; var any = [].some.call(g.children, function (b) { return b.style.display !== 'none'; }); sec.style.display = g.style.display = any ? '' : 'none'; }); });
+      setTimeout(function () { srch.focus(); }, 30);
+    }
+    o.querySelectorAll('.qty button').forEach(function (b) { b.onclick = function () { ownQty = +b.dataset.q; o.querySelectorAll('.qty button').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
+    o.querySelectorAll('.it').forEach(function (b) { b.onclick = function () { runCmd('/give ' + b.dataset.id + ' ' + ownQty); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }; });
+  };
+  U.closeOwner = function () { var o = $('own'); o.classList.add('hidden'); o.innerHTML = ''; U.typing = false; U.ownOpen = false; };
 
   // ---------- leaderboards ----------
   U.boardPanel = function (b) {
