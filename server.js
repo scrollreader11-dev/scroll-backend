@@ -2091,7 +2091,9 @@ async function proxyUpstream(req, res) {
   // Static copy on disk from an earlier load: serve it like a local file.
   const diskOk = isCacheable && !req.url.startsWith('/imgx/');
   if (diskOk) {
-    const d = await gcGet(key);
+    let d = await gcGet(key);
+    if (d && /text\/html/i.test(d.ctype) && /\.(js|mjs|json|wasm|data|unityweb|swf|pck)(?:[?#]|$)/i.test(req.url)) d = null;
+    if (d && /\.wasm(?:[?#]|$)/i.test(req.url)) d.ctype = 'application/wasm';
     if (d) {
       if (jsdBlocked.size && /html|javascript/.test(d.ctype) && d.body.length < 8e6) { const t2 = d.body.toString('utf8'), r2 = rewriteBlockedCdn(t2); if (r2 !== t2) d.body = Buffer.from(r2); }
       if (d.body.length <= CACHE_MAX_ITEM) cachePut(key, 200, d.ctype, d.body);
@@ -2196,6 +2198,17 @@ async function proxyUpstream(req, res) {
     if ((up.status === 403 || up.status === 404) && HELPER_STUB.test(req.url.split('?')[0])) { finishInflight(null); res.writeHead(200, { 'Content-Type': 'application/javascript', 'Cache-Control': 'public, max-age=86400' }); res.end('/* not needed on ScrollHub */'); return; }
     if (up.status === 403) { finishInflight(null); res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
     let ctype = up.headers.get('content-type') || 'application/octet-stream';
+    // A missing script or data file sometimes comes back as a 200 HTML page
+    // (the host's "not found" page). The browser then fails with
+    // "Unexpected token '<'". Answer 404 instead, and never save it.
+    const extU = (req.url.split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1];
+    const extL = extU ? extU.toLowerCase() : '';
+    if (/^(js|mjs|json|wasm|data|unityweb|swf|pck)$/.test(extL) && /text\/html/i.test(ctype)) {
+      finishInflight(null);
+      if (/^(js|mjs)$/.test(extL) && HELPER_STUB.test(req.url.split('?')[0])) { res.writeHead(200, { 'Content-Type': 'application/javascript' }); res.end('/* not needed on ScrollHub */'); return; }
+      res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return;
+    }
+    if (extL && CT_BY_EXT[extL] && (extL === 'wasm' || /text\/plain|octet-stream|^$/i.test(ctype)) && !/^(html|htm)$/.test(extL)) ctype = CT_BY_EXT[extL];
     // Some upstream hosts serve .html files with text/plain which causes the
     // browser to display raw source instead of running the game. Force the
     // correct type whenever the path ends with .html.

@@ -47,7 +47,8 @@ async function checkGame(g) {
   const pageErrs = [];
   page.on('pageerror', (e) => { errs.push(String(e.message || e).slice(0, 160)); pageErrs.push(String(e.message || e).slice(0, 160)); });
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
-  const NOISE = /wsrv\.nl|google-analytics|analytics\.google|googletagmanager|googlesyndication|doubleclick|imasdk|vntsm|\/api\/school|adsbygoogle|pagead/;
+  const NOISE = /wsrv\.nl|google-analytics|analytics\.google|googletagmanager|googlesyndication|doubleclick|imasdk|vntsm|\/api\/school|adsbygoogle|pagead|mochibot|cpmstar|ngfiles\.com|spilcloud|spilgames|kongregate|poki\.com|poki\.io|adinplay|arc\.io|google\.com\/measurement|cloudflareinsights|crazygames\.com\/sdk|gamedistribution|\/sitelock\.js/;
+  page.on('response', (r) => { try { if (r.request().resourceType() === 'script' && r.status() < 400 && /text\/html/i.test(r.headers()['content-type'] || '')) fails.push('HTML-AS-SCRIPT ' + r.url().replace(SITE, '').slice(0, 140)); } catch (e) {} });
   page.on('response', (r) => { const s = r.status(); if (s >= 400 && !NOISE.test(r.url())) fails.push(s + ' ' + r.url().replace(SITE, '').slice(0, 140)); });
   page.on('requestfailed', (r) => { if (!NOISE.test(r.url())) fails.push('ERR ' + (r.failure() && r.failure().errorText) + ' ' + r.url().replace(SITE, '').slice(0, 120)); });
   page.on('dialog', (d) => d.dismiss().catch(() => {}));
