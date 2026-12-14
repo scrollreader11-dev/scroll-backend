@@ -7,7 +7,7 @@ import fs from 'node:fs';
 
 const SITE = (process.env.SITE || '').replace(/\/$/, '');
 const SHARD = Number(process.env.SHARD || 0), SHARDS = Number(process.env.SHARDS || 1);
-const WAIT = Number(process.env.WAIT_MS || 14000);
+const WAIT = Number(process.env.WAIT_MS || 10000);
 const LIMIT = Number(process.env.LIMIT || 0);
 if (!SITE) { console.error('set SITE'); process.exit(1); }
 fs.mkdirSync('out/shots', { recursive: true });
