@@ -16,6 +16,8 @@
 <iframe id="frame" allowfullscreen allow="autoplay; fullscreen *"></iframe>
 <div id="err"></div>
 <script>
+// Some copied games call window.parent.maeExportApis_() (a Google Sites hook). Nothing to do here.
+window.maeExportApis_ = function () {};
 (async () => {
   const params = new URLSearchParams(location.search);
   const url = params.get('url');
@@ -81,6 +83,8 @@
       const htmlStart = text.search(/<!DOCTYPE\s+html|<html[\s>]/i);
       if (htmlStart >= 0) {
         html = text.slice(htmlStart);
+      } else if (/<(script|body|div|canvas|module)[\s>]/i.test(text)) {
+        html = text;   // a page with no <html> tag (Google Sites exports start with <module>): render it like any other
       } else {
         document.getElementById('frame').src = proxyUrl(url);
         return;
@@ -152,6 +156,20 @@ window.addEventListener('load', async () => {
       return cdnProxyBase + host + path + sep + '_pv=2';
     }
   );
+
+  // Games copied from Google Sites expect Google's gadget code and a real page address.
+  // In a blob frame "new URL('x', location)" fails (Invalid URL), so resolve against the
+  // game's own address instead, and give them harmless stand-ins for gadgets.* .
+  {
+    const bm = html.match(/<base[^>]+href=["']([^"']+)["']/i);
+    const realBase = bm ? bm[1] : url;
+    const shim = '\x3cscript>(function(){var B=' + JSON.stringify(realBase) + ';var U=window.URL;' +
+      'function P(u,b){if(b===undefined){try{return new U(u)}catch(e){return new U(u,B)}}var s=String(b&&b.href||b);if(/^(blob:|about:|null)/.test(s))b=B;return new U(u,b)}' +
+      'P.prototype=U.prototype;["createObjectURL","revokeObjectURL","canParse","parse"].forEach(function(k){if(U[k])P[k]=U[k].bind(U)});try{window.URL=P}catch(e){}' +
+      'var noop=function(){};window.gadgets=window.gadgets||{util:{getUrlParameters:function(){return{exp_rpc_js:1}},registerOnLoadHandler:function(f){try{f()}catch(e){}}},rpc:{setRelayUrl:noop,register:noop,call:noop},window:{adjustHeight:noop}};' +
+      '})();\x3c/script>';
+    html = html.replace(/^(\s*<!doctype[^>]*>)?/i, (m) => (m || '') + shim);   // first thing in the page, before any of its own scripts
+  }
 
   // Render via blob so MIME type is always text/html regardless of CDN headers.
   try {

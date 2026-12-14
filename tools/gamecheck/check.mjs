@@ -1,5 +1,5 @@
 // Game photographer: opens every game on the live site in a real browser, waits for it
-// run after the CDN length fix (989d450)
+// rerun after the gadget.html shims (Google Sites games)
 // to load, takes a small photo, and notes errors. Results go to out/<shard>.json + out/shots/.
 // Run: SITE=http://your-site SHARD=0 SHARDS=8 node check.mjs
 import { chromium } from 'playwright';
