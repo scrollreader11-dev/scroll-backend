@@ -1745,6 +1745,12 @@ function serveCached(res, e) {
 // briefly so we don't refetch on every page load.
 let collectionCache = { data: null, ts: 0, source: '', ubg: 0 };
 const directHosts = new Set(); let allCatalogGames = [];
+// PeteZah's own games live in a public GitHub repo (PeteZah-Games/Games-lib).
+// Load those files straight from GitHub so the games keep working even when
+// PeteZah's site blocks or drops this server.
+let GAMESLIB = new Set();
+try { GAMESLIB = new Set(JSON.parse(nfs.readFileSync(join(process.cwd(), 'gameslib.json'), 'utf8'))); } catch (e) {}
+const GAMESLIB_RAW = 'https://raw.githubusercontent.com/PeteZah-Games/Games-lib/main/';
 function noteDirectHosts(games) { for (const g of games || []) { const u = String(g && g.url || ''); const i = u.indexOf('/!!/'); if (i < 0) continue; try { directHosts.add(new URL(decodeURIComponent(u.slice(i + 4))).hostname); } catch (e) {} } }
 try { const bd = JSON.parse(nfs.readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'dist/storage/data/collection.json'), 'utf8')); noteDirectHosts(Array.isArray(bd) ? bd : bd.games); } catch (e) {}
 function countGames(txt) { try { const d = JSON.parse(txt); const g = Array.isArray(d) ? d : (d.games || []); return g.length; } catch (e) { return -1; } }
@@ -2128,6 +2134,8 @@ async function proxyUpstream(req, res) {
     try { host = new URL(raw).hostname; } catch (e) {}
     if (host && directHosts.has(host)) targets = [raw, UPSTREAM + req.url];
   }
+  { const m = req.url.split('?')[0].match(/^\/storage\/ag\/[a-z0-9_-]+\/([^/]+)\/(.+)$/i);
+    if (!targets && m && GAMESLIB.has(decodeURIComponent(m[1]))) targets = [GAMESLIB_RAW + m[1] + '/' + m[2], target]; }
   if (!targets) targets = [target];
   const headers = {
     'user-agent': req.headers['user-agent'] || 'Mozilla/5.0',
