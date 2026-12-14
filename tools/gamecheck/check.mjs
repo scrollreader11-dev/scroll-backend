@@ -28,6 +28,8 @@ let games = all.map((g, i) => ({ ...g, i })).filter((g) => g.i % SHARDS === SHAR
 if (LIMIT) games = games.slice(0, LIMIT);
 console.log(`shard ${SHARD}/${SHARDS}: ${games.length} of ${all.length} games`);
 
+// never let one game hang the whole run
+const within = (p, ms, fallback) => Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms))]);
 function stats(buf) {
   const png = PNG.sync.read(buf); const d = png.data; let n = 0, sum = 0, sum2 = 0; const cols = new Set();
   for (let i = 0; i < d.length; i += 4 * 7) { const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; sum += l; sum2 += l * l; n++; cols.add((d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4)); }
@@ -38,11 +40,12 @@ function stats(buf) {
 const browser = await chromium.launch({ channel: 'chromium', args: ['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
 { const p0 = await browser.newPage(); console.log('webgl:', await p0.evaluate(() => { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); })); await p0.close(); }
 const results = [];
-for (const g of games) {
+async function checkGame(g) {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 600 } });
   const page = await ctx.newPage();
   const errs = [], fails = [];
-  page.on('pageerror', (e) => errs.push(String(e.message || e).slice(0, 160)));
+  const pageErrs = [];
+  page.on('pageerror', (e) => { errs.push(String(e.message || e).slice(0, 160)); pageErrs.push(String(e.message || e).slice(0, 160)); });
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
   const NOISE = /wsrv\.nl|google-analytics|analytics\.google|googletagmanager|googlesyndication|doubleclick|imasdk|vntsm|\/api\/school|adsbygoogle|pagead/;
   page.on('response', (r) => { const s = r.status(); if (s >= 400 && !NOISE.test(r.url())) fails.push(s + ' ' + r.url().replace(SITE, '').slice(0, 140)); });
@@ -53,11 +56,11 @@ for (const g of games) {
   catch (e) { nav = String(e.message || e).split('\n')[0].slice(0, 120); }
   await page.waitForTimeout(WAIT);
   // many games wait for a click: click the middle once, then give it a moment
-  try { await page.mouse.click(480, 300); } catch (e) {}
+  try { await within(page.mouse.click(480, 300), 3000); } catch (e) {}
   await page.waitForTimeout(2500);
   // read the visible text of the page and its frames, to catch games showing an error message
   let text = '';
-  for (const fr of page.frames()) { try { text += ' ' + (await fr.evaluate(() => (document.body && document.body.innerText || '').slice(0, 400))); } catch (e) {} if (text.length > 1500) break; }
+  for (const fr of page.frames().slice(0, 6)) { try { text += ' ' + (await within(fr.evaluate(() => (document.body && document.body.innerText || '').slice(0, 400)), 3000, '')); } catch (e) {} if (text.length > 1500) break; }
   text = text.replace(/\s+/g, ' ').trim().slice(0, 600);
   let st = { mean: 0, std: 0, colors: 0 }, shot = '';
   try {
@@ -68,10 +71,16 @@ for (const g of games) {
   } catch (e) { nav = nav || 'screenshot failed'; }
   const ERRTXT = /could not start|something went wrong|ruffle failed|404 not found|^not found|page not found|failed to load|unexpected token|this game (?:is|has) (?:missing|a bad)|cannot (?:get|load)|application error|refused to connect|is blocked/i;
   const r = { i: g.i, title: g.title, url: g.url, status, nav, text: text.slice(0, 200), ms: Date.now() - t0, ...st, errs: errs.slice(0, 6), errCount: errs.length, fails: fails.slice(0, 8), failCount: fails.length, shot };
-  r.verdict = nav ? 'no-load' : ERRTXT.test(text) ? 'error-text' : st.colors < 6 || st.std < 4 ? 'blank' : r.failCount > 10 && st.colors < 40 ? 'missing-files' : 'ok';
+  r.pageErrors = pageErrs.slice(0, 4); r.gameFileFails = fails.filter((f) => /\.(js|mjs|wasm|data|unityweb|json|swf|pck|bin|br|gz)(\?|\s|$)|\.(?:js|wasm|data)\.part\d/i.test(f)).slice(0, 6);
+  r.verdict = nav ? 'no-load' : ERRTXT.test(text) ? 'error-text' : st.colors < 6 || st.std < 4 ? 'blank' : r.gameFileFails.length ? 'missing-files' : pageErrs.length ? 'script-error' : 'ok';
   results.push(r);
   console.log(`${g.i} ${r.verdict} ${g.title} (${st.colors} colors, ${r.errCount} errors, ${r.failCount} failed files)`);
-  await ctx.close().catch(() => {});
+  await within(ctx.close().catch(() => {}), 8000);
+}
+for (const g of games) {
+  const n0 = results.length;
+  await within(checkGame(g).catch((e) => console.log('check error', g.i, e.message)), 75000);
+  if (results.length === n0) { results.push({ i: g.i, title: g.title, url: g.url, status: 0, nav: 'stuck for 75s', text: '', errs: [], errCount: 0, fails: [], failCount: 0, shot: '', verdict: 'no-load' }); console.log(`${g.i} stuck ${g.title}`); }
   if (results.length % 20 === 0) fs.writeFileSync(`out/${SHARD}.json`, JSON.stringify(results));
 }
 fs.writeFileSync(`out/${SHARD}.json`, JSON.stringify(results));
