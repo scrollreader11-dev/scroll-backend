@@ -1,0 +1,22 @@
+== version
+{"commit":"31d76e0","startedAt":"2026-12-14T14:34:55.938Z"}
+== https://gospel.newcovenant-teaching.org/resources/semag/brotatodlc/index.html
+code=522 type=text/plain; charset=UTF-8 size=16 time=19.455590
+server: cloudflare
+error code: 522 
+
+== http://ec2-18-188-131-233.us-east-2.compute.amazonaws.com/!!/https://gospel.newcovenant-teaching.org/resources/semag/brotatodlc/index.html
+curl: (28) Operation timed out after 40002 milliseconds with 0 bytes received
+code=000 type= size=0 time=40.002565
+curl failed
+error code: 522 
+
+== http://ec2-18-188-131-233.us-east-2.compute.amazonaws.com/iframe.html?url=/!!/https://gospel.newcovenant-teaching.org/resources/semag/brotatodlc/index.html
+code=200 type=text/html;charset=utf-8 size=1283 time=0.168966
+<!doctype html> <html lang="en"> <head> <script src="/school-guard.js?v=4"></script> <meta charset="utf-8" /> <meta name="viewport" content="width=device-width, initial-scale=1" /> <title>ScrollHub</title> <style>   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }   iframe { border: 0; width: 100%; height: 100%; display: block; }   .msg { color: #fff; font-family: system-ui, sans-serif; padding: 24px; } </style> </head> <body> <script src="/sh-loader.js?v=3"></script> <script> (function () {   var p = new URLSearchParams(location.search);   var url = p.get('url') || 
+
+== https://petezahgames.com/!!/https://gospel.newcovenant-teaching.org/resources/semag/brotatodlc/index.html
+code=503 type=text/plain; charset=utf-8 size=57 time=5.256297
+server: nginx
+proxy capacity is temporarily exhausted... /ᐠ - ˕ -マ
+
