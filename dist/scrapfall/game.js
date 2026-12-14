@@ -268,6 +268,11 @@
 
   // ---------- input ----------
   var selfEnt = { id: 0, swing: 0, walk: 0 }, kick = 0;
+  // A computer with a touch screen can look like a tablet: the moment you use the
+  // keyboard or a real mouse, switch to keyboard-and-mouse controls.
+  function toPcMode() { if (!G.touch) return; G.touch = false; try { $('touch').classList.add('hidden'); } catch (e) {} U.toast('Keyboard and mouse controls on'); }
+  addEventListener('keydown', function (e) { if (G.touch && /^(Key[WASDE]|Arrow|Space|Digit)/.test(e.code)) toPcMode(); }, true);
+  addEventListener('pointerdown', function (e) { if (G.touch && e.pointerType === 'mouse') toPcMode(); }, true);
   addEventListener('keydown', function (e) {
     audioInit();
     if (!started) return;

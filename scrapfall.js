@@ -956,14 +956,14 @@ function leaveTeam(p) {
 }
 
 // ---------------- electricity: solar panels charge batteries, batteries power lights and electric doors ----------------
-const BATT_CAP = 2000, WIRE = 7 * T;
+const BATT_CAP = 6000, WIRE = 7 * T;
 function nearestBattery(x, y, needCharge) { let best = null, bd = WIRE * WIRE; for (const d of depsNear(x, y, WIRE)) { if (d.type !== 'battery' || (needCharge && !(d.ch > 0))) continue; const q = dist2(d.x, d.y, x, y); if (q < bd) { bd = q; best = d; } } return best; }
 function tickPower(t) {
   const sun = isNight(t) ? 0 : 1, night = !sun;
   for (const d of W.deps.values()) if (d.type === 'solar' && sun) { const b = nearestBattery(d.x, d.y, false); if (b) b.ch = Math.min(BATT_CAP, (b.ch || 0) + 12); }
   for (const d of W.deps.values()) if (d.type === 'lamp') {
     const b = nearestBattery(d.x, d.y, true), on = !!(b && night);
-    if (on) b.ch = Math.max(0, b.ch - 0.6);
+    if (on) b.ch = Math.max(0, b.ch - 0.2);
     if (!!d.on !== on) { d.on = on; updDep(d); }
   }
   edoors = [];
@@ -971,7 +971,7 @@ function tickPower(t) {
     const door = b[dk]; if (!door || door.type !== 'electric') continue;
     edoors.push([b, dk]);
     const bat = nearestBattery(b.x * T + T / 2, b.y * T + T / 2, true), pw = !!bat;
-    if (bat) bat.ch = Math.max(0, bat.ch - 0.3);
+    if (bat) bat.ch = Math.max(0, bat.ch - 0.01);   // standby; each opening costs more (tickAutoDoors)
     if (!!door.pw !== pw) { door.pw = pw; updBlock(b); }
   }
   for (const d of W.deps.values()) if (d.type === 'battery') { const pct = Math.round((d.ch || 0) / BATT_CAP * 100); if (pct !== d.pctSent) { d.pctSent = pct; updDep(d); } }
@@ -987,7 +987,7 @@ function tickAutoDoors() {
       if (q.dead || q.sleep || (q.z || 0) !== z || Math.abs(q.x - cx) > 110 || Math.abs(q.y - cy) > 110) continue;
       if (door.lock ? door.lock.auth.includes(q.cid) : (sameSide(q, door.owner || b.owner) || tcsAt(cx, cy).some((tc) => tc.auth.includes(q.cid)))) { want = true; break; }
     }
-    if (want && !door.open) { door.open = true; door.autoAt = now(); updBlock(b); fx(cx, cy, 'dopen'); }
+    if (want && !door.open) { door.open = true; door.autoAt = now(); updBlock(b); fx(cx, cy, 'dopen'); const bt = nearestBattery(cx, cy, true); if (bt) bt.ch = Math.max(0, bt.ch - 3); }
     else if (!want && door.open && door.autoAt && now() - door.autoAt > 700 && !playerInCell(b.x, b.y, z)) { door.open = false; door.autoAt = 0; updBlock(b); fx(cx, cy, 'dclose'); }
   }
 }

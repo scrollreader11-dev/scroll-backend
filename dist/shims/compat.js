@@ -31,7 +31,8 @@
   var ua = n.userAgent || '';
   var ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && (n.maxTouchPoints || 0) > 1);
   var coarse = false; try { coarse = w.matchMedia('(pointer: coarse)').matches || w.matchMedia('(any-pointer: coarse)').matches; } catch (e) {}
-  var touch = ipad || /iPhone|iPod|Android/.test(ua) || (coarse && (n.maxTouchPoints || 0) > 0);
+  var primaryCoarse = false; try { primaryCoarse = w.matchMedia('(pointer: coarse)').matches && !w.matchMedia('(hover: hover)').matches; } catch (e) {}
+  var touch = ipad || /iPhone|iPod|Android/.test(ua) || (primaryCoarse && (n.maxTouchPoints || 0) > 0);
   w.SH_IPAD = ipad; w.SH_TOUCH = touch;
   var root = d.documentElement;
   if (touch) root.classList.add('sh-touch');
