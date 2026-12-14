@@ -2063,7 +2063,9 @@ async function cdnProxy(req, res, url, parsed) {
       }
       const ct = fixType(up.headers.get('content-type'));
       if (/text\/html/i.test(ct) && /^(js|mjs|json|wasm|data|unityweb|mp3|ogg|wav|m4a)$/i.test(ext || '')) { try { up.body && up.body.cancel(); } catch (e) {} last = { status: 404, txt: 'not found' }; continue; }
-      const len = Number(up.headers.get('content-length')) || 0;
+      // fetch() unzips gzip/brotli bodies, so the upstream length only fits when nothing was zipped.
+      const enc = up.headers.get('content-encoding');
+      const len = enc && enc !== 'identity' ? 0 : (Number(up.headers.get('content-length')) || 0);
       const hdr = { 'Content-Type': ct, 'Cache-Control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*', 'x-sh-cache': 'miss' };
       if (len) hdr['Content-Length'] = len;
       res.writeHead(200, hdr); started = true;
