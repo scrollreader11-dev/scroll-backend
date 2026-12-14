@@ -904,19 +904,19 @@ async function handleAdmin(req, res, body, who) {
   }
   if (action === 'addgame') {
     const label = String(body.label || '').slice(0, 80).trim();
-    const url = String(body.url || '').slice(0, 500).trim();
-    if (!label || !url) return sendJson(res, 400, { error: 'Label and URL are required' });
+    const url = gameLinkFor(String(body.url || '').slice(0, 500));
+    if (!label || !url) return sendJson(res, 400, { error: 'A game name and a working link are required' });
     const imageUrl = String(body.imageUrl || '').slice(0, 500).trim() || '/storage/images/main/googleforms.jpg';
     const cats = String(body.category || '').slice(0, 40).trim();
     const g = { id: makeGameId(label, url), label, url, imageUrl, categories: cats ? [cats] : [], isGlobal: true };
     admin.customGames = admin.customGames.filter((x) => x.id !== g.id);
-    admin.customGames.unshift(g);
+    admin.customGames.unshift(g); customVer++;
     await saveState();
     return sendJson(res, 200, { ok: true, game: g });
   }
   if (action === 'delgame') {
     const id = String(body.id || '');
-    admin.customGames = admin.customGames.filter((x) => x.id !== id);
+    admin.customGames = admin.customGames.filter((x) => x.id !== id); customVer++;
     await saveState();
     return sendJson(res, 200, { ok: true });
   }
@@ -2002,9 +2002,47 @@ function hubManifest() {
 }
 
 let collectionZ = null;
+// Games the owner added (Admin tools > Custom games) are put at the front of the catalog,
+// so they show in the Games tab, search and the Store like any other game.
+let customVer = 0, mergeMemo = { base: null, ver: -1, txt: null };
+function withCustomGames(txt) {
+  const list = (admin.customGames || []).filter((g) => g && g.url && g.url.charAt(0) === '/');
+  if (!list.length || typeof txt !== 'string') return txt;
+  if (mergeMemo.base === txt && mergeMemo.ver === customVer) return mergeMemo.txt;
+  let out = txt;
+  try { const d = JSON.parse(txt); const arr = Array.isArray(d) ? d : (d.games || []); const urls = new Set(list.map((g) => g.url));
+    const merged = list.map((g) => ({ label: g.label, url: g.url, imageUrl: g.imageUrl, categories: g.categories || [] })).concat(arr.filter((g) => !g || !urls.has(g.url)));
+    out = JSON.stringify(Array.isArray(d) ? merged : { ...d, games: merged }); } catch (e) {}
+  mergeMemo = { base: txt, ver: customVer, txt: out }; return out;
+}
+// Turn whatever link the owner pastes into one ScrollHub can open:
+//   github.com/user/repo[/tree/branch/folder]  -> the repo's files through ScrollHub's CDN cache
+//   raw.githubusercontent / jsDelivr links       -> the same cache
+//   any other site (incl. user.github.io)        -> opened directly in a game frame
+function gameLinkFor(input) {
+  let u = String(input || '').trim(); if (!u) return '';
+  if (u.charAt(0) === '/') return u;
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  let p; try { p = new URL(u); } catch (e) { return ''; }
+  const seg = p.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  const asIndex = (path) => /\.html?$/i.test(path) ? path : (path ? path.replace(/\/$/, '') + '/' : '') + 'index.html';
+  const enc = (path) => path.split('/').map(encodeURIComponent).join('/');
+  if (p.hostname === 'github.com' && seg.length >= 2) {
+    const [user, repo, kind, branch, ...rest] = seg;
+    const ref = (kind === 'tree' || kind === 'blob') && branch ? '@' + branch : '';
+    return '/cdn-proxy/cdn.jsdelivr.net/gh/' + user + '/' + repo.replace(/\.git$/, '') + ref + '/' + enc(asIndex(ref ? rest.join('/') : ''));
+  }
+  if (p.hostname === 'raw.githubusercontent.com' && seg.length >= 3) {
+    const [user, repo, branch, ...rest] = seg; const r = rest[0] === 'refs' && rest[1] === 'heads' ? rest.slice(3) : rest;
+    return '/cdn-proxy/cdn.jsdelivr.net/gh/' + user + '/' + repo + '@' + (rest[0] === 'refs' ? rest[2] : branch) + '/' + enc(asIndex(r.join('/')));
+  }
+  if (p.hostname === 'cdn.jsdelivr.net') return '/cdn-proxy/cdn.jsdelivr.net' + p.pathname + p.search;
+  return '/embed.html#' + p.href;
+}
 async function serveCollection(req, res, debug) {
   const now = Date.now();
   const sendData = (txt, source, ubg) => {
+    txt = withCustomGames(txt);
     if (debug) { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ source, games: countGames(txt), ubgAdded: ubg, cachedAgeSec: Math.round((now - collectionCache.ts) / 1000) })); return; }
     const hdr = { 'content-type': 'application/json', 'cache-control': 'public, max-age=600', 'access-control-allow-origin': '*', 'x-sh-catalog': source, 'vary': 'Accept-Encoding' };
     const ae = String(req.headers['accept-encoding'] || '');
