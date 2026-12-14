@@ -588,7 +588,7 @@
   // ---------- startup ----------
   function startApp(fresh) {
     Hub.loadLib(Hub.me.id); Hub.ready = true; $('#login').hidden = true; Hub.emit('ready');
-    setTimeout(function () { if (window.SHBossIntro) SHBossIntro.maybe(); }, 1400);   // the NEW BOSSES trailer, once per browser
+    setTimeout(function () { var intro = function () { if (window.SHBossIntro) SHBossIntro.maybe(); }; if (Hub.quickSetup) Hub.quickSetup(function () { setTimeout(intro, 400); }); else intro(); }, 900);   // first-time setup, then the NEW BOSSES trailer
     var app = $('#app'); app.classList.add('on'); Hub.renderChrome(); if (!location.hash || location.hash === '#') location.replace('#/home'); Hub.render(false);
     Hub.loadWallet().then(function () { Hub.renderChrome(); }); Hub.loadFriends();
     if (!Hub.lib.checked || Date.now() - Hub.lib.checked > 120000) Hub.checkUpdates(true);

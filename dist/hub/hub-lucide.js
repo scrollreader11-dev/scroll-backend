@@ -112,6 +112,41 @@
     bar.appendChild(h('button', { class: 'lx-all', type: 'button', onclick: function () { Hub.settingsModal && Hub.settingsModal('app'); } }, [icon('settings'), 'All settings']));
     return bar;
   }
+  // ---------------------------------------------------------------- first-time setup
+  // A quick popup right after signing in, once per browser. It has to be answered:
+  // there's no close button, and Save stays off until battery saver is picked.
+  Hub.quickSetup = function (done) {
+    var seen = false; try { seen = localStorage.getItem('sh_setup') === '1'; } catch (e) {}
+    if (seen || document.getElementById('qsetup')) { done && done(); return; }
+    var P = Hub.prefs || {}, pick = { saver: null };
+    var save = h('button', { class: 'qs-save', type: 'button', disabled: 'disabled', text: 'Pick battery saver to continue' });
+    var touch = !!window.SH_TOUCH;
+    var snd = (Hub.sounds || [['off', 'Off']]).filter(function (x) { return x[0] === 'off' || x[0] === 'soft' || x[0] === 'arcade'; });
+    var row = function (title, note, segEl) { return h('div', { class: 'qs-row' }, [h('div', { class: 'qs-l' }, [h('b', { text: title }), h('span', { text: note })]), segEl]); };
+    var box = h('div', { class: 'qs-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'qsT' }, [
+      h('h2', { id: 'qsT', text: 'Set up ScrollHub' }),
+      h('p', { class: 'qs-sub', text: 'Takes ten seconds. You can change any of this later in Settings.' }),
+      row('Battery saver', touch ? 'Recommended on this device. Animations run at 30 fps and a bit softer, so your battery lasts much longer.' : 'Runs animations at 30 fps and a bit softer. Useful on laptops running on battery.',
+        seg('Battery saver', [['1', 'On'], ['0', 'Off']], '', function (v) { pick.saver = v; save.disabled = false; save.textContent = 'Save and start'; })),
+      row('Sounds', 'Clicks and effects around the site.', seg('Sounds', snd, P.sound || 'off', function (v) { Hub.setPref('sound', v); if (v !== 'off' && Hub.sfxPreview) Hub.sfxPreview(v); })),
+      row('Animations', 'Moving backgrounds and effects.', seg('Animations', [['auto', 'On'], ['reduce', 'Off']], P.motion === 'reduce' ? 'reduce' : 'auto', function (v) { Hub.setPref('motion', v); })),
+      row('Home background', 'What plays behind the Home page.', seg('Home background', [['swirl', 'Swirl'], ['still', 'Still'], ['off', 'Off']], P.homeBg || 'swirl', function (v) { Hub.setPref('homeBg', v); })),
+      save
+    ]);
+    var wrap = h('div', { id: 'qsetup', class: 'qs-wrap' }, [box]);
+    document.body.appendChild(wrap);
+    var trap = function (e) { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); } };
+    document.addEventListener('keydown', trap, true);
+    save.addEventListener('click', function () {
+      if (!pick.saver) return;
+      try { localStorage.setItem('sh_setup', '1'); localStorage.setItem('sh_saver', pick.saver); } catch (e) {}
+      document.removeEventListener('keydown', trap, true); wrap.remove();
+      if ((pick.saver === '1') !== !!window.SH_SAVER) { location.reload(); return; }
+      if (typeof applyBg === 'function') try { applyBg(); } catch (e) {}
+      done && done();
+    });
+    setTimeout(function () { var b = box.querySelector('button'); if (b) b.focus(); }, 60);
+  };
   function motionOff() { return (Hub.prefs && Hub.prefs.motion === 'reduce') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
   function applyBg() {
     var mode = (Hub.prefs && Hub.prefs.homeBg) || 'swirl';

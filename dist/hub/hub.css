@@ -1352,3 +1352,16 @@ html.lx .nw-pill { background: rgba(6, 16, 46, .6); border-color: rgba(191, 219,
 html.lx.lx-plain #swirl { display: none; }
 html.lx.lx-plain body { background: radial-gradient(1200px 700px at 50% 20%, #0b2a78, #030817 70%); }
 @media (max-width: 560px) { .lx-set { padding: 8px; gap: 6px; } .lx-sl { padding: 0 4px; } .lx-seg button { padding: 6px 8px; } }
+
+/* first-time setup popup (hub-lucide.js) */
+.qs-wrap { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: rgba(2, 6, 20, .78); overflow-y: auto; }
+.qs-box { width: min(560px, 100%); background: #0b1530; color: #eef3ff; border: 1px solid rgba(120, 160, 255, .28); border-radius: 16px; padding: 24px 22px 20px; box-shadow: 0 24px 70px rgba(0, 0, 0, .55); }
+.qs-box h2 { margin: 0 0 4px; font-size: 22px; }
+.qs-sub { margin: 0 0 16px; color: #a9b8dc; font-size: 14px; }
+.qs-row { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid rgba(120, 160, 255, .14); flex-wrap: wrap; }
+.qs-l { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 220px; }
+.qs-l b { font-size: 15px; } .qs-l span { font-size: 12.5px; color: #a9b8dc; line-height: 1.4; }
+.qs-row .lx-seg .lx-sl { display: none; }
+.qs-save { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 10px; font-weight: 700; font-size: 15px; background: #2f6bff; color: #fff; cursor: pointer; }
+.qs-save:disabled { background: #2a3555; color: #8d9bc0; cursor: default; }
+.qs-save:focus-visible, .qs-row .lx-seg button:focus-visible { outline: 2px solid #9cc0ff; outline-offset: 2px; }
