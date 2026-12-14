@@ -1,0 +1,30 @@
+# Quick network probe for debugging game hosts. Writes probe.txt to the "probe" branch.
+name: Probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/probe.yml']
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe
+        run: |
+          S=http://ec2-18-188-131-233.us-east-2.compute.amazonaws.com
+          G=https://gospel.newcovenant-teaching.org/resources/semag/brotatodlc/index.html
+          {
+            echo "== version"; curl -sS -m 15 $S/api/version; echo
+            for u in "$G" "$S/!!/$G" "$S/iframe.html?url=/!!/$G" "https://petezahgames.com/!!/$G"; do
+              echo "== $u"; curl -sS -m 40 -o body.txt -D hdr.txt -w "code=%{http_code} type=%{content_type} size=%{size_download} time=%{time_total}\n" "$u" || echo "curl failed"
+              grep -i "^location\|^x-sh-cache\|^cf-mitigated\|^server" hdr.txt || true; head -c 600 body.txt | tr '\n' ' '; echo; echo
+            done
+          } > probe.txt 2>&1
+          cat probe.txt
+      - name: Save
+        run: |
+          mkdir out && cp probe.txt out/ && cd out && git init -q && git checkout -q -b probe && git add . && git -c user.name=probe -c user.email=probe@users.noreply.github.com commit -qm probe
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" probe
