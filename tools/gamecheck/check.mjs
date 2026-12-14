@@ -7,11 +7,16 @@ import fs from 'node:fs';
 
 const SITE = (process.env.SITE || '').replace(/\/$/, '');
 const SHARD = Number(process.env.SHARD || 0), SHARDS = Number(process.env.SHARDS || 1);
-const WAIT = Number(process.env.WAIT_MS || 9000);
+const WAIT = Number(process.env.WAIT_MS || 14000);
 const LIMIT = Number(process.env.LIMIT || 0);
 if (!SITE) { console.error('set SITE'); process.exit(1); }
 fs.mkdirSync('out/shots', { recursive: true });
 
+// after a push, wait (up to 12 min) for the site to be running this commit, so we test the new code
+if (process.env.EXPECT_COMMIT) {
+  for (let k = 0; k < 72; k++) { try { const v = await (await fetch(SITE + '/api/version')).json(); if (v.commit && process.env.EXPECT_COMMIT.startsWith(v.commit)) { console.log('site is on', v.commit); break; } } catch (e) {} await new Promise((r) => setTimeout(r, 10000)); }
+  await new Promise((r) => setTimeout(r, 20000)); // let it settle after the restart
+}
 let all = null;
 try { const r = await fetch(SITE + '/api/games/all'); if (r.ok) all = await r.json(); } catch (e) { console.log('site list failed:', e.message); }
 if (!Array.isArray(all) || !all.length) { // older server: use the catalog file in the repo
@@ -29,7 +34,9 @@ function stats(buf) {
   const mean = sum / n; return { mean: Math.round(mean), std: Math.round(Math.sqrt(Math.max(0, sum2 / n - mean * mean))), colors: cols.size };
 }
 
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+// full Chromium in the new headless mode, with software WebGL, so 3D/Unity games can actually draw
+const browser = await chromium.launch({ channel: 'chromium', args: ['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
+{ const p0 = await browser.newPage(); console.log('webgl:', await p0.evaluate(() => { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); })); await p0.close(); }
 const results = [];
 for (const g of games) {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 600 } });
@@ -37,8 +44,9 @@ for (const g of games) {
   const errs = [], fails = [];
   page.on('pageerror', (e) => errs.push(String(e.message || e).slice(0, 160)));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
-  page.on('response', (r) => { const s = r.status(); if (s >= 400) fails.push(s + ' ' + r.url().replace(SITE, '').slice(0, 140)); });
-  page.on('requestfailed', (r) => fails.push('ERR ' + (r.failure() && r.failure().errorText) + ' ' + r.url().replace(SITE, '').slice(0, 120)));
+  const NOISE = /wsrv\.nl|google-analytics|analytics\.google|googletagmanager|googlesyndication|doubleclick|imasdk|vntsm|\/api\/school|adsbygoogle|pagead/;
+  page.on('response', (r) => { const s = r.status(); if (s >= 400 && !NOISE.test(r.url())) fails.push(s + ' ' + r.url().replace(SITE, '').slice(0, 140)); });
+  page.on('requestfailed', (r) => { if (!NOISE.test(r.url())) fails.push('ERR ' + (r.failure() && r.failure().errorText) + ' ' + r.url().replace(SITE, '').slice(0, 120)); });
   page.on('dialog', (d) => d.dismiss().catch(() => {}));
   const t0 = Date.now(); let status = 0, nav = '';
   try { const resp = await page.goto(SITE + g.url, { waitUntil: 'domcontentloaded', timeout: 30000 }); status = resp ? resp.status() : 0; }

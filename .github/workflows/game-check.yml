@@ -12,7 +12,7 @@ on:
     - cron: '17 9 * * *'
   push:
     branches: [main]
-    paths: ['tools/gamecheck/**', '.github/workflows/game-check.yml']
+    paths: ['tools/gamecheck/**', '.github/workflows/game-check.yml', 'gamecache.js']
 permissions:
   contents: write
 concurrency:
@@ -26,17 +26,17 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: { shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
+      matrix: { shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Install browser
         working-directory: tools/gamecheck
-        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium chromium-headless-shell
       - name: Photograph games
         working-directory: tools/gamecheck
-        run: SHARD=${{ matrix.shard }} SHARDS=12 node check.mjs
+        run: EXPECT_COMMIT=${{ github.event_name == 'push' && github.sha || '' }} SHARD=${{ matrix.shard }} SHARDS=16 node check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

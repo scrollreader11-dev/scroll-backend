@@ -2015,6 +2015,60 @@ async function serveCollection(req, res, debug) {
   } catch (e) {}
   res.writeHead(502, { 'content-type': 'text/plain' }); res.end('no catalog');
 }
+// ---- CDN files for games: jsDelivr first, then the same file straight from GitHub ----
+// jsDelivr refuses some GitHub users ("User X is blocked") and files over its size limit; GitHub itself
+// still serves them. Whatever loads is kept on disk, so each file is only fetched once.
+const jsdBlocked = new Set(['genizy', 'reeyuki']);
+function ghRawFor(u) {
+  const m = /^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/]+)\/([^/@]+)(?:@([^/]+))?\/(.*)$/.exec(u);
+  if (!m) return null;
+  return 'https://raw.githubusercontent.com/' + m[1] + '/' + m[2] + '/' + (m[3] || 'HEAD') + '/' + m[4];
+}
+const CT_BY_EXT = { js: 'application/javascript', mjs: 'application/javascript', json: 'application/json', wasm: 'application/wasm', html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', mp4: 'video/mp4', xml: 'text/xml', txt: 'text/plain', data: 'application/octet-stream', unityweb: 'application/octet-stream', swf: 'application/x-shockwave-flash', ttf: 'font/ttf', woff: 'font/woff', woff2: 'font/woff2' };
+async function cdnProxy(req, res, url, parsed) {
+  const raw = url.slice('/cdn-proxy/'.length);
+  const targetUrl = 'https://' + raw + (parsed.search || '');
+  let targetHost = '';
+  try { targetHost = new URL(targetUrl).hostname; } catch (e) {}
+  const CDN_ALLOWLIST = ['cdn.jsdelivr.net', 'raw.githubusercontent.com', 'unpkg.com', 'cdnjs.cloudflare.com'];
+  if (!CDN_ALLOWLIST.includes(targetHost)) { res.writeHead(403, { 'Content-Type': 'text/plain' }); res.end('CDN host not allowed'); return; }
+  const key = '/cdn-proxy/' + raw + (parsed.search || '');
+  const ext = (raw.split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1];
+  const fixType = (ct) => { ct = ct || ''; if ((/text\/plain|octet-stream/.test(ct) || !ct) && ext && CT_BY_EXT[ext.toLowerCase()]) return CT_BY_EXT[ext.toLowerCase()]; return ct || 'application/octet-stream'; };
+  const send = (status, ct, body, src) => { res.writeHead(status, { 'Content-Type': ct, 'Cache-Control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*', 'Content-Length': body.length, 'x-sh-cache': src }); res.end(req.method === 'HEAD' ? undefined : body); };
+  const d = await gcGet(key); if (d) return send(200, fixType(d.ctype), d.body, 'disk');
+  const user = (/^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/]+)\//.exec(targetUrl) || [])[1];
+  const tries = [];
+  const gh = ghRawFor(targetUrl);
+  if (user && jsdBlocked.has(user) && gh) tries.push(gh, targetUrl); else { tries.push(targetUrl); if (gh) tries.push(gh); }
+  let last = null;
+  for (const t of tries) {
+    const ac = new AbortController(); const to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 45000);
+    try {
+      const up = await fetch(t, { headers: { 'user-agent': 'Mozilla/5.0', accept: req.headers['accept'] || '*/*' }, signal: ac.signal });
+      if (!up.ok) {
+        const txt = await up.text().catch(() => '');
+        if (up.status === 403 && user && /is blocked/i.test(txt)) jsdBlocked.add(user);
+        last = { status: up.status, txt }; continue;
+      }
+      const body = Buffer.from(await up.arrayBuffer());
+      const ct = fixType(up.headers.get('content-type'));
+      gcPut(key, ct, body);
+      return send(200, ct, body, 'miss');
+    } catch (e) { last = { status: 502, txt: 'CDN proxy error: ' + (e && e.message) }; }
+    finally { clearTimeout(to); }
+  }
+  res.writeHead(last ? last.status : 502, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); res.end(last ? last.txt.slice(0, 300) : 'not found');
+}
+// Game pages we serve point straight at jsDelivr for users it now refuses; send those through /cdn-proxy/ instead.
+function rewriteBlockedCdn(text) {
+  if (!jsdBlocked.size || text.indexOf('cdn.jsdelivr.net/gh/') < 0) return text;
+  return text.replace(/(https?:)?\/\/cdn\.jsdelivr\.net\/gh\/([A-Za-z0-9_.-]+)\//g, (m, p, u) => (jsdBlocked.has(u) ? '/cdn-proxy/cdn.jsdelivr.net/gh/' + u + '/' : m));
+}
+// Small helper scripts from the sites these games were copied from (site locks, cloakers, ad loaders).
+// They're missing upstream and the games run fine without them, so answer with an empty script instead of a 404.
+const HELPER_STUB = /(?:^|\/)(?:sitelock|cloak|prebid[\d.]*|ads?|adsbygoogle|gamepog\.bundle|main)\.js$/i;
+
 async function proxyUpstream(req, res) {
   res._trafficCat = 'upstream';
   const key = req.url;
@@ -2039,6 +2093,7 @@ async function proxyUpstream(req, res) {
   if (diskOk) {
     const d = await gcGet(key);
     if (d) {
+      if (jsdBlocked.size && /html|javascript/.test(d.ctype) && d.body.length < 8e6) { const t2 = d.body.toString('utf8'), r2 = rewriteBlockedCdn(t2); if (r2 !== t2) d.body = Buffer.from(r2); }
       if (d.body.length <= CACHE_MAX_ITEM) cachePut(key, 200, d.ctype, d.body);
       if (req.method === 'HEAD') { res.writeHead(200, { 'content-type': d.ctype, 'content-length': d.body.length }); res.end(); }
       else { res.writeHead(200, { 'content-type': d.ctype, 'cache-control': cacheControlFor(d.ctype), 'access-control-allow-origin': '*', 'content-length': d.body.length, 'x-sh-cache': 'disk' }); res.end(d.body); }
@@ -2138,6 +2193,7 @@ async function proxyUpstream(req, res) {
       return;
     }
     // Upstream gate answers protected assets with 403 — just a missing asset.
+    if ((up.status === 403 || up.status === 404) && HELPER_STUB.test(req.url.split('?')[0])) { finishInflight(null); res.writeHead(200, { 'Content-Type': 'application/javascript', 'Cache-Control': 'public, max-age=86400' }); res.end('/* not needed on ScrollHub */'); return; }
     if (up.status === 403) { finishInflight(null); res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
     let ctype = up.headers.get('content-type') || 'application/octet-stream';
     // Some upstream hosts serve .html files with text/plain which causes the
@@ -2161,7 +2217,8 @@ async function proxyUpstream(req, res) {
     const sizeOk = !len || Number(len) <= (diskOk ? 40 * 1024 * 1024 : CACHE_MAX_ITEM);
     if (isCacheable && up.status === 200 && sizeOk && up.body) {
       const ab = await up.arrayBuffer();
-      const body = Buffer.from(ab);
+      let body = Buffer.from(ab);
+      if (jsdBlocked.size && /html|javascript/.test(ctype) && body.length < 8e6) { const t2 = body.toString('utf8'), r2 = rewriteBlockedCdn(t2); if (r2 !== t2) body = Buffer.from(r2); }
       if (body.length <= CACHE_MAX_ITEM) cachePut(key, 200, ctype, body);
       if (diskOk && !/text\/html/i.test(ctype) || (diskOk && !/Just a moment\.\.\.|cf-chl|challenge-platform/i.test(body.subarray(0, 4000).toString('utf8')))) gcPut(key, ctype, body);
       finishInflight(body.length <= CACHE_MAX_ITEM ? { status: 200, ctype, body } : null);
@@ -3126,60 +3183,7 @@ const httpServer = createServer(async (req, res) => {
   // CDN proxy — lets gadget.html rewrite game asset URLs so they load
   // through the server instead of directly from jsDelivr (which school
   // networks typically block).  Only CDN domains are allowed.
-  if (url.startsWith('/cdn-proxy/')) {
-    const raw = url.slice('/cdn-proxy/'.length);
-    // Reconstruct full URL — raw is e.g. "cdn.jsdelivr.net/gh/..."
-    const targetUrl = 'https://' + raw + (parsed.search || '');
-    let targetHost = '';
-    try { targetHost = new URL(targetUrl).hostname; } catch (e) {}
-    const CDN_ALLOWLIST = ['cdn.jsdelivr.net', 'raw.githubusercontent.com', 'unpkg.com', 'cdnjs.cloudflare.com'];
-    if (!CDN_ALLOWLIST.includes(targetHost)) {
-      res.writeHead(403, { 'Content-Type': 'text/plain' });
-      res.end('CDN host not allowed');
-      return;
-    }
-    try {
-      const ac = new AbortController();
-      const to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 30000);
-      let upstream;
-      try {
-        upstream = await fetch(targetUrl, {
-          headers: { 'user-agent': 'Mozilla/5.0', 'accept': req.headers['accept'] || '*/*' },
-          signal: ac.signal,
-        });
-      } finally { clearTimeout(to); }
-      let ct = upstream.headers.get('content-type') || 'application/octet-stream';
-      // Some CDNs (e.g. jsDelivr) serve .html files with text/plain; fix that.
-      if ((ct.includes('text/plain') || ct === 'application/octet-stream') && raw.match(/\.html?(\?|$)/i)) {
-        ct = 'text/html; charset=utf-8';
-      }
-      // ⚠️  Do NOT forward Content-Length from the CDN.
-      // Node's fetch() decompresses gzip/br transparently, so the actual body
-      // bytes we stream to the client are larger than the compressed
-      // content-length the CDN sent. Forwarding that value causes browsers to
-      // stop reading after content-length bytes and treat the truncated JS as
-      // complete, producing "SyntaxError: Unexpected end of input".
-      const headers = {
-        'Content-Type': ct,
-        'Cache-Control': 'public, max-age=86400',
-        'Access-Control-Allow-Origin': '*',
-      };
-      res.writeHead(upstream.status, headers);
-      if (!upstream.body) { res.end(); return; }
-      const reader = upstream.body.getReader();
-      const pump = async () => {
-        const { done, value } = await reader.read();
-        if (done) { res.end(); return; }
-        res.write(Buffer.from(value));
-        return pump();
-      };
-      await pump();
-    } catch (e) {
-      if (!res.headersSent) { res.writeHead(502, { 'Content-Type': 'text/plain' }); res.end('CDN proxy error: ' + (e && e.message)); }
-      else res.end();
-    }
-    return;
-  }
+  if (url.startsWith('/cdn-proxy/')) { await cdnProxy(req, res, url, parsed); return; }
 
   // Other unknown API routes 404.
   if (url.startsWith('/api/')) {
