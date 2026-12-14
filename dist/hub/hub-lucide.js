@@ -107,6 +107,7 @@
     var snd = (Hub.sounds || [['off', 'Off']]).filter(function (x) { return x[0] === 'off' || x[0] === 'soft' || x[0] === 'arcade'; });
     bar.appendChild(seg('Sounds', snd, P.sound || 'off', function (v) { Hub.setPref('sound', v); if (v !== 'off' && Hub.sfxPreview) Hub.sfxPreview(v); }));
     bar.appendChild(seg('Size', [['sm', 'S'], ['md', 'M'], ['lg', 'L']], P.size || 'md', function (v) { Hub.setPref('size', v); }));
+    bar.appendChild(seg('Battery saver', [['1', 'On'], ['0', 'Off']], window.SH_SAVER ? '1' : '0', function (v) { try { localStorage.setItem('sh_saver', v); } catch (e) {} if ((v === '1') !== !!window.SH_SAVER) location.reload(); }));
     bar.appendChild(seg('Smooth mode', [['auto', 'Auto'], ['lite', 'On']], P.perf === 'lite' ? 'lite' : 'auto', function (v) { Hub.setPref('perf', v); }));
     bar.appendChild(h('button', { class: 'lx-all', type: 'button', onclick: function () { Hub.settingsModal && Hub.settingsModal('app'); } }, [icon('settings'), 'All settings']));
     return bar;
@@ -189,7 +190,7 @@
   }
   function loop(now) {
     raf = 0; if (!document.documentElement.classList.contains('lx') || document.hidden) return;
-    if (now - last > 40) { last = now; swirlSize(); drawSwirl(now); }
+    if (now - last > (window.SH_SAVER ? 110 : 40)) { last = now; swirlSize(); drawSwirl(now); }
     if (!still) raf = requestAnimationFrame(loop);
   }
   function swirlOn(on) {

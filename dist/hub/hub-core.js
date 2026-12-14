@@ -73,6 +73,7 @@
   Hub.setPref = function (k, v) { Hub.prefs[k] = v; Hub.ls.set('sh_hub_prefs', Hub.prefs); Hub.applyPrefs(); Hub.emit('prefs', k); };
   // Smooth mode on Auto: slower devices (few cores / little memory) or a device that measured itself as slow.
   Hub.slowDevice = function () {
+    if (window.SH_SAVER) return true;
     try { if (localStorage.getItem('sh_perf_slow') === '1') return true; } catch (e) {}
     var n = navigator, cores = n.hardwareConcurrency || 8, mem = n.deviceMemory || 8;
     return (cores <= 4 && mem <= 4) || cores <= 2 || mem <= 2 || !!(n.connection && n.connection.saveData);

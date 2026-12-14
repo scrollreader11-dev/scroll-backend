@@ -16,7 +16,7 @@
   var cam = { x0: 0, y0: 0, x1: 0, y1: 0, z: 1, dpr: 1 };
   // Battery saver: on by default on iPads and phones. Draws at 30 frames a
   // second and at a lower sharpness, which roughly halves the power the game uses.
-  var saver = !!window.SH_TOUCH; try { var sv = localStorage.getItem('sf_saver'); if (sv != null) saver = sv === '1'; } catch (e) {}
+  var saver = !!window.SH_SAVER;
   function dprFor() { var d = window.devicePixelRatio || 1; return saver ? Math.min(1.25, d) : Math.min(2, d); }
   var DPR = dprFor();
 
@@ -436,7 +436,7 @@
   addEventListener('resize', resize); resize();
   function paintSaver() { var b = $('saverBtn'); if (b) { b.style.background = saver ? 'rgba(46,150,90,.85)' : ''; b.textContent = saver ? '🔋 Saver on' : '🔋 Saver'; } }
   (function () { var b = $('saverBtn'); if (!b) return; paintSaver();
-    b.addEventListener('click', function () { saver = !saver; try { localStorage.setItem('sf_saver', saver ? '1' : '0'); } catch (e) {} resize(); paintSaver(); U.toast(saver ? 'Battery saver on: 30 fps, lower sharpness' : 'Battery saver off: full speed and sharpness'); }); })();
+    b.addEventListener('click', function () { saver = !saver; try { localStorage.setItem('sh_saver', saver ? '1' : '0'); } catch (e) {} if (window.SH_SAVER !== saver) { location.reload(); return; } resize(); paintSaver(); U.toast(saver ? 'Battery saver on: 30 fps, lower sharpness' : 'Battery saver off: full speed and sharpness'); }); })();
   function screenToWorld(sx, sy) { return { x: cam.x0 + sx / cam.z, y: cam.y0 + sy / cam.z }; }
 
   // ---------- main loop ----------
@@ -444,7 +444,7 @@
   var nextDraw = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    if (saver) { if (now < nextDraw) return; nextDraw = Math.max(nextDraw + 33.3, now - 10); }
+    if (saver && !window.SH_SAVER_RAF) { if (now < nextDraw) return; nextDraw = Math.max(nextDraw + 33.3, now - 10); }
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!started || !map) return;
     var t = now / 1000, me = G.me;

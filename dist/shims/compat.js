@@ -34,6 +34,27 @@
   var primaryCoarse = false; try { primaryCoarse = w.matchMedia('(pointer: coarse)').matches && !w.matchMedia('(hover: hover)').matches; } catch (e) {}
   var touch = ipad || /iPhone|iPod|Android/.test(ua) || (primaryCoarse && (n.maxTouchPoints || 0) > 0);
   w.SH_IPAD = ipad; w.SH_TOUCH = touch;
+  // Battery saver for the whole site: on by default on iPads and phones, off on
+  // computers. Draws animations at most 30 times a second and at a lower
+  // sharpness, which is most of the power a page uses. Turned off or on in
+  // Settings (stored as sh_saver: '1' on, '0' off).
+  var saver = touch; try { var sv = localStorage.getItem('sh_saver'); if (sv === '1' || sv === '0') saver = sv === '1'; } catch (e) {}
+  w.SH_SAVER = saver;
+  if (saver) {
+    try { var realDpr = w.devicePixelRatio || 1; if (realDpr > 1.25) Object.defineProperty(w, 'devicePixelRatio', { get: function () { return 1.25; }, configurable: true }); } catch (e) {}
+    try {
+      var rr = w.requestAnimationFrame.bind(w), q = new Map(), nid = 0, pend = 0, lastT = 0;
+      var tick = function (t) {
+        pend = 0;
+        if (t - lastT < 30) { pend = rr(tick); return; }
+        lastT = t; var cbs = q; q = new Map();
+        cbs.forEach(function (f) { try { f(t); } catch (e) { setTimeout(function () { throw e; }); } });
+      };
+      w.requestAnimationFrame = function (f) { var i = ++nid; q.set(i, f); if (!pend) pend = rr(tick); return i; };
+      w.cancelAnimationFrame = function (i) { q.delete(i); };
+      w.SH_SAVER_RAF = true;
+    } catch (e) {}
+  }
   var root = d.documentElement;
   if (touch) root.classList.add('sh-touch');
   if (ipad) root.classList.add('sh-ipad');
