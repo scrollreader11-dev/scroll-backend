@@ -73,7 +73,7 @@ async function checkGame(g) {
   const ERRTXT = /could not start|something went wrong|ruffle failed|404 not found|^not found|page not found|failed to load|unexpected token|this game (?:is|has) (?:missing|a bad)|cannot (?:get|load)|application error|refused to connect|is blocked/i;
   const r = { i: g.i, title: g.title, url: g.url, status, nav, text: text.slice(0, 200), ms: Date.now() - t0, ...st, errs: errs.slice(0, 6), errCount: errs.length, fails: fails.slice(0, 8), failCount: fails.length, shot };
   r.pageErrors = pageErrs.slice(0, 4); r.gameFileFails = fails.filter((f) => /\.(js|mjs|wasm|data|unityweb|json|swf|pck|bin|br|gz)(\?|\s|$)|\.(?:js|wasm|data)\.part\d/i.test(f)).slice(0, 6);
-  r.verdict = nav ? 'no-load' : ERRTXT.test(text) ? 'error-text' : st.colors < 6 || st.std < 4 ? 'blank' : r.gameFileFails.length ? 'missing-files' : pageErrs.length ? 'script-error' : 'ok';
+  r.verdict = nav ? 'no-load' : ERRTXT.test(text) ? 'error-text' : st.colors < 6 || st.std < 4 ? 'blank' : r.gameFileFails.length ? 'missing-files' : pageErrs.length ? 'script-error' : /\bloading\b|\b\d{1,3}\s?%|please wait/i.test(text) ? 'stuck-loading' : 'ok';
   results.push(r);
   console.log(`${g.i} ${r.verdict} ${g.title} (${st.colors} colors, ${r.errCount} errors, ${r.failCount} failed files)`);
   await within(ctx.close().catch(() => {}), 8000);
