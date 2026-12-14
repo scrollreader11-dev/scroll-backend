@@ -3,6 +3,14 @@
   'use strict';
   var SF = window.SF, I = SF.ITEMS, R = window.SFR, U = window.SFU, T = SF.TILE;
   var $ = function (id) { return document.getElementById(id); };
+  // Owner events (Double Gather, Airdrop Rain, Zombie Horde, King of the Hill): a tag in the top bar with time left.
+  function paintEv() {
+    var el = $('evTag'); if (!el) return; var e = G.gev;
+    if (!e || e.until < Date.now()) { el.classList.add('hidden'); return; }
+    var s = Math.max(0, Math.round((e.until - Date.now()) / 1000));
+    el.textContent = '🎉 ' + e.name + ' · ' + Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); el.title = e.desc; el.classList.remove('hidden');
+  }
+  setInterval(paintEv, 1000);
   var cv = $('cv'), c = cv.getContext('2d');
   var G = window.SFG = { me: null, open: null, touch: !!window.SH_TOUCH };
   var ws = null, myId = 0, map = null, mons = [], t0 = 0, dayLen = SF.DAY_LEN, connected = false, started = false;
@@ -164,6 +172,7 @@
       case 'pi': info.set(m.id, { nick: m.nick, look: m.look }); var e0 = ents.get(m.id); if (e0) { e0.nick = m.nick; e0.look = m.look; } break;
       case 'open': G.open = m.id == null ? null : m; if (m.id != null && !U.invOpen) U.toggleInv(true); else U.renderCont(); if (m.id == null && U.invOpen) U.renderCont(); break;
       case 'toast': U.toast(m.text); break;
+      case 'gev': G.gev = m.ev; paintEv(); if (m.ev) U.toast('🎉 ' + m.ev.name + ': ' + m.ev.desc); break;
       case 'chat': U.chatLine(m); break;
       case 'tp': self.x = m.x; self.y = m.y; if (m.z != null) self.z = m.z; pending = []; smooth.x = smooth.y = 0; break;
       case 'evt': if (m.kind === 'drop') { evMarks.drop = [m.x, m.y]; U.toast('✈ Supply drop incoming! It\'s marked on your map.'); } else if (m.kind === 'heli') { evMarks.wreck = [m.x, m.y, Date.now() + 10 * 60000]; } break;

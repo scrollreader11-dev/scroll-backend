@@ -7,8 +7,9 @@
   function when(ms) { return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
   K.TABS.push(['news', 'News and updates', 'megaphone', 1, 'Messaging', 'news post update changelog whats new announce patch notes']);
   K.TABS.push(['apps', 'Mod applications', 'user-plus', 1, 'People', 'apply applicants mod moderator recruit applications accept deny']);
+  K.TABS.push(['appeals', 'Appeals and AutoMod', 'shield', 1, 'People', 'appeal appeals automod flagged slur banned muted bad word punishment']);
   K.TABS.push(['errors', 'Browser errors', 'triangle-alert', 0, 'Monitor', 'errors bugs crashes javascript exceptions broken report']);
-  if (K.ACT) { K.ACT.news = ['news']; K.ACT.apps = ['apps']; K.ACT.errors = ['errors']; }
+  if (K.ACT) { K.ACT.news = ['news']; K.ACT.apps = ['apps']; K.ACT.errors = ['errors']; K.ACT.appeals = ['flags']; }
 
   // ---------- News ----------
   P.news = function (host) {
@@ -38,6 +39,37 @@
       });
     }
     load();
+  };
+
+  // ---------- Appeals and AutoMod ----------
+  // Every automatic punishment (slur in casino chat: 15 min ban; in Discord: 25 min mute) and every appealed ban.
+  P.appeals = function (host) {
+    var body = h('div'), filt = 'open'; host.appendChild(body);
+    var SC = { casino: 'Casino chat', discord: 'Discord', ban: 'Staff ban' }, ST = { active: 'Active', appealed: 'Appeal waiting', lifted: 'Lifted', denied: 'Denied' };
+    function paint(r) {
+      Hub.clear(body);
+      if (!r || !r.ok) { body.appendChild(empty('Could not load appeals.')); return; }
+      var waiting = r.items.filter(function (f) { return f.status === 'appealed'; }).length;
+      var chips = h('div', { class: 'adm-row wrap', style: 'gap:6px;margin:0 0 10px' });
+      [['open', 'Waiting (' + waiting + ')'], ['all', 'Everything']].forEach(function (c) { chips.appendChild(btn(c[1], function () { filt = c[0]; paint(r); }, { ghost: filt !== c[0], primary: filt === c[0] })); });
+      body.appendChild(card('Appeals and AutoMod', 'AutoMod bans a player for 15 minutes for a slur in the casino chat and mutes them for 25 minutes in Discord. Staff are never auto-punished. Players appeal from the ban screen or the muted banner; you see what they said next to their appeal.', [chips]));
+      var list = r.items.filter(function (f) { return filt === 'all' || f.status === 'appealed'; });
+      if (!list.length) { body.appendChild(empty(filt === 'open' ? 'No appeals are waiting.' : 'Nothing flagged yet.')); return; }
+      list.forEach(function (f) {
+        var note = inp('Note for the player (optional)'); note.maxLength = 300; note.value = f.note || '';
+        var badge = h('span', { class: 'adm-badge ' + (f.status === 'appealed' ? 'warn' : f.status === 'lifted' ? 'ok' : f.status === 'denied' ? 'bad' : ''), text: ST[f.status] || f.status });
+        var det = h('details', { class: 'adm-card', style: 'padding:12px 16px' }, [h('summary', { style: 'cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, [h('b', { text: f.user || 'Guest' }), badge, h('span', { class: 'hint', text: (SC[f.scope] || f.scope) + ' · ' + (f.kind === 'mute' ? 'muted' : 'banned') + (f.mins ? ' ' + f.mins + ' min' : '') + ' · ' + when(f.at) })])]);
+        det.appendChild(h('div', { style: 'margin:10px 0 0' }, [h('div', { class: 'hint', text: f.scope === 'ban' ? 'Ban reason' : 'What they said (flagged)' }), h('div', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 10px;border-radius:8px;background:rgba(255,80,100,.08);border:1px solid rgba(255,80,100,.25)', text: f.text })]));
+        if (f.appeal) det.appendChild(h('div', { style: 'margin:10px 0 0' }, [h('div', { class: 'hint', text: 'Their appeal · ' + when(f.appeal.at) }), h('div', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 10px;border-radius:8px;background:rgba(90,160,255,.08);border:1px solid rgba(90,160,255,.25)', text: f.appeal.text })]));
+        if (f.decidedBy) det.appendChild(h('p', { class: 'hint', style: 'margin:8px 0 0', text: (f.status === 'lifted' ? 'Lifted' : 'Denied') + ' by ' + f.decidedBy + (f.note ? ': ' + f.note : '') }));
+        function decide(st) { return function (b) { K.busy(b, post({ action: 'flags.decide', id: f.id, status: st, note: note.value })).then(function (x) { if (x && x.ok) { Hub.toast(st === 'accepted' ? 'Lifted' : 'Denied'); load(); } else toastErr(x); }); }; }
+        if (f.status === 'active' || f.status === 'appealed') det.appendChild(h('div', { style: 'margin-top:12px' }, [field('Note', note), h('div', { class: 'adm-row wrap' }, [btn('Accept and lift', decide('accepted'), { primary: true, icon: 'circle-check' }), btn('Deny', decide('denied'), { ghost: true })])]));
+        else det.appendChild(h('div', { class: 'adm-row wrap', style: 'margin-top:10px' }, [btn('Delete', function () { post({ action: 'flags.delete', id: f.id }).then(load); }, { ghost: true })]));
+        if (f.status === 'appealed') det.open = true; body.appendChild(det);
+      });
+    }
+    function load() { post({ action: 'flags.list' }).then(function (r) { if (alive(host)) paint(r); }); }
+    body.appendChild(loading()); load();
   };
 
   // ---------- Mod applications ----------

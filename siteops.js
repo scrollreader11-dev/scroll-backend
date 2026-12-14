@@ -56,6 +56,7 @@ export function createSiteOps(ctx) {
     ['POST', '/api/social/report', 'report', 8, 600000, 'who', 'You have sent a lot of reports. Give us a little while to read them.'],
     ['POST', '/api/friends/add', 'friend', 30, 600000, 'who', 'Too many friend requests. Try again in a few minutes.'],
     ['POST', '/api/apply', 'apply', 4, 3600000, 'who', 'You already sent an application a moment ago.'],
+    ['POST', '/api/appeal', 'appeal', 6, 3600000, 'ip', 'You have sent a lot of appeals. Wait a little.'],
     ['POST', '/api/client-error', 'cerr', 20, 60000, 'ip', 'Slow down.'],
     ['POST', '/api/push/subscribe', 'psub', 20, 3600000, 'who', 'Too many tries. Wait a little.'],
     ['POST', '/api/auth/recover', 'recover', 30, 600000, 'ip', 'Too many recovery tries. Wait a bit and try again.'],
@@ -128,6 +129,7 @@ export function createSiteOps(ctx) {
       const b = await readBody(req); noteError(b, clientIp(req));
       res.writeHead(204); res.end(); return true;
     }
+    if (url === '/api/appeal') { await handleAppeal(req, res); return true; }
     if (url === '/api/apply' && req.method === 'GET') {
       let me = null; try { me = await resolveSession(req); } catch (e) {}
       const mine = me ? apps().filter((a) => a.user.toLowerCase() === me.username.toLowerCase()).sort((a, b) => b.ts - a.ts)[0] : null;
@@ -162,6 +164,71 @@ export function createSiteOps(ctx) {
     return false;
   }
 
+  // ------------------------------------------------------------ auto-moderation flags and appeals
+  // Every automatic punishment (and every staff ban someone appeals) is a "flag": what they said,
+  // where, the punishment, and their appeal. The owner reads them in Admin tools > Appeals.
+  const flags = () => (st().flags = Array.isArray(st().flags) ? st().flags : []);
+  const fid = () => 'f' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36);
+  const tok = () => Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12);
+  function keepFlags() { const l = flags(); if (l.length > 400) l.splice(400); }
+  async function flag(rec) {
+    try {
+      const now = Date.now(), scope = rec.scope === 'discord' ? 'discord' : 'casino';
+      let user = String(rec.user || '').slice(0, 40), guest = true;
+      if (user && ctx.accountByName) { const a = await ctx.accountByName(user).catch(() => null); if (a && (!rec.cid || !a.id || a.id === rec.cid || scope === 'discord')) { user = a.username; guest = false; } }
+      if (!guest && ctx.roleForName && await ctx.roleForName(user)) return;          // staff are never auto-punished
+      const mins = scope === 'discord' ? 25 : 15, until = rec.until || now + mins * 60000;
+      const f = { id: fid(), token: tok(), scope, kind: scope === 'discord' ? 'mute' : 'ban', user, uid: String(rec.uid || rec.cid || ''), ip: String(rec.ip || ''), guest, text: clean(rec.text, 300), at: now, until, mins, status: 'active', appeal: null, note: '', by: 'AutoMod' };
+      if (scope === 'casino') {
+        const reason = 'Blocked word in the casino chat (' + mins + ' min)';
+        if (!guest && ctx.setAccountBan) await ctx.setAccountBan(user, { until, reason, by: 'AutoMod' });
+        if (rec.cid && ctx.worldKick) { try { ctx.worldKick(rec.cid, mins * 60000); } catch (e) {} }
+        else if (f.ip) { admin.bansByIp[f.ip] = { nickname: user || 'Guest', reason, ts: now, until, flag: f.id }; }
+      }
+      flags().unshift(f); keepFlags();
+      try { logEvent('automod', user || 'Guest', scope + ': ' + f.text.slice(0, 80)); } catch (e) {}
+      alert({ channel: 'reports', text: '🚫 AutoMod: ' + (user || 'a guest') + ' ' + (scope === 'discord' ? 'muted 25 min in Discord' : 'banned 15 min from the casino') + ' for: "' + f.text.slice(0, 120) + '"', topOnly: true });
+      await saveState().catch(() => {});
+    } catch (e) {}
+  }
+  // The appeal handle for someone who is banned right now (the login screen and the guest ban screen use it).
+  function appealFor(match, ban) {
+    const now = Date.now();
+    let f = flags().find((x) => match(x) && (x.status === 'active' || x.status === 'appealed') && (!x.until || x.until > now));
+    if (!f && ban) {   // a staff ban with no flag yet: make one so it can be appealed
+      f = { id: fid(), token: tok(), scope: 'ban', kind: 'ban', user: ban.user || '', uid: '', ip: ban.ip || '', guest: !ban.user, text: clean(ban.reason || 'Banned by staff', 300), at: ban.ts || now, until: ban.until || 0, mins: 0, status: 'active', appeal: null, note: '', by: ban.by || 'staff' };
+      flags().unshift(f); keepFlags(); saveState().catch(() => {});
+    }
+    return f ? { id: f.id, token: f.token, scope: f.scope, text: f.text, until: f.until, appealed: !!f.appeal, status: f.status, note: f.note || '' } : null;
+  }
+  const appealForUser = (username, ban) => appealFor((x) => !x.guest && x.kind === 'ban' && x.user.toLowerCase() === String(username).toLowerCase(), ban && { ...ban, user: username });
+  const appealForIp = (ip, ban) => appealFor((x) => x.guest && x.kind === 'ban' && x.ip === ip, ban && { ...ban, ip });
+  async function lift(f) {
+    if (f.kind === 'mute') { try { ctx.dcUnmute && ctx.dcUnmute(f.uid); } catch (e) {} }
+    else if (f.guest) { if (f.ip && admin.bansByIp[f.ip]) delete admin.bansByIp[f.ip]; }
+    else if (ctx.setAccountBan) await ctx.setAccountBan(f.user, null);
+  }
+  async function handleAppeal(req, res) {
+    const body = req.method === 'POST' ? await readBody(req) : {};
+    let me = null; try { me = await resolveSession(req); } catch (e) {}
+    if (req.method === 'GET') {
+      if (!me) { sendJson(res, 200, { ok: true, items: [] }); return; }
+      const mine = flags().filter((x) => !x.guest && x.user.toLowerCase() === me.username.toLowerCase()).slice(0, 8);
+      sendJson(res, 200, { ok: true, items: mine.map((x) => ({ id: x.id, scope: x.scope, kind: x.kind, text: x.text, at: x.at, until: x.until, status: x.status, appealed: !!x.appeal, note: x.note || '' })) });
+      return;
+    }
+    const f = flags().find((x) => x.id === String(body.id || ''));
+    const okWho = f && ((body.token && body.token === f.token) || (me && !f.guest && f.user.toLowerCase() === me.username.toLowerCase()));
+    if (!okWho) { sendJson(res, 200, { error: 'gone', message: 'That appeal link has expired. Sign in again to see your ban.' }); return; }
+    if (f.appeal) { sendJson(res, 200, { error: 'done', message: 'You already sent an appeal for this. The owner will read it.' }); return; }
+    const text = clean(body.text, 600);
+    if (text.length < 10) { sendJson(res, 200, { error: 'short', message: 'Tell us a bit more (at least 10 characters).' }); return; }
+    f.appeal = { text, at: Date.now() }; f.status = 'appealed';
+    alert({ channel: 'reports', text: '📨 Appeal from ' + (f.user || 'a guest') + ': "' + text.slice(0, 160) + '" (flagged for: "' + f.text.slice(0, 80) + '"). Admin tools > Appeals.', push: true, topOnly: true, title: 'New appeal', body: (f.user || 'A guest') + ' appealed' });
+    await saveState().catch(() => {});
+    sendJson(res, 200, { ok: true });
+  }
+
   // ------------------------------------------------------------ staff actions (called from handleStaff)
   async function staff(action, body, w) {
     const top = w.role === 'owner' || w.role === 'coowner';
@@ -187,6 +254,24 @@ export function createSiteOps(ctx) {
       if (i < 0) return { error: 'gone', message: 'That post is already gone.' };
       audit(w, 'news.delete', l[i].id, l[i].title); l.splice(i, 1); await saveState().catch(() => {}); return { ok: true };
     }
+    if (action === 'flags.list') {
+      if (w.role !== 'owner' && w.role !== 'coowner') return no;
+      return { ok: true, items: flags().slice(0, 200).map((x) => ({ id: x.id, scope: x.scope, kind: x.kind, user: x.user, guest: x.guest, text: x.text, at: x.at, until: x.until, mins: x.mins, status: x.status, appeal: x.appeal, note: x.note, by: x.by, decidedBy: x.decidedBy || '' })) };
+    }
+    if (action === 'flags.decide') {
+      if (w.role !== 'owner' && w.role !== 'coowner') return no;
+      const f = flags().find((x) => x.id === String(body.id));
+      if (!f) return { error: 'gone', message: 'That flag is gone.' };
+      const s2 = body.status === 'accepted' ? 'lifted' : body.status === 'denied' ? 'denied' : null;
+      if (!s2) return { error: 'bad', message: 'Pick accept or deny.' };
+      if (s2 === 'lifted') await lift(f);
+      f.status = s2; f.note = clean(body.note, 300); f.decidedBy = w.username; f.decidedAt = Date.now();
+      audit(w, 'appeal.' + s2, f.user || 'guest', f.text.slice(0, 80)); await saveState().catch(() => {}); return { ok: true };
+    }
+    if (action === 'flags.delete') {
+      if (w.role !== 'owner' && w.role !== 'coowner') return no;
+      const l = flags(), i = l.findIndex((x) => x.id === String(body.id)); if (i >= 0) l.splice(i, 1); await saveState().catch(() => {}); return { ok: true };
+    }
     if (action === 'apps.list') {
       if (!top) return no;
       return { ok: true, open: appsOpen(), questions: APP_QUESTIONS, items: apps().slice().sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || b.ts - a.ts).slice(0, 120) };
@@ -197,6 +282,8 @@ export function createSiteOps(ctx) {
       if (!a) return { error: 'gone', message: 'That application is gone.' };
       const s = ['accepted', 'denied', 'waitlist', 'pending'].includes(body.status) ? body.status : null; if (!s) return { error: 'bad', message: 'Pick a decision.' };
       a.status = s; a.note = clean(body.note, 300); a.by = w.username; a.decidedAt = s === 'pending' ? 0 : Date.now();
+      // Accepting makes them a moderator straight away (never lowers a co-owner or the owner).
+      if (s === 'accepted' && ctx.setRole) { try { const cur = ctx.roleForName ? await ctx.roleForName(a.user) : null; if (!cur) { await ctx.setRole(a.user, 'mod'); a.modded = true; } } catch (e) {} }
       audit(w, 'apps.decide', a.user, s + (a.note ? ': ' + a.note : '')); await saveState().catch(() => {}); return { ok: true };
     }
     if (action === 'apps.delete') {
@@ -206,5 +293,5 @@ export function createSiteOps(ctx) {
     return { error: 'unknown', message: 'Unknown action.' };
   }
 
-  return { guard, handle, staff, newsList, appsOpen };
+  return { guard, handle, staff, newsList, appsOpen, flag, appealForUser, appealForIp };
 }

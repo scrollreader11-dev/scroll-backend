@@ -21,7 +21,7 @@ import sirv from 'sirv';
 import { withCompression } from './staticzip.js';
 import { brotliCompressSync, gzipSync, constants as zconst } from 'node:zlib';
 import { handleSkribblUpgrade } from './skribbl.js';
-import { handleWorldUpgrade, worldOnline, worldTouch } from './casinoworld.js';
+import { handleWorldUpgrade, worldOnline, worldTouch, worldKick } from './casinoworld.js';
 import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
@@ -32,16 +32,16 @@ import { worldIdentity, bwStats, hasProfile, grantPyramid, grantBoss, bossQuests
 import { oldProfileInfo, combineProfiles } from './casino.js';
 setOldAccountHook({ info: oldProfileInfo, combine: combineProfiles });
 import { tableState, tableControl } from './casinotables.js';
-import { setChatCheck, setIpFn, recent as chatRecent } from './chatguard.js';
+import { setChatCheck, setIpFn, recent as chatRecent, setFlagHook, badName } from './chatguard.js';
 import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trustList, isTrusted, questEvent, questsView, questClaim, surveyState, surveySubmit, surveyAdmin, surveySet, subBlockSet, subBlockList, hallSprites, hallMapSubs, subPending, subLatest, subList, subGet, subDecide, tourAdmin, rigList, rigAdd, rigDelete, rigClear, rigToggle, casinoCfgGet, casinoCfgSet, adminPlayerOp, PLAYER_OPS, handleCasino, initCasino, getCosmetics, handleBattleUpgrade, grantCoins, buildAchievements, setGotdOverride, getGotdOverride, createEventCode, listEventCodes, deleteEventCode, grantEveryone, setTourPrizes, endTournamentNow, tournamentState, publicUserCard, coinRank, setProfileImage, setProfileMeta, getProfileMeta, adminStoreList, adminProfile, adminSetCoins, adminGiveItem, adminGiveAllItems, adminTakeItem, adminClearInventory, adminSetField, adminResetProfile, walletCoins, ecoAdmin, grantGold, casinoBackups, casinoRestore, profilesByNick } from './casino.js';
 import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
 import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminMergeInfo, namesById } from './auth.js';
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
-import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans } from './auth.js';
+import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans, setBanAppealFn } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
-import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost } from './discord.js';
+import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost, dcUnmute } from './discord.js';
 await initCasino();
 
 // Keep the server (and the Wisp proxy tunnels) alive no matter what: a single
@@ -375,6 +375,7 @@ const BAD_WORDS = [
   'rape', 'nazi', 'hitler', 'kys', 'pedo',
 ];
 function cleanNick(nick) {
+  if (badName(nick)) return 'Guest' + Math.floor(1000 + Math.random() * 9000);
   const low = nick.toLowerCase().replace(/[^a-z]/g, '');
   for (const w of BAD_WORDS) {
     if (low.includes(w)) return 'Guest' + Math.floor(1000 + Math.random() * 9000);
@@ -384,6 +385,8 @@ function cleanNick(nick) {
 
 // ---- typed chat in the casino and in Games: the shared filter (chatguard.js) asks us about bans, mutes and the word list ----
 setIpFn(clientIp);
+setFlagHook((rec) => { try { siteops.flag(rec); } catch (e) {} });
+setBanAppealFn((username, ban) => { try { return siteops.appealForUser(username, ban); } catch (e) { return null; } });
 setChatCheck((ctx, text) => {
   const gc = admin.settings.gameChat || {};
   if (gc[ctx.scope] === false) return 'Chat is turned off right now.';
@@ -420,7 +423,8 @@ async function handlePresence(req, res) {
   const ban = a ? null : banActive(ip);
   if (ban) {
     players.delete(id);
-    return sendJson(res, 200, { banned: true, reason: ban.reason || '', nickname });
+    let appeal = null; try { appeal = siteops.appealForIp(ip, ban); } catch (e) {}
+    return sendJson(res, 200, { banned: true, reason: ban.reason || '', until: ban.until || 0, appeal, nickname });
   }
   const now = Date.now();
   const existing = players.get(id);
@@ -444,6 +448,8 @@ async function handlePresence(req, res) {
   if (!existing || existing.location === 'Locating…') {
     geoLookup(ip).then((loc) => { const p = players.get(id); if (p) p.location = loc; });
   }
+  const isTop = !!(a && (a.role === 'owner' || (a.username && isOwnerName(a.username))));
+  if (isTop) { delete admin.kicks[id]; delete admin.frozen[id]; }
   const kick = admin.kicks[id];
   if (kick) delete admin.kicks[id];
   const commands = admin.commands[id] || [];
@@ -451,7 +457,7 @@ async function handlePresence(req, res) {
   return sendJson(res, 200, {
     banned: false,
     nickname, // sanitized — client updates its stored nick if it changed
-    maintenance: admin.settings.maintenance,
+    maintenance: admin.settings.maintenance && !(a && (a.role === 'owner' || a.role === 'coowner')),   // maintenance never locks out the owner or co-owners
     redirect: admin.settings.redirect || (admin.settings.schoolMode && String((req._auth && req._auth.username) || '').toLowerCase() !== 'scrollreader11' ? location_school(req) : ''),
     announcement: admin.settings.announcement || '',
     kick: kick || null,
@@ -635,6 +641,13 @@ async function handleAdmin(req, res, body, who) {
     audit(who, action, body.id || body.username || body.channel || '', body.reason || body.text || body.title || '');
   }
 
+  // Nobody can ban, kick, freeze, mute or send commands to the owner (or a co-owner, unless the true owner does it).
+  if (['ban', 'kick', 'freeze', 'mute', 'command', 'sendcommand', 'redirect', 'takeover', 'timeout'].includes(action) && body.on !== false) {
+    const tp = players.get(String(body.id || ''));
+    const tname = tp && tp.account ? tp.nickname : '';
+    const tr = tname ? await roleForName(tname) : null;
+    if (tr === 'owner' || (tr === 'coowner' && who.role !== 'owner')) return sendJson(res, 200, { error: 'fixed', message: 'You can\'t do that to ' + (tr === 'owner' ? 'the owner' : 'a co-owner') + '.' });
+  }
   if (action === 'gamechat.get' || action === 'gamechat.set') {
     if (action === 'gamechat.set') {
       if (who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
@@ -1403,7 +1416,7 @@ async function handleStaff(req, res) {
     return sendJson(res, 200, { ok: true, ...tableState() });
   }
   if (action.startsWith('casino.rig.')) {
-    if (!owner) return needOwner();
+    if (!trueOwner) return sendJson(res, 200, { error: 'owner', message: 'Only the owner can use the luck (rig) panel.' });
     if (action === 'casino.rig.list') return sendJson(res, 200, { ok: true, ...rigList() });
     if (action === 'casino.rig.add') {
       let cid = '', name = '';
@@ -1475,7 +1488,7 @@ async function handleStaff(req, res) {
     }
     return sendJson(res, 200, { ok: true, note: notes[key] || null });
   }
-  if (/^(news|apps|errors)\./.test(action)) return sendJson(res, 200, await siteops.staff(action, body, who));
+  if (/^(news|apps|errors|flags)\./.test(action)) return sendJson(res, 200, await siteops.staff(action, body, who));
   if (action === 'audit.list') { if (!owner) return needOwner(); return sendJson(res, 200, { ok: true, audit: admin.audit.slice(-200).reverse() }); }
 
   // ---- everything below is owner only ----
@@ -2812,7 +2825,7 @@ async function chatChannel(req, res) {
   return sendJson(res, 200, { ok: true, id });
 }
 
-const siteops = createSiteOps({ staffAlert, admin, saveState, resolveSession, sendJson, readBody, clientIp, audit, logEvent, durable: kvEnabled, onlineCount: () => { const now = Date.now(); let n = 0; for (const p of players.values()) if (now - p.lastSeen < PLAYER_TTL) n++; return n; } });
+const siteops = createSiteOps({ setRole, roleForName, accountByName, setAccountBan, dcUnmute, worldKick, staffAlert, admin, saveState, resolveSession, sendJson, readBody, clientIp, audit, logEvent, durable: kvEnabled, onlineCount: () => { const now = Date.now(); let n = 0; for (const p of players.values()) if (now - p.lastSeen < PLAYER_TTL) n++; return n; } });
 
 const httpServer = createServer(async (req, res) => {
  try {
@@ -2835,7 +2848,7 @@ const httpServer = createServer(async (req, res) => {
   if (url.startsWith('/api/') && siteops.guard(req, res, url)) return;
   if (url.startsWith('/api/push/')) { try { req._auth = await resolveSession(req); } catch (e) { req._auth = null; } if (await push.handle(url, req, res)) return; }
   if ((req.method === 'GET' || req.method === 'HEAD') && PAGE_META[url.split('?')[0].replace(/index\.html$/, '')] && sendPageWithMeta(req, res, url.split('?')[0])) return;
-  if (url === '/api/news' || url === '/api/status' || url === '/api/client-error' || url === '/api/apply') { if (await siteops.handle(url, req, res)) return; }
+  if (url === '/api/news' || url === '/api/status' || url === '/api/client-error' || url === '/api/apply' || url === '/api/appeal') { if (await siteops.handle(url, req, res)) return; }
 
   // Auth endpoints (signup/login/logout/me).
   if (url.startsWith('/api/auth/')) { if (await handleAuth(url, req, res)) return; }

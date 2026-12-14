@@ -57,6 +57,7 @@ async function refreshNames() {
   } catch (e) {}
 }
 function nameOf(uid, stored) { return stored || idNames.get(uid) || 'User'; }
+import { badText, reportFlag } from './chatguard.js';
 export async function initDiscord(deps) {
   getCosmetics = deps.getCosmetics || getCosmetics;
   kvGet = deps.kvGet || kvGet;
@@ -289,13 +290,15 @@ const lastSend = new Map();
 function sendBlock(me, cid) {
   const staff = isStaffAuth(me);
   const mu = dc.settings.muted && dc.settings.muted[me.id];
-  if (mu && mu > Date.now() && !staff) return { error: 'muted', message: 'You are muted in the Discord until ' + new Date(mu).toLocaleTimeString() + '.' };
+  if (mu && mu > Date.now() && !staff) return { error: 'muted', until: mu, message: 'You are muted in the Discord for ' + Math.max(1, Math.ceil((mu - Date.now()) / 60000)) + ' more minutes.' };
   const ix = dc.channelIndex[cid], g = ix && dc.guilds[ix.guildId], ch = g && g.channels.find((c) => c.id === cid);
   if (ch && ch.locked && !staff && g.ownerId !== me.id) return { error: 'locked', message: 'This channel is locked.' };
   if (ch && !canTalk(g, ch, me)) return { error: 'no-talk', message: talkLabel(ch) };
   if (ch && ch.slow > 0 && !staff) { const k = me.id + cid, wait = ch.slow * 1000 - (Date.now() - (lastSend.get(k) || 0)); if (wait > 0) return { error: 'slow', message: 'Slow mode is on. Wait ' + Math.ceil(wait / 1000) + 's.' }; lastSend.set(k, Date.now()); }
   return null;
 }
+export function dcUnmute(uid) { if (dc.settings.muted && dc.settings.muted[uid]) { delete dc.settings.muted[uid]; markDirty(); } }
+export function dcMutedUntil(uid) { const u = dc.settings.muted && dc.settings.muted[uid]; return u && u > Date.now() ? u : 0; }
 export function dcAdminState() {
   const s = dc.settings, now = Date.now();
   return { flags: s.flags || {}, maxLen: s.maxLen || 0, muted: Object.keys(s.muted || {}).filter((u) => s.muted[u] > now).length, servers: Object.keys(dc.guilds).length, channels: Object.keys(dc.channelIndex).length, dms: Object.keys(dc.dms).length };
@@ -606,6 +609,12 @@ export async function handleDiscord(url, req, res) {
     if (!canAccessChannel(cid, me.id)) return sendJson(res, 403, { error: 'no-access' });
     const blk = sendBlock(me, cid); if (blk) return sendJson(res, 403, blk);
     const content = clean(b.content, (dc.settings && dc.settings.maxLen) || 2000).trim();
+    // A slur gets an automatic 25-minute mute (staff excepted). The person can appeal from the muted banner.
+    if (content && !isStaffAuth(me) && badText(content)) {
+      const until = Date.now() + 25 * 60000; dc.settings.muted = dc.settings.muted || {}; dc.settings.muted[me.id] = until; markDirty();
+      reportFlag({ scope: 'discord', uid: me.id, user: me.username, text: content, until });
+      return sendJson(res, 403, { error: 'muted', auto: true, until, message: 'That message had a blocked word, so you are muted for 25 minutes. You can appeal.' });
+    }
     const atts = Array.isArray(b.attachments) ? b.attachments : [];
     if (!content && !atts.length) return sendJson(res, 400, { error: 'empty' });
     const pingAll = /(^|\s)@(all|everyone)\b/i.test(content);

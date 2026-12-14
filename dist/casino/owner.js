@@ -53,6 +53,9 @@
       $('owPresets').appendChild(b);
     });
     tablesBuild();
+    // The rig (luck) panel is for the owner only; co-owners keep the live tables.
+    if (S.role !== 'owner') { var hs = [].filter.call(host.querySelectorAll('h3.ow-h'), function (x) { return /Rig a game/.test(x.textContent); })[0];
+      if (hs) { var n = hs; while (n) { var nx = n.nextSibling; n.remove(); n = nx; } } }
     if (SC.staffExtras) SC.staffExtras(host, 'casino-owner', ['casino']);
     $('owMode').onchange = sync; sync();
     $('owAdd').onclick = add;
@@ -148,6 +151,7 @@
       .then(function (x) { b.disabled = false; if (x && x.ok) { take(x); SC.toast('Rig added'); } else err(x); });
   }
   function load() {
+    if (S.role !== 'owner') return;
     staff({ action: 'casino.rig.list' }).then(function (x) {
       if (!x || !x.ok) { err(x); return; }
       var sel = $('owGame'); if (!S.ready) { sel.innerHTML = '<option value="*">All games</option>' + x.games.filter(function (g) { return !SHARED[g[0]]; }).map(function (g) { return '<option value="' + g[0] + '">' + esc(g[1]) + '</option>'; }).join(''); S.ready = true; }

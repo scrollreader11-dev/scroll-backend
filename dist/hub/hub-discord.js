@@ -354,6 +354,7 @@
       }).then(function (r) {
         busy = false; send.disabled = false;
         if (r && r.ok) { ta.value = ''; grow(); S.pending = []; paintPend(); var arr = S.msgs[cid] || (S.msgs[cid] = []); if (!arr.some(function (x) { return x.id === r.message.id; })) { arr.push(r.message); S.rev[cid] = (S.rev[cid] || 0) + 1; } if (cid === S.cid) paintMsgs(true); ta.focus(); }
+        else if (r && r.error === 'muted' && window.SHPunish) { if (r.auto) { ta.value = ''; grow(); } SHPunish.mute({ until: r.until || 0, message: r.auto ? 'That message had a blocked word.' : '' }); }
         else Hub.toast(r && r.message ? r.message : (r && r.error === 'no-access' ? 'You cannot post here' : 'Message not sent'), { bad: true });
       }, function () { busy = false; send.disabled = false; Hub.toast('Image upload failed. Try a smaller picture.', { bad: true }); });
     }

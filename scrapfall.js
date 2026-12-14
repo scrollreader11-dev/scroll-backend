@@ -442,6 +442,7 @@ function onConnect(ws, req) {
   p.sleep = false; p.invDirty = true; p.look = worldLook(id.cid);
   const c = { ws, cid: id.cid, p, owner: OWNERS.has(uname.toLowerCase()), subs: new Set(), inputs: [], fire: false, latch: false, aimD: 200, open: null, chat: {}, lastSnap: 0, seenPlayers: new Set(), tok: 60, tokAt: now() };
   conns.add(c);
+  if (gev) setTimeout(() => send(c, { t: 'gev', ev: evPublic() }), 1500);
   send(c, { t: 'hello', you: p.id, seed: W.seed, t0: W.t0, day: SF.DAY_LEN, wipe: W.wipe, nextWipe: W.nextWipe || nextWipeAfter(now()), owner: c.owner, mons: map.mons, x: p.x, y: p.y });
   sendMe(c, true);
   subscribe(c, true);
@@ -529,8 +530,58 @@ function chat(c, raw, toTeam) {
   const s = JSON.stringify({ t: 'chat', nick: p.nick, text: r.text, team: toTeam ? 1 : 0 });
   for (const o of conns) if (!toTeam || (o.p.team && o.p.team === p.team)) send(o, s);
 }
+// ---------------- owner events: /event <kind> [minutes] ----------------
+// gather: double resources from trees and rocks · drops: a supply drop every 2 minutes · horde: waves of
+// zombies near every player · koth: King of the Hill at the Launch Site (stand inside to score; the winner
+// gets 1,000 scrap) · stop: end it early.
+const EVENTS = {
+  gather: { name: 'Double Gather', desc: 'Trees, rocks and ore give twice as much.' },
+  drops: { name: 'Airdrop Rain', desc: 'A supply drop lands every 2 minutes.' },
+  horde: { name: 'Zombie Horde', desc: 'Waves of zombies hunt every player.' },
+  koth: { name: 'King of the Hill', desc: 'Stand inside the Launch Site to score. Most points wins 1,000 scrap.' },
+};
+let gev = null;   // { kind, name, desc, until, next, score: Map(pid -> pts), names }
+function evPublic() { return gev ? { kind: gev.kind, name: gev.name, desc: gev.desc, until: gev.until } : null; }
+function evSend() { const s = JSON.stringify({ t: 'gev', ev: evPublic() }); for (const o of conns) send(o, s); }
+function startEvent(kind, mins) {
+  if (gev) endEvent(true);
+  const e = EVENTS[kind]; const t = now();
+  gev = { kind, name: e.name, desc: e.desc, until: t + mins * 60000, next: t, score: new Map(), names: new Map() };
+  sysChat('🎉 EVENT: ' + e.name + ' for ' + mins + ' minutes! ' + e.desc);
+  evSend();
+}
+function endEvent(quiet) {
+  if (!gev) return;
+  if (gev.kind === 'koth') {
+    let best = null; for (const [pid, pts] of gev.score) if (!best || pts > best[1]) best = [pid, pts];
+    const wp = best && byPid.get(best[0]);
+    if (wp) { give(wp, 'scrap', 1000); sysChat('👑 ' + (gev.names.get(best[0]) || 'Someone') + ' is King of the Hill with ' + best[1] + ' points and wins 1,000 scrap!'); }
+    else if (!quiet) sysChat('👑 King of the Hill is over. Nobody held the hill.');
+  } else if (!quiet) sysChat('The ' + gev.name + ' event is over.');
+  gev = null; evSend();
+}
+function tickGameEvent(t) {
+  if (!gev) return;
+  if (t > gev.until) return endEvent(false);
+  if (t < gev.next) return;
+  if (gev.kind === 'drops') { if (!plane) startAirdrop(); gev.next = t + 120000; }
+  else if (gev.kind === 'horde') {
+    for (const c of conns) { const p = c.p; if (p.dead || p.sleep || (p.z || 0)) continue; for (let i = 0; i < 4; i++) { const an = rnd() * 6.28, r = 700 + rnd() * 300; addMob('feral', p.x + Math.cos(an) * r, p.y + Math.sin(an) * r); } }
+    gev.next = t + 90000;
+  } else if (gev.kind === 'koth') {
+    const m = map.mons.find((q) => q.kind === 'launch');
+    if (m) for (const c of conns) { const p = c.p; if (p.dead || p.sleep) continue; const tx = p.x / T, ty = p.y / T;
+      if (tx >= m.x && tx <= m.x + m.w && ty >= m.y && ty <= m.y + m.h) { gev.score.set(p.id, (gev.score.get(p.id) || 0) + 1); gev.names.set(p.id, p.nick); give(p, 'scrap', 2); } }
+    gev.next = t + 5000;
+  } else gev.next = t + 60000;
+}
 function ownerCmd(c, text) {
   const [cmd, a, b] = text.split(/\s+/);
+  if (cmd === '/event') {
+    if (a === 'stop' || a === 'end') { if (!gev) return toast(c, 'No event is running.'); endEvent(false); return; }
+    if (!EVENTS[a]) return toast(c, 'Events: /event gather, drops, horde or koth [minutes]. /event stop ends it.');
+    return startEvent(a, clamp(parseInt(b || '20', 10) || 20, 1, 240));
+  }
   if (cmd === '/give' && I[a]) { give(c.p, a, clamp(parseInt(b || '1', 10) || 1, 1, 10000)); return toast(c, 'Gave ' + a); }
   if (cmd === '/wipe' && a === 'yes') { sysChat('The island is being wiped. Fresh start!'); setTimeout(() => wipeScrapfall(), 1500); return; }
   if (cmd === '/nextwipe') return toast(c, 'Next wipe: ' + new Date(W.nextWipe).toUTCString());
@@ -1318,7 +1369,8 @@ function gather(p, n, it) {
   fx(n.x, n.y, 'hitn', n.kind);
   if (!g || !g[0]) return;
   const mult = isTree ? 1 : n.kind === 'metal' ? 0.65 : n.kind === 'sulfur' ? 0.55 : 1;
-  const y = Math.max(g[1] > 0 ? 1 : 0, Math.round(g[1] * GATHER_X * mult * (0.95 + rnd() * 0.1)));
+  const evx = gev && gev.kind === 'gather' ? 2 : 1;
+  const y = Math.max(g[1] > 0 ? 1 : 0, Math.round(g[1] * GATHER_X * mult * evx * (0.95 + rnd() * 0.1)));
   n.left -= g[0];
   if (y > 0) { give(p, inf.res, y); p.lastGather = { id: inf.res, q: y, at: now() }; }
   if (n.left <= 0) {
@@ -1826,6 +1878,7 @@ function tickInner() {
   tickPlane(dt); tickHeli(dt, t); tickBradley(dt, t); tickCargo(dt, t);
   if (tickN % 4 === 0) tickAutoDoors();
   if (tickN % 20 === 0) tickPower(t);
+  if (tickN % 10 === 0) tickGameEvent(t);
   if (tickN % 1200 === 0) measureBases();
   if (tickN % 2 === 0) tickDefences(t);
   if (tickN % 2 === 0) tickNpcs(dt * 2, t);

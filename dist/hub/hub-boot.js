@@ -136,6 +136,7 @@
         Hub.api('/api/auth/enter', { body: { username: u, password: p } }).then(function (r) {
           go.disabled = false;
           if (r && r.ok) { if (r.token) Hub.ls.setRaw('sh_token', r.token); if (Hub.rememberAccount) Hub.rememberAccount(r.username || u); if (r.created && r.recoveryCode) { shownCode = r.recoveryCode; mode = 'code'; build(); } else finish(); }
+          else if (r && r.error === 'banned' && window.SHPunish && r.username) { var ap = r.appeal; SHPunish.show({ kind: 'ban', title: 'This account is banned', reason: r.reason ? 'Reason: ' + r.reason : 'A staff member banned this account.', until: r.until || 0, said: ap && (ap.scope === 'casino' || ap.scope === 'discord') ? ap.text : '', appeal: ap, onDone: function () { SHPunish.hide('ban'); }, button: { text: 'Back to sign in', onClick: function () { SHPunish.hide('ban'); } } }); err2.textContent = (r && r.message) || ''; }
           else err2.textContent = (r && r.message) || (r && r.error === 'network' ? 'Could not reach ScrollHub. Check your connection.' : 'Something went wrong. Try again.');
         });
       });

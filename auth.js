@@ -5,6 +5,7 @@
 // Identity for the rest of the app is derived from the signed session
 // cookie (sh_sid), so sh_cid/sh_nick can no longer be forged.
 // ============================================================
+import { badName } from './chatguard.js';
 import { realIp } from './ip.js';
 import crypto from 'node:crypto';
 import { kvMeter } from './kvguard.js';
@@ -208,6 +209,8 @@ async function loadSession(token) {
   return s;
 }
 
+let banAppealFn = null;
+export function setBanAppealFn(fn) { banAppealFn = fn; }
 function banActive(a) { return !!(a && a.ban && (a.ban.until === 0 || a.ban.until > Date.now())); }
 // Account-level ban (works on offline players). until: ms timestamp, 0 = permanent. Pass null to lift.
 export async function setAccountBan(username, ban) {
@@ -472,6 +475,7 @@ export async function handleAuth(url, req, res) {
     const username = normUser(body.username);
     const password = String(body.password || '');
     if (!USER_RE.test(username)) { sendJson(res, 200, { error: 'bad-username', message: '3–20 letters, numbers or underscores.' }); return true; }
+    if (badName(username)) { sendJson(res, 200, { error: 'bad-username', message: 'That username has a word that is not allowed. Pick another one.' }); return true; }
     if (password.length < 6 || password.length > 100) { sendJson(res, 200, { error: 'bad-password', message: 'Password must be at least 6 characters.' }); return true; }
     const existing = await getAccount(username);
     if (existing) { sendJson(res, 200, { error: 'taken', message: 'That username is taken.' }); return true; }
@@ -515,7 +519,7 @@ export async function handleAuth(url, req, res) {
     if (acct) {
       if (!verifyPassword(acct, password)) { sendJson(res, 200, { error: 'bad-login', message: 'That username is taken and the password is wrong. If it’s yours, try again or reset your password.' }); return true; }
       if (acct.mergedInto) { sendJson(res, 200, { error: 'merged', message: 'This account was merged into ' + acct.mergedInto + '. Sign in as ' + acct.mergedInto + '.' }); return true; }
-      if (banActive(acct)) { catchDevice(acct, req); sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
+      if (banActive(acct)) { catchDevice(acct, req); sendJson(res, 200, { error: 'banned', until: acct.ban.until || 0, reason: acct.ban.reason || '', username: acct.username, appeal: banAppealFn ? banAppealFn(acct.username, { until: acct.ban.until || 0, reason: acct.ban.reason || '', by: acct.ban.by || '', ts: acct.ban.ts || 0 }) : null, message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
       indexName(acct.username);
       acct.lastSeen = Date.now(); putAccount(acct).catch(() => {});
       const token = await createSession(acct);
@@ -523,6 +527,7 @@ export async function handleAuth(url, req, res) {
       return true;
     }
     if (password.length < 6 || password.length > 100) { sendJson(res, 200, { error: 'bad-password', message: 'This is a new account. Pick a password with at least 6 characters.' }); return true; }
+    if (badName(username)) { sendJson(res, 200, { error: 'bad-username', message: 'That username has a word that is not allowed. Pick another one.' }); return true; }
     { const db = deviceBanned(req, true); if (db && !(await roleForName(username))) { sendJson(res, 200, { error: 'banned', message: bannedMsg(db) }); return true; } }
     const made = makeAccount(username, password);
     const recoveryCode = issueRecovery(made);

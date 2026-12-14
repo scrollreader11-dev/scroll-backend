@@ -121,9 +121,8 @@
   function setFrozen(on) {
     if (on) {
       if (!frozenOverlay) {
-        frozenOverlay = fullOverlay('❄ Frozen', 'An administrator has frozen your screen. Please wait…', '#6ea8fe');
-        frozenOverlay.style.cursor = 'not-allowed';
-        document.body.appendChild(frozenOverlay);
+        if (window.SHPunish) { frozenOverlay = SHPunish.show({ kind: 'frozen', title: 'Your screen is frozen', reason: 'A staff member paused ScrollHub for you. It will unfreeze on its own when they let you go.' }); frozenOverlay.style.cursor = 'not-allowed'; }
+        else { frozenOverlay = fullOverlay('❄ Frozen', 'An administrator has frozen your screen. Please wait…', '#6ea8fe'); frozenOverlay.style.cursor = 'not-allowed'; document.body.appendChild(frozenOverlay); }
       }
     } else if (frozenOverlay) { frozenOverlay.remove(); frozenOverlay = null; }
   }
@@ -230,13 +229,14 @@
     if (state.banned) {
       stopped = true;
       var why = state.reason ? ('Reason: ' + state.reason) : 'You have been banned by an administrator.';
-      document.body.appendChild(fullOverlay('Access blocked', why, '#e06a74'));
+      if (window.SHPunish) { var ap = state.appeal; SHPunish.show({ kind: 'ban', title: 'You\'re banned from ScrollHub', reason: why, until: state.until || 0, said: ap && (ap.scope === 'casino' || ap.scope === 'discord') ? ap.text : '', appeal: ap, onDone: function () { location.reload(); } }); }
+      else document.body.appendChild(fullOverlay('Access blocked', why, '#e06a74'));
       return;
     }
     if (state.kick) {
       stopped = true;
-      document.body.appendChild(fullOverlay('Kicked', state.kick.message || 'You have been removed.', '#e0a86a'));
-      setTimeout(function () { try { location.href = 'about:blank'; } catch (e) {} }, 4000);
+      if (window.SHPunish) SHPunish.show({ kind: 'kick', title: 'You were kicked', reason: state.kick.message || 'A staff member removed you from ScrollHub.', until: Date.now() + 8000, onDone: function () { location.reload(); }, button: { text: 'Rejoin now', onClick: function () { location.reload(); } } });
+      else { document.body.appendChild(fullOverlay('Kicked', state.kick.message || 'You have been removed.', '#e0a86a')); setTimeout(function () { try { location.href = 'about:blank'; } catch (e) {} }, 4000); }
       return;
     }
     if (state.redirect) {
@@ -247,8 +247,8 @@
     }
     if (state.maintenance) {
       if (!maintOverlay) {
-        maintOverlay = fullOverlay('Under maintenance', 'ScrollHub is temporarily closed. Check back soon.', '#6ea8fe');
-        document.body.appendChild(maintOverlay);
+        if (window.SHPunish) maintOverlay = SHPunish.show({ kind: 'maint', title: 'Back soon', reason: 'ScrollHub is down for maintenance while we update things. This page opens again by itself when we are done.' });
+        else { maintOverlay = fullOverlay('Under maintenance', 'ScrollHub is temporarily closed. Check back soon.', '#6ea8fe'); document.body.appendChild(maintOverlay); }
       }
     } else if (maintOverlay) { maintOverlay.remove(); maintOverlay = null; }
     setFrozen(!!state.frozen);
