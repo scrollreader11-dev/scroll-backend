@@ -122,15 +122,14 @@
     var save = h('button', { class: 'qs-save', type: 'button', disabled: 'disabled', text: 'Pick battery saver to continue' });
     var touch = !!window.SH_TOUCH;
     var snd = (Hub.sounds || [['off', 'Off']]).filter(function (x) { return x[0] === 'off' || x[0] === 'soft' || x[0] === 'arcade'; });
-    var row = function (title, note, segEl) { return h('div', { class: 'qs-row' }, [h('div', { class: 'qs-l' }, [h('b', { text: title }), h('span', { text: note })]), segEl]); };
+    var row = function (ic, title, note, segEl) { return h('div', { class: 'qs-row' }, [h('div', { class: 'qs-ic' }, icon(ic)), h('div', { class: 'qs-l' }, [h('b', { text: title }), h('span', { text: note })]), segEl]); };
     var box = h('div', { class: 'qs-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'qsT' }, [
-      h('h2', { id: 'qsT', text: 'Set up ScrollHub' }),
-      h('p', { class: 'qs-sub', text: 'Takes ten seconds. You can change any of this later in Settings.' }),
-      row('Battery saver', touch ? 'Recommended on this device. Animations run at 30 fps and a bit softer, so your battery lasts much longer.' : 'Runs animations at 30 fps and a bit softer. Useful on laptops running on battery.',
-        seg('Battery saver', [['1', 'On'], ['0', 'Off']], '', function (v) { pick.saver = v; save.disabled = false; save.textContent = 'Save and start'; })),
-      row('Sounds', 'Clicks and effects around the site.', seg('Sounds', snd, P.sound || 'off', function (v) { Hub.setPref('sound', v); if (v !== 'off' && Hub.sfxPreview) Hub.sfxPreview(v); })),
-      row('Animations', 'Moving backgrounds and effects.', seg('Animations', [['auto', 'On'], ['reduce', 'Off']], P.motion === 'reduce' ? 'reduce' : 'auto', function (v) { Hub.setPref('motion', v); })),
-      row('Home background', 'What plays behind the Home page.', seg('Home background', [['swirl', 'Swirl'], ['still', 'Still'], ['off', 'Off']], P.homeBg || 'swirl', function (v) { Hub.setPref('homeBg', v); })),
+      h('div', { class: 'qs-head' }, [h('img', { class: 'qs-logo', src: '/hub/logo-mark.png', alt: '' }), h('div', {}, [h('h2', { id: 'qsT', text: 'Welcome to ScrollHub' }), h('p', { class: 'qs-sub', text: 'Ten-second setup. Change any of it later in Settings.' })])]),
+      row('zap', 'Battery saver', touch ? 'Recommended on this device. Animations run at 30 fps and a bit softer, so your battery lasts much longer.' : 'Runs animations at 30 fps and a bit softer. Useful on laptops running on battery.',
+        seg('Battery saver', [['1', 'On'], ['0', 'Off']], '', function (v) { pick.saver = v; save.disabled = false; save.textContent = 'Save and start'; box.classList.add('ready'); })),
+      row('volume-2', 'Sounds', 'Clicks and effects around the site.', seg('Sounds', snd, P.sound || 'off', function (v) { Hub.setPref('sound', v); if (v !== 'off' && Hub.sfxPreview) Hub.sfxPreview(v); })),
+      row('sparkles', 'Animations', 'Moving backgrounds and effects.', seg('Animations', [['auto', 'On'], ['reduce', 'Off']], P.motion === 'reduce' ? 'reduce' : 'auto', function (v) { Hub.setPref('motion', v); })),
+      row('palette', 'Home background', 'What plays behind the Home page.', seg('Home background', [['swirl', 'Swirl'], ['still', 'Still'], ['off', 'Off']], P.homeBg || 'swirl', function (v) { Hub.setPref('homeBg', v); })),
       save
     ]);
     var wrap = h('div', { id: 'qsetup', class: 'qs-wrap' }, [box]);
