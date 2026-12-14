@@ -14,7 +14,11 @@
   var look = { x: 0, y: 0 };
   var shake = 0, hurtT = 0, raidMark = null, lastSnapAt = 0, serverOff = 0, rlUntil = 0, rlTotal = 0;
   var cam = { x0: 0, y0: 0, x1: 0, y1: 0, z: 1, dpr: 1 };
-  var DPR = Math.min(2, window.devicePixelRatio || 1);
+  // Battery saver: on by default on iPads and phones. Draws at 30 frames a
+  // second and at a lower sharpness, which roughly halves the power the game uses.
+  var saver = !!window.SH_TOUCH; try { var sv = localStorage.getItem('sf_saver'); if (sv != null) saver = sv === '1'; } catch (e) {}
+  function dprFor() { var d = window.devicePixelRatio || 1; return saver ? Math.min(1.25, d) : Math.min(2, d); }
+  var DPR = dprFor();
 
   // ---------- sound ----------
   var AC = null, buffers = {}, master = null;
@@ -426,16 +430,21 @@
 
   // ---------- camera ----------
   function resize() {
-    DPR = Math.min(2, window.devicePixelRatio || 1);
+    DPR = dprFor();
     cv.width = Math.round(innerWidth * DPR); cv.height = Math.round(innerHeight * DPR);
   }
   addEventListener('resize', resize); resize();
+  function paintSaver() { var b = $('saverBtn'); if (b) { b.style.background = saver ? 'rgba(46,150,90,.85)' : ''; b.textContent = saver ? '🔋 Saver on' : '🔋 Saver'; } }
+  (function () { var b = $('saverBtn'); if (!b) return; paintSaver();
+    b.addEventListener('click', function () { saver = !saver; try { localStorage.setItem('sf_saver', saver ? '1' : '0'); } catch (e) {} resize(); paintSaver(); U.toast(saver ? 'Battery saver on: 30 fps, lower sharpness' : 'Battery saver off: full speed and sharpness'); }); })();
   function screenToWorld(sx, sy) { return { x: cam.x0 + sx / cam.z, y: cam.y0 + sy / cam.z }; }
 
   // ---------- main loop ----------
   var last = performance.now(), inAcc = 0, mmAt = 0, stepAt = 0;
+  var nextDraw = 0;
   function frame(now) {
     requestAnimationFrame(frame);
+    if (saver) { if (now < nextDraw) return; nextDraw = Math.max(nextDraw + 33.3, now - 10); }
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!started || !map) return;
     var t = now / 1000, me = G.me;
