@@ -14,7 +14,19 @@ import fsp from 'node:fs/promises';
 import { join } from 'node:path';
 
 const DIR = process.env.GAME_CACHE_DIR || join(process.cwd(), '.data', 'gcache');
-const MAX_BYTES = (Number(process.env.GAME_CACHE_GB) || 6) * 1e9;
+let MAX_BYTES = (Number(process.env.GAME_CACHE_GB) || 6) * 1e9;
+// Never fill the disk: always leave KEEP_FREE bytes for updates, logs and saves.
+const KEEP_FREE = 2.5e9;
+let lastDiskCheck = 0, diskLow = false;
+async function checkDisk() {
+  if (Date.now() - lastDiskCheck < 30000) return diskLow;
+  lastDiskCheck = Date.now();
+  try { const st = await fsp.statfs(DIR); const free = st.bavail * st.bsize;
+    diskLow = free < KEEP_FREE;
+    if (diskLow) { MAX_BYTES = Math.max(2e8, total - (KEEP_FREE - free) - 2e8); evict(); }
+  } catch (e) {}
+  return diskLow;
+}
 const MAX_ITEM = 90 * 1024 * 1024;
 const index = new Map(); // name -> { size, at }
 let total = 0, ready = false;
@@ -29,7 +41,7 @@ export async function gcInit() {
       try { const st = await fsp.stat(join(DIR, f)); index.set(f.slice(0, -4), { size: st.size, at: st.mtimeMs }); total += st.size; } catch (e) {}
     }
   } catch (e) { console.warn('game cache: disabled (' + (e && e.message) + ')'); return; }
-  ready = true;
+  ready = true; lastDiskCheck = 0; await checkDisk();
   console.log('game cache: ' + index.size + ' files, ' + Math.round(total / 1e6) + ' MB in ' + DIR);
 }
 
@@ -50,6 +62,7 @@ export async function gcPut(key, ctype, body) {
   if (!ready || !body || !body.length || body.length > MAX_ITEM) return;
   const n = nameOf(key);
   if (index.has(n)) return;
+  if (await checkDisk()) return;
   try {
     const tmp = join(DIR, n + '.tmp' + process.pid);
     await fsp.writeFile(join(DIR, n + '.json'), JSON.stringify({ key, ctype, at: Date.now() }));
