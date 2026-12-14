@@ -1724,7 +1724,24 @@ function releaseUpstream() {
 // never surfaces an error; cached only briefly so it refills once upstream is ok.
 const BLANK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 function looksImage(url) { return /\.(png|jpe?g|gif|webp|bmp|svg|ico)(\?|$)/i.test(url); }
+// Game hosts that are down right now (timeouts or 5xx). After 3 failures in 2 minutes a host is
+// skipped for 3 minutes, so one dead host can't tie up every request and slow the whole site.
+const hostTrouble = new Map();   // host -> { fails: [ts], downUntil }
+function hostOf(u) { try { return new URL(u).host; } catch (e) { return ''; } }
+function hostDown(u) { const t = hostTrouble.get(hostOf(u)); return !!(t && t.downUntil > Date.now()); }
+function hostResult(u, ok) {
+  const h = hostOf(u); if (!h) return; const now = Date.now();
+  let t = hostTrouble.get(h); if (!t) { if (ok) return; t = { fails: [], downUntil: 0 }; hostTrouble.set(h, t); }
+  if (ok) { t.fails = []; t.downUntil = 0; return; }
+  t.fails = t.fails.filter((x) => now - x < 120000); t.fails.push(now);
+  if (t.fails.length >= 3) { t.downUntil = now + 180000; t.fails = []; }
+}
+const HOST_DOWN_PAGE = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Game unavailable</title><style>html,body{margin:0;height:100%;background:#0b0f1a;color:#e8eefc;font-family:system-ui,sans-serif;display:grid;place-items:center;text-align:center}div{max-width:420px;padding:24px}h1{font-size:22px;margin:0 0 8px}p{color:#9fb0d0;line-height:1.5;margin:0 0 16px}button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;background:#2f6bff;color:#fff;cursor:pointer}</style><div><h1>This game\'s server is down</h1><p>The website this game comes from isn\'t answering right now. It\'s not your connection. Try again in a few minutes, or pick another game.</p><button onclick="location.reload()">Try again</button></div>';
 function gentleFallback(req, res, url) {
+  if (/text\/html/.test(req.headers['accept'] || '') || /\.html?(?:[?#]|$)/i.test(url)) {
+    res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'retry-after': '60', 'cache-control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : HOST_DOWN_PAGE); return;
+  }
   if (looksImage(url) || /image\//.test(req.headers['accept'] || '')) {
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=15', 'content-length': BLANK_PNG.length });
     res.end(req.method === 'HEAD' ? undefined : BLANK_PNG);
@@ -2238,15 +2255,17 @@ async function proxyUpstream(req, res) {
   // One upstream fetch with a timeout, honoring the global concurrency limit and
   // retrying once on a 429 (after a short wait) before giving up.
   async function fetchOne(tg) {
+    if (hostDown(tg)) return null;
     await acquireUpstream();
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
         const ac = new AbortController();
-        const to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 25000);
+        const to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, tg.startsWith(UPSTREAM) ? 25000 : 12000);
         let up;
         try { up = await fetch(tg, { headers, redirect: 'follow', signal: ac.signal }); }
         catch (e) { up = null; }
         finally { clearTimeout(to); }
+        if (!tg.startsWith(UPSTREAM)) hostResult(tg, !!up && up.status < 500);
         if (!up) return null;
         if (up.status === 429 && attempt === 0) {
           const ra = Number(up.headers.get('retry-after')) || 0;
