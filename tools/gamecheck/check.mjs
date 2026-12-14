@@ -55,6 +55,10 @@ for (const g of games) {
   // many games wait for a click: click the middle once, then give it a moment
   try { await page.mouse.click(480, 300); } catch (e) {}
   await page.waitForTimeout(2500);
+  // read the visible text of the page and its frames, to catch games showing an error message
+  let text = '';
+  for (const fr of page.frames()) { try { text += ' ' + (await fr.evaluate(() => (document.body && document.body.innerText || '').slice(0, 400))); } catch (e) {} if (text.length > 1500) break; }
+  text = text.replace(/\s+/g, ' ').trim().slice(0, 600);
   let st = { mean: 0, std: 0, colors: 0 }, shot = '';
   try {
     const png = await page.screenshot({ type: 'png', timeout: 15000 });
@@ -62,8 +66,9 @@ for (const g of games) {
     shot = `shots/${String(g.i).padStart(4, '0')}.jpg`;
     fs.writeFileSync('out/' + shot, await page.screenshot({ type: 'jpeg', quality: 45, scale: 'css', clip: { x: 0, y: 0, width: 960, height: 600 }, timeout: 15000 }));
   } catch (e) { nav = nav || 'screenshot failed'; }
-  const r = { i: g.i, title: g.title, url: g.url, status, nav, ms: Date.now() - t0, ...st, errs: errs.slice(0, 6), errCount: errs.length, fails: fails.slice(0, 8), failCount: fails.length, shot };
-  r.verdict = nav ? 'no-load' : st.colors < 6 || st.std < 4 ? 'blank' : r.failCount > 10 && st.colors < 40 ? 'missing-files' : 'ok';
+  const ERRTXT = /could not start|something went wrong|ruffle failed|404 not found|^not found|page not found|failed to load|unexpected token|this game (?:is|has) (?:missing|a bad)|cannot (?:get|load)|application error|refused to connect|is blocked/i;
+  const r = { i: g.i, title: g.title, url: g.url, status, nav, text: text.slice(0, 200), ms: Date.now() - t0, ...st, errs: errs.slice(0, 6), errCount: errs.length, fails: fails.slice(0, 8), failCount: fails.length, shot };
+  r.verdict = nav ? 'no-load' : ERRTXT.test(text) ? 'error-text' : st.colors < 6 || st.std < 4 ? 'blank' : r.failCount > 10 && st.colors < 40 ? 'missing-files' : 'ok';
   results.push(r);
   console.log(`${g.i} ${r.verdict} ${g.title} (${st.colors} colors, ${r.errCount} errors, ${r.failCount} failed files)`);
   await ctx.close().catch(() => {});
