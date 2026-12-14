@@ -2049,7 +2049,11 @@ async function cdnProxy(req, res, url, parsed) {
   if (user && jsdBlocked.has(user) && gh) tries.push(gh, targetUrl); else { tries.push(targetUrl); if (gh) tries.push(gh); }
   let last = null;
   for (const t of tries) {
-    const ac = new AbortController(); const to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 45000);
+    // Give up only when the download stalls for 30 s, not after a fixed time, so big
+    // Unity files can finish. Stream them to the player while saving a copy.
+    const ac = new AbortController(); let to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 30000);
+    const poke = () => { clearTimeout(to); to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 30000); };
+    let started = false;
     try {
       const up = await fetch(t, { headers: { 'user-agent': 'Mozilla/5.0', accept: req.headers['accept'] || '*/*' }, signal: ac.signal });
       if (!up.ok) {
@@ -2057,13 +2061,28 @@ async function cdnProxy(req, res, url, parsed) {
         if (up.status === 403 && user && /is blocked/i.test(txt)) jsdBlocked.add(user);
         last = { status: up.status, txt }; continue;
       }
-      const body = Buffer.from(await up.arrayBuffer());
       const ct = fixType(up.headers.get('content-type'));
-      gcPut(key, ct, body);
-      return send(200, ct, body, 'miss');
-    } catch (e) { last = { status: 502, txt: 'CDN proxy error: ' + (e && e.message) }; }
+      if (/text\/html/i.test(ct) && /^(js|mjs|json|wasm|data|unityweb|mp3|ogg|wav|m4a)$/i.test(ext || '')) { try { up.body && up.body.cancel(); } catch (e) {} last = { status: 404, txt: 'not found' }; continue; }
+      const len = Number(up.headers.get('content-length')) || 0;
+      const hdr = { 'Content-Type': ct, 'Cache-Control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*', 'x-sh-cache': 'miss' };
+      if (len) hdr['Content-Length'] = len;
+      res.writeHead(200, hdr); started = true;
+      if (req.method === 'HEAD') { try { up.body && up.body.cancel(); } catch (e) {} res.end(); return; }
+      const parts = []; let got = 0, keep = true;
+      const rd = up.body.getReader();
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break; poke();
+        got += value.length;
+        if (keep) { parts.push(Buffer.from(value)); if (got > 200e6) { keep = false; parts.length = 0; } }
+        if (!res.write(value)) await new Promise((r) => res.once('drain', r));
+      }
+      res.end();
+      if (keep && (!len || got === len)) gcPut(key, ct, Buffer.concat(parts));
+      return;
+    } catch (e) { if (started) { try { res.destroy(); } catch (e2) {} return; } last = { status: 502, txt: 'CDN proxy error: ' + (e && e.message) }; }
     finally { clearTimeout(to); }
   }
+  if (AUDIO_EXT.test(raw)) return sendSilent(res);
   res.writeHead(last ? last.status : 502, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); res.end(last ? last.txt.slice(0, 300) : 'not found');
 }
 // Game pages we serve point straight at jsDelivr for users it now refuses; send those through /cdn-proxy/ instead.
@@ -2071,6 +2090,11 @@ function rewriteBlockedCdn(text) {
   if (!jsdBlocked.size || text.indexOf('cdn.jsdelivr.net/gh/') < 0) return text;
   return text.replace(/(https?:)?\/\/cdn\.jsdelivr\.net\/gh\/([A-Za-z0-9_.-]+)\//g, (m, p, u) => (jsdBlocked.has(u) ? '/cdn-proxy/cdn.jsdelivr.net/gh/' + u + '/' : m));
 }
+// A missing sound file shouldn't stop a game: answer with a short silent WAV,
+// which every browser can decode whatever the file was called.
+const SILENT_WAV = (() => { const n = 800, b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); b.fill(128, 44); return b; })();
+const AUDIO_EXT = /\.(mp3|ogg|oga|wav|m4a|aac|opus|weba)(?:[?#]|$)/i;
+function sendSilent(res) { res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': SILENT_WAV.length, 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' }); res.end(SILENT_WAV); }
 // Small helper scripts from the sites these games were copied from (site locks, cloakers, ad loaders).
 // They're missing upstream and the games run fine without them, so answer with an empty script instead of a 404.
 const HELPER_STUB = /(?:^|\/)(?:sitelock|cloak|prebid[\d.]*|ads?|adsbygoogle|gamepog\.bundle|main|all|all\.min|main\.min|adinLoader|paystation|usync|widget\.min)\.js$/i;
@@ -2210,6 +2234,7 @@ async function proxyUpstream(req, res) {
       return;
     }
     // Upstream gate answers protected assets with 403 — just a missing asset.
+    if ((up.status === 403 || up.status === 404) && AUDIO_EXT.test(req.url)) { finishInflight(null); return sendSilent(res); }
     if ((up.status === 403 || up.status === 404) && HELPER_STUB.test(req.url.split('?')[0])) { finishInflight(null); res.writeHead(200, { 'Content-Type': 'application/javascript', 'Cache-Control': 'public, max-age=86400' }); res.end('/* not needed on ScrollHub */'); return; }
     if (up.status === 403) { finishInflight(null); res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
     let ctype = up.headers.get('content-type') || 'application/octet-stream';
@@ -2218,6 +2243,7 @@ async function proxyUpstream(req, res) {
     // "Unexpected token '<'". Answer 404 instead, and never save it.
     const extU = (req.url.split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1];
     const extL = extU ? extU.toLowerCase() : '';
+    if (/^(mp3|ogg|oga|wav|m4a|aac|opus|weba)$/.test(extL) && /text\/html/i.test(ctype)) { finishInflight(null); return sendSilent(res); }
     if (/^(js|mjs|json|wasm|data|unityweb|swf|pck)$/.test(extL) && /text\/html/i.test(ctype)) {
       finishInflight(null);
       if (/^(js|mjs)$/.test(extL) && HELPER_STUB.test(req.url.split('?')[0])) { res.writeHead(200, { 'Content-Type': 'application/javascript' }); res.end('/* not needed on ScrollHub */'); return; }
