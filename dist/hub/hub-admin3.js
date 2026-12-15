@@ -8,8 +8,10 @@
   K.TABS.push(['news', 'News and updates', 'megaphone', 1, 'Messaging', 'news post update changelog whats new announce patch notes']);
   K.TABS.push(['apps', 'Mod applications', 'user-plus', 1, 'People', 'apply applicants mod moderator recruit applications accept deny']);
   K.TABS.push(['appeals', 'Appeals and AutoMod', 'shield', 1, 'People', 'appeal appeals automod flagged slur banned muted bad word punishment']);
+  K.TABS.push(['anticheat', 'Anti-cheat', 'shield', 0, 'People', 'anticheat anti cheat hack hacker speed hack teleport invisible lag switch kick game ban evader alt alts new account evasion']);
+  K.TABS.push(['words', 'Word filter', 'message-square', 0, 'People', 'bad words swear slur filter blocked allow list chat words automod']);
   K.TABS.push(['errors', 'Browser errors', 'triangle-alert', 0, 'Monitor', 'errors bugs crashes javascript exceptions broken report']);
-  if (K.ACT) { K.ACT.news = ['news']; K.ACT.apps = ['apps']; K.ACT.errors = ['errors']; K.ACT.appeals = ['flags']; }
+  if (K.ACT) { K.ACT.news = ['news']; K.ACT.apps = ['apps']; K.ACT.errors = ['errors']; K.ACT.appeals = ['flags']; K.ACT.anticheat = ['ac', 'evade']; K.ACT.words = ['words']; }
 
   // ---------- News ----------
   P.news = function (host) {
@@ -39,6 +41,107 @@
       });
     }
     load();
+  };
+
+  // ---------- Anti-cheat ----------
+  function selBox(opts, val) { var s = h('select', { class: 'input' }); opts.forEach(function (o) { s.appendChild(h('option', { value: o[0], text: o[1] })); }); s.value = val; return s; }
+  function ago(ms) { var s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : Math.round(s / 3600) + 'h ago'; }
+  var KIND = { speed: 'Speed hack', teleport: 'Teleport', lag: 'Lag switch', flood: 'Flooding', invalid: 'Broken data', manual: 'Staff action', settings: 'Settings', unban: 'Unban' };
+  P.anticheat = function (host) {
+    var body = h('div'); host.appendChild(body); var tab = 'live', timer = 0, isTop = Hub.me && (Hub.me.role === 'owner' || Hub.me.role === 'coowner');
+    function stat(n, label, tone) { return h('div', { class: 'adm-card', style: 'padding:14px 16px;flex:1 1 140px;min-width:0' }, [h('div', { style: 'font-size:26px;font-weight:800;color:' + (tone || 'inherit'), text: String(n) }), h('div', { class: 'hint', text: label })]); }
+    function paint(r, ev) {
+      if (!alive(host)) { clearInterval(timer); return; }
+      Hub.clear(body);
+      if (!r || !r.ok) { body.appendChild(empty('Could not load anti-cheat.')); return; }
+      var S = r.settings;
+      body.appendChild(h('div', { class: 'adm-row wrap', style: 'gap:10px;margin-bottom:12px' }, [
+        stat(S.enabled ? (S.logOnly ? 'Test mode' : 'On') : 'Off', 'Anti-cheat', S.enabled ? (S.logOnly ? '#f5b84b' : '#53d18a') : '#ff6b81'),
+        stat(r.stats.watching, 'Players watched now'), stat(r.stats.flagged, 'Flagged today', '#f5b84b'), stat(r.stats.kicked, 'Kicked today', '#ff9f43'), stat(r.stats.banned, 'Banned today', '#ff6b81')]));
+      var tabs = h('div', { class: 'adm-row wrap', style: 'gap:6px;margin:0 0 12px' });
+      [['live', 'Live players'], ['bans', 'Game bans (' + r.bans.length + ')'], ['evade', 'Ban evasion'], ['log', 'Detections log'], ['settings', 'Settings']].forEach(function (t) { tabs.appendChild(btn(t[1], function () { tab = t[0]; load(); }, { primary: tab === t[0], ghost: tab !== t[0] })); });
+      body.appendChild(tabs);
+      if (tab === 'live') {
+        body.appendChild(card('Live players', 'Everyone in Game Hub, its matches, the casino world and Rust 2D in the last 10 minutes, most suspicious first. Score goes up for repeated speeding, teleports, lag switching and flooding, and wears off by itself. One odd moment never adds up to a punishment.', []));
+        if (!r.players.length) body.appendChild(empty('Nobody is playing right now.'));
+        r.players.forEach(function (p) {
+          var fl = Object.keys(p.flags || {}).map(function (k) { return (KIND[k] || k) + ' ×' + p.flags[k]; }).join(' · ');
+          var tone = p.peak >= 60 ? '#ff6b81' : p.peak >= 25 ? '#f5b84b' : '#53d18a';
+          var det = h('details', { class: 'adm-card', style: 'padding:12px 16px' }, [h('summary', { style: 'cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, [
+            h('span', { style: 'width:10px;height:10px;border-radius:50%;background:' + tone + ';flex:none' }), h('b', { text: p.nick || 'Guest' }), p.staff ? h('span', { class: 'adm-badge', text: 'staff' }) : null,
+            h('span', { class: 'hint', text: p.game + ' · score ' + p.score + ' (peak ' + p.peak + ')' + (p.kicks ? ' · kicked ' + p.kicks + '×' : '') + ' · ' + ago(p.seen) })])]);
+          if (fl) det.appendChild(h('p', { class: 'hint', style: 'margin:8px 0 0', text: fl }));
+          if (p.ev && p.ev.length) det.appendChild(h('div', { style: 'margin-top:8px;font-size:12.5px;line-height:1.6' }, p.ev.map(function (e) { return h('div', { text: ago(e.at) + ' · ' + (KIND[e.kind] || e.kind) + ': ' + e.detail }); })));
+          var mins = inp('Minutes', { type: 'number' }); mins.value = '60'; mins.style.width = '90px';
+          var row = h('div', { class: 'adm-row wrap', style: 'margin-top:10px;gap:6px' }, [
+            btn('Kick', function (b) { K.busy(b, post({ action: 'ac.kick', key: p.key })).then(function (x) { if (x && x.ok) { Hub.toast('Kicked'); load(); } else toastErr(x); }); }, { icon: 'log-out' })]);
+          if (isTop) {
+            row.appendChild(mins);
+            row.appendChild(btn('Game ban', function (b) { K.busy(b, post({ action: 'ac.gameban', key: p.key, mins: +mins.value || 60 })).then(function (x) { if (x && x.ok) { Hub.toast('Banned from the games'); load(); } else toastErr(x); }); }, { danger: true }));
+            row.appendChild(btn('Ban account', function (b) { K.busy(b, post({ action: 'ac.ban', key: p.key, mins: +mins.value || 60 })).then(function (x) { if (x && x.ok) { Hub.toast('Account banned'); load(); } else toastErr(x); }); }, { danger: true }));
+            row.appendChild(btn('Clear score', function () { post({ action: 'ac.clear', key: p.key }).then(load); }, { ghost: true }));
+            row.appendChild(btn('Never flag this player', function () { post({ action: 'ac.exempt', key: p.key, nick: p.nick }).then(function () { Hub.toast(p.nick + ' added to the exempt list'); load(); }); }, { ghost: true }));
+          }
+          det.appendChild(row); if (p.peak >= 25) det.open = true; body.appendChild(det);
+        });
+      } else if (tab === 'bans') {
+        body.appendChild(card('Game bans', 'Blocked from Game Hub, the casino world and Rust 2D. The rest of ScrollHub still works for them. Short "kicked" entries end after 2 minutes on their own.', isTop && r.bans.length ? [btn('Lift all game bans', function () { post({ action: 'ac.unbanall' }).then(load); }, { ghost: true })] : []));
+        if (!r.bans.length) body.appendChild(empty('Nobody is game-banned.'));
+        r.bans.forEach(function (b) { body.appendChild(h('div', { class: 'adm-card', style: 'padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, [h('b', { text: b.nick || 'Guest' }), h('span', { class: 'hint', style: 'flex:1;min-width:0', text: b.why + ' · by ' + b.by + ' · ' + (b.until ? 'ends ' + when(b.until) : 'permanent') }), isTop ? btn('Lift', function () { post({ action: 'ac.unban', key: b.key, nick: b.nick }).then(function () { Hub.toast('Lifted'); load(); }); }, { ghost: true }) : null])); });
+      } else if (tab === 'log') {
+        body.appendChild(card('Detections log', 'Every flag, kick and ban anti-cheat made, newest first, with what it saw.', isTop ? [btn('Clear log', function () { post({ action: 'ac.clearlog' }).then(load); }, { ghost: true })] : []));
+        if (!r.log.length) body.appendChild(empty('Nothing detected yet.'));
+        var lst = h('div', { class: 'adm-card', style: 'padding:6px 14px' }); r.log.forEach(function (x) { lst.appendChild(h('div', { style: 'padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px;overflow-wrap:anywhere' }, [h('b', { text: (x.nick || 'Guest') + ' ' }), h('span', { class: 'adm-badge ' + (/ban/.test(x.act) ? 'bad' : x.act === 'kicked' ? 'warn' : ''), text: x.act || 'seen' }), h('span', { class: 'hint', text: ' ' + when(x.at) + ' · ' + (x.game || '') + ' · ' + (KIND[x.kind] || x.kind) + ': ' + x.detail })])); }); if (r.log.length) body.appendChild(lst);
+      } else if (tab === 'evade') {
+        if (!ev || !ev.ok) { body.appendChild(empty(isTop ? 'Could not load.' : 'Only the owner and co-owners can see this.')); return; }
+        var mode = selBox([['off', 'Off'], ['watch', 'Watch only: list look-alikes, never block'], ['smart', 'Smart (recommended): block only strong matches'], ['strict', 'Strict: block weaker matches too (more mistakes)']], ev.mode);
+        mode.onchange = function () { post({ action: 'evade.mode', mode: mode.value }).then(function () { Hub.toast('Saved'); }); };
+        body.appendChild(card('Ban evasion', 'Stops permanently banned players from just making a new account. To use it, ban with Permanent and "Ban their device" (Players tab). After that, a new account that matches the banned player on several things at once (same kind of device AND same network AND a similar name, or the same browser ID) is blocked, and weaker look-alikes are listed here for you. School iPads look alike and share one network, so look-alikes alone never block anyone.', [field('Mode', mode), h('p', { class: 'hint', text: ev.devBans + ' banned devices · ' + ev.sigBans + ' banned device fingerprints on file' })]));
+        if (!ev.suspects.length) body.appendChild(empty('No possible ban evaders yet.'));
+        ev.suspects.forEach(function (x) {
+          body.appendChild(h('div', { class: 'adm-card', style: 'padding:12px 16px' }, [
+            h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, [h('b', { text: x.user }), h('span', { class: 'adm-badge ' + (x.held ? 'bad' : 'warn'), text: x.held ? 'stopped at sign-up' : 'match ' + x.score + '/6' }), h('span', { class: 'hint', text: 'looks like ' + x.match + ' · ' + when(x.at) })]),
+            h('p', { class: 'hint', style: 'margin:6px 0 8px', text: 'Why: ' + (x.why || []).join(', ') }),
+            h('div', { class: 'adm-row wrap', style: 'gap:6px' }, [
+              x.held ? null : btn('Ban as alt (permanent + device)', function (b) { K.busy(b, post({ action: 'player.ban', username: x.user, minutes: 0, device: true, alts: true, reason: 'Ban evasion (alt of ' + x.match + ')' })).then(function (y) { if (y && (y.ok || y.banned)) { post({ action: 'evade.dismiss', user: x.user }); Hub.toast('Banned'); load(); } else toastErr(y); }); }, { danger: true }),
+              btn('Not them, dismiss', function () { post({ action: 'evade.dismiss', user: x.user }).then(load); }, { ghost: true })])]));
+        });
+      } else if (tab === 'settings') {
+        if (!isTop) { body.appendChild(empty('Only the owner and co-owners can change anti-cheat settings.')); return; }
+        var en = selBox([['1', 'On'], ['0', 'Off']], S.enabled ? '1' : '0'), lo = selBox([['0', 'Act on cheaters'], ['1', 'Test mode: only record, never kick or ban']], S.logOnly ? '1' : '0');
+        var sv = selBox([['relaxed', 'Relaxed (fewest mistakes)'], ['normal', 'Normal (recommended)'], ['strict', 'Strict (catches more, more mistakes)']], S.sensitivity);
+        var ac = selBox([['flag', 'Only flag them for staff'], ['kick', 'Kick them (recommended)'], ['gameban', 'Ban them from the games'], ['ban', 'Ban their account']], S.action);
+        var bm = inp('Minutes', { type: 'number' }); bm.value = S.banMins; var rb = selBox([['1', 'Yes: 3 kicks in a day becomes a game ban'], ['0', 'No']], S.repeatBan ? '1' : '0');
+        var ex = h('textarea', { class: 'input', rows: 3, placeholder: 'One username per line' }); ex.value = (S.exempt || []).join('\n');
+        var checks = h('div', { class: 'adm-row wrap', style: 'gap:12px' });
+        var CK = [['speed', 'Speed hacks'], ['teleport', 'Teleporting'], ['lag', 'Lag switching'], ['flood', 'Flooding the server'], ['invalid', 'Broken game data']];
+        var boxes = {}; CK.forEach(function (c) { var cb = h('input', { type: 'checkbox' }); cb.checked = !!S.checks[c[0]]; boxes[c[0]] = cb; checks.appendChild(h('label', { style: 'display:flex;gap:6px;align-items:center' }, [cb, h('span', { text: c[1] })])); });
+        body.appendChild(card('Settings', 'Movement is always checked against real time, so speed hacks and lag switches are pulled back even when nobody is punished. Punishments only happen after a player keeps cheating for several seconds, many times over. Staff are never punished.', [
+          field('Anti-cheat', en), field('Mode', lo), field('Sensitivity', sv), field('When someone crosses the line', ac), field('Ban length (minutes)', bm), field('Repeat offenders', rb),
+          h('div', { style: 'margin:6px 0 10px' }, [h('div', { class: 'hint', style: 'margin-bottom:6px', text: 'Checks' }), checks]), field('Never punish these players', ex),
+          btn('Save settings', function (b) { var ck = {}; Object.keys(boxes).forEach(function (k) { ck[k] = boxes[k].checked; }); K.busy(b, post({ action: 'ac.settings', settings: { enabled: en.value === '1', logOnly: lo.value === '1', sensitivity: sv.value, action: ac.value, banMins: +bm.value || 60, repeatBan: rb.value === '1', checks: ck, exempt: ex.value.split(/\n|,/) } })).then(function (x) { if (x && x.ok) Hub.toast('Saved'); else toastErr(x); }); }, { primary: true })]));
+      }
+    }
+    function load() { post({ action: 'ac.state' }).then(function (r) { if (tab === 'evade' && isTop) post({ action: 'evade.state' }).then(function (e) { paint(r, e); }); else paint(r); }); }
+    body.appendChild(loading()); load();
+    timer = setInterval(function () { if (!alive(host)) { clearInterval(timer); return; } if (tab === 'live' && !host.querySelector('details[open] input:focus')) load(); }, 8000);
+  };
+
+  // ---------- Word filter ----------
+  P.words = function (host) {
+    var body = h('div'); host.appendChild(body); var isTop = Hub.me && (Hub.me.role === 'owner' || Hub.me.role === 'coowner');
+    var test = inp('Type a message to test, e.g. "can i get a scroll"'), out = h('div', { class: 'hint', style: 'margin-top:8px;min-height:1.2em' });
+    test.addEventListener('input', function () { clearTimeout(test._t); test._t = setTimeout(function () { if (!test.value.trim()) { out.textContent = ''; return; } post({ action: 'words.test', text: test.value }).then(function (r) { out.innerHTML = ''; out.appendChild(h('span', { class: 'adm-badge ' + (r.level === 2 ? 'bad' : r.level === 1 ? 'warn' : 'ok'), text: r.level === 2 ? 'Punished' : r.level === 1 ? 'Blocked' : 'Allowed' })); if (r.word) out.appendChild(h('span', { text: ' because of "' + r.word + '" (' + r.rule + ')' })); }); }, 250); });
+    body.appendChild(card('Test a message', 'See exactly what the filter does with any message. "Punished" means a slur or the f-word: blocked, and AutoMod bans for 15 minutes in the casino or mutes for 25 minutes in Discord. "Blocked" means the message is stopped but nobody is punished.', [test, out]));
+    var lists = h('div'); body.appendChild(lists);
+    function ta(v) { var t = h('textarea', { class: 'input', rows: 5, placeholder: 'One word per line' }); t.value = (v || []).join('\n'); if (!isTop) t.disabled = true; return t; }
+    post({ action: 'words.get' }).then(function (r) {
+      if (!alive(host)) return; if (!r || !r.ok) { lists.appendChild(empty('Could not load the word lists.')); return; }
+      var sv = ta(r.lists.severe), ru = ta(r.lists.rude), al = ta(r.lists.allow);
+      lists.appendChild(card('Your word lists', 'These add to the built-in lists (every spelling of the f-word and n-word, slurs, and common swears). Words are matched with tricks undone: spaces, dots, symbols, numbers for letters and stretched letters. Words are never joined with the next word, so normal sentences don\'t get flagged.', [
+        field('Punished words (slurs: blocked and AutoMod punishes)', sv), field('Blocked words (message stopped, no punishment)', ru), field('Always allowed (fixes false flags, like a name or a game)', al),
+        isTop ? btn('Save word lists', function (b) { var sp = function (t) { return t.value.split(/\n|,/).map(function (x) { return x.trim(); }).filter(Boolean); }; K.busy(b, post({ action: 'words.set', lists: { severe: sp(sv), rude: sp(ru), allow: sp(al) } })).then(function (x) { if (x && x.ok) Hub.toast('Saved. The filter uses them right away.'); else toastErr(x); }); }, { primary: true }) : h('p', { class: 'hint', text: 'Only the owner and co-owners can change the lists.' })]));
+    });
   };
 
   // ---------- Appeals and AutoMod ----------

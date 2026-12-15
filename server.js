@@ -32,6 +32,9 @@ import { worldIdentity, bwStats, hasProfile, grantPyramid, grantBoss, bossQuests
 import { oldProfileInfo, combineProfiles } from './casino.js';
 setOldAccountHook({ info: oldProfileInfo, combine: combineProfiles });
 import { tableState, tableControl } from './casinotables.js';
+import { initAntiCheat, acAdmin } from './anticheat.js';
+import { evasionAdmin, setEvasionAlert } from './auth.js';
+import { setCustomWords, getCustomWords, explain as wordExplain } from './chatguard.js';
 import { setChatCheck, setIpFn, recent as chatRecent, setFlagHook, badName } from './chatguard.js';
 import { likeCount, likedBy, likeToggle, setSubHook, setAutoHook, trustSet, trustList, isTrusted, questEvent, questsView, questClaim, surveyState, surveySubmit, surveyAdmin, surveySet, subBlockSet, subBlockList, hallSprites, hallMapSubs, subPending, subLatest, subList, subGet, subDecide, tourAdmin, rigList, rigAdd, rigDelete, rigClear, rigToggle, casinoCfgGet, casinoCfgSet, adminPlayerOp, PLAYER_OPS, handleCasino, initCasino, getCosmetics, handleBattleUpgrade, grantCoins, buildAchievements, setGotdOverride, getGotdOverride, createEventCode, listEventCodes, deleteEventCode, grantEveryone, setTourPrizes, endTournamentNow, tournamentState, publicUserCard, coinRank, setProfileImage, setProfileMeta, getProfileMeta, adminStoreList, adminProfile, adminSetCoins, adminGiveItem, adminGiveAllItems, adminTakeItem, adminClearInventory, adminSetField, adminResetProfile, walletCoins, ecoAdmin, grantGold, casinoBackups, casinoRestore, profilesByNick } from './casino.js';
 import { createSiteOps } from './siteops.js';
@@ -309,6 +312,9 @@ async function staffAlert(o) {
 }
 try { await initVideos({ kvGet, kvSet, logEvent, durable: kvEnabled }); } catch (e) { console.log('videos init failed:', e.message); }
 try { await initScrapfall(); } catch (e) { console.log('scrapfall init failed:', e.message); }
+setEvasionAlert((e) => staffAlert({ channel: 'reports', text: (e.held ? '⛔ Stopped' : '👀 Possible') + ' ban evader: new account "' + e.user + '" looks like banned player ' + e.match + ' (' + e.why.join(', ') + '). Admin tools > Anti-cheat > Ban evasion.', push: !!e.held, topOnly: true, title: 'Ban evasion', body: e.user + ' looks like ' + e.match }));
+try { const w = await kvGet('sh:words'); if (w) setCustomWords(JSON.parse(w)); } catch (e) {}
+try { await initAntiCheat({ kvGet, kvSet, alert: (o) => staffAlert(o), banAccount: (cid, nick, mins, reason) => { setAccountBan(nick, { until: Date.now() + mins * 60000, reason, by: 'Anti-cheat' }).catch(() => {}); } }); } catch (e) { console.log('anticheat init failed:', e.message); }
 try { await initDiscord({ getCosmetics, kvGet, kvSet, push: (uid, kind, p) => push.send(uid, kind, p), namesById }); } catch (e) { console.log('discord init failed:', e.message); }
 async function saveState() {
   _stateDirty = true;
@@ -1489,6 +1495,19 @@ async function handleStaff(req, res) {
     return sendJson(res, 200, { ok: true, note: notes[key] || null });
   }
   if (/^(news|apps|errors|flags)\./.test(action)) return sendJson(res, 200, await siteops.staff(action, body, who));
+  if (action.startsWith('evade.')) {   // possible ban evaders (new accounts that look like a banned player)
+    if (!owner) return needOwner();
+    const r = await evasionAdmin(action, body); if (action !== 'evade.state') audit(who, action, String(body.user || body.mode || ''), ''); return sendJson(res, 200, r);
+  }
+  if (action.startsWith('words.')) {   // the chat word filter: everyone on staff can test; co-owners and the owner edit the lists
+    if (action === 'words.get') return sendJson(res, 200, { ok: true, lists: getCustomWords() });
+    if (action === 'words.test') { const r = wordExplain(String(body.text || '').slice(0, 300)); return sendJson(res, 200, { ok: true, ...r }); }
+    if (action === 'words.set') { if (!owner) return needOwner(); const lists = setCustomWords(body.lists || {}); await kvSet('sh:words', JSON.stringify(lists)).catch(() => {}); audit(who, 'words.set', '', lists.severe.length + ' punished, ' + lists.rude.length + ' blocked, ' + lists.allow.length + ' allowed'); return sendJson(res, 200, { ok: true, lists }); }
+  }
+  if (action.startsWith('ac.')) {   // anti-cheat: mods can look and kick; co-owners and the owner change settings and ban
+    if (!owner && !['ac.state', 'ac.kick'].includes(action)) return needOwner();
+    const r = acAdmin(action, body, who); if (r && r.ok && action !== 'ac.state') audit(who, action, String(body.nick || body.key || ''), ''); return sendJson(res, 200, r);
+  }
   if (action === 'audit.list') { if (!owner) return needOwner(); return sendJson(res, 200, { ok: true, audit: admin.audit.slice(-200).reverse() }); }
 
   // ---- everything below is owner only ----

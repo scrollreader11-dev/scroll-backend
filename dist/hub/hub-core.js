@@ -93,14 +93,42 @@
     var re = /^d[a-f0-9]{20,40}$/, c = ''; try { c = (('; ' + document.cookie).split('; sh_dev=')[1] || '').split(';')[0]; } catch (e) {}
     var l = ''; try { l = localStorage.getItem('sh_dev') || ''; } catch (e) {}
     var d = re.test(c) ? c : re.test(l) ? l : '';
+    Hub.deviceFresh = !d;
     if (!d) { var a = new Uint8Array(12); try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 12; i++) a[i] = Math.random() * 256 | 0; } d = 'd' + Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
     try { if (l !== d) localStorage.setItem('sh_dev', d); } catch (e) {}
     try { if (c !== d) document.cookie = 'sh_dev=' + d + ';Path=/;Max-Age=315360000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : ''); } catch (e) {}
+    // Also keep it in IndexedDB and the cache, so clearing cookies alone doesn't make a new device.
+    // If those still have an older ID, that one wins (it's the same browser).
+    (function () {
+      try {
+        var store = function (fn) { var rq = indexedDB.open('sh', 1); rq.onupgradeneeded = function () { try { rq.result.createObjectStore('kv'); } catch (e) {} }; rq.onsuccess = function () { try { fn(rq.result); } catch (e) {} }; };
+        store(function (db) {
+          var tx = db.transaction('kv', 'readwrite'), os = tx.objectStore('kv'), g = os.get('dev');
+          g.onsuccess = function () { var old = g.result; if (re.test(old || '') && old !== Hub.device && Hub.deviceFresh) { Hub.device = old; Hub.deviceFresh = false; try { localStorage.setItem('sh_dev', old); } catch (e) {} try { document.cookie = 'sh_dev=' + old + ';Path=/;Max-Age=315360000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : ''); } catch (e) {} } else if (old !== Hub.device) os.put(Hub.device, 'dev'); };
+        });
+      } catch (e) {}
+      try { if (window.caches) caches.open('sh-id').then(function (cc) { return cc.match('/__sh_dev').then(function (r) { return r ? r.text() : ''; }).then(function (old) { if (re.test(old) && old !== Hub.device && Hub.deviceFresh) { Hub.device = old; Hub.deviceFresh = false; try { localStorage.setItem('sh_dev', old); } catch (e) {} } else if (old !== Hub.device) cc.put('/__sh_dev', new Response(Hub.device)); }); }).catch(function () {}); } catch (e) {}
+    })();
     return d;
+  })();
+  // A short summary of the kind of device (model, screen, graphics chip, language, time zone). Many
+  // school iPads share one, so the server never bans on this alone; it only helps spot a banned
+  // player making a new account.
+  Hub.sig = (function () {
+    var parts = [];
+    try {
+      var n = navigator, sc = screen;
+      parts.push(n.userAgent, n.platform, n.language, (n.languages || []).join(','), n.hardwareConcurrency, n.deviceMemory, n.maxTouchPoints, sc.width + 'x' + sc.height + 'x' + sc.colorDepth, window.devicePixelRatio, Intl.DateTimeFormat().resolvedOptions().timeZone);
+      try { var gl = document.createElement('canvas').getContext('webgl'); var ext = gl && gl.getExtension('WEBGL_debug_renderer_info'); if (ext) parts.push(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL), gl.getParameter(ext.UNMASKED_VENDOR_WEBGL)); } catch (e) {}
+      try { var cv = document.createElement('canvas'); cv.width = 220; cv.height = 30; var x = cv.getContext('2d'); x.textBaseline = 'top'; x.font = '16px Arial'; x.fillStyle = '#f60'; x.fillRect(0, 0, 60, 20); x.fillStyle = '#069'; x.fillText('ScrollHub ✓ 😀', 2, 4); parts.push(cv.toDataURL().slice(-120)); } catch (e) {}
+    } catch (e) {}
+    var str = parts.join('|'), h1 = 0x811c9dc5, h2 = 0x1b873593;
+    for (var i = 0; i < str.length; i++) { var ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 16777619); h2 = Math.imul(h2 ^ ch, 2246822519); }
+    return 's' + ('0000000' + (h1 >>> 0).toString(16)).slice(-8) + ('0000000' + (h2 >>> 0).toString(16)).slice(-8);
   })();
   Hub.api = function (path, o) {
     o = o || {}; var init = { method: o.method || 'GET', credentials: 'same-origin', cache: 'no-store', headers: {} }, t = Hub.token();
-    init.headers['X-SH-Dev'] = Hub.device;
+    init.headers['X-SH-Dev'] = Hub.device; init.headers['X-SH-Sig'] = Hub.sig; if (Hub.deviceFresh) init.headers['X-SH-Fresh'] = '1';
     if (t) init.headers.Authorization = 'Bearer ' + t;
     if (o.body !== undefined) { init.method = o.method || 'POST'; init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(o.body); }
     if (o.raw) { init.method = o.method || 'POST'; init.headers['Content-Type'] = o.raw.type || 'application/octet-stream'; init.body = o.raw; }

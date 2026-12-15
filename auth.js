@@ -228,7 +228,7 @@ const DEV_RE = /^d[a-f0-9]{20,40}$/;
 let devBans = { dev: {}, ip: {} }, devBansLoaded = false, devBansLoading = null;
 function loadDevBans() {
   if (devBansLoaded || !kvEnabled) { devBansLoaded = true; return Promise.resolve(); }
-  if (!devBansLoading) devBansLoading = kvGet('sh:bans').then((v) => { const j = v ? JSON.parse(v) : null; if (j) devBans = { dev: j.dev || {}, ip: j.ip || {} }; devBansLoaded = true; }).catch(() => {}).finally(() => { devBansLoading = null; });
+  if (!devBansLoading) devBansLoading = kvGet('sh:bans').then((v) => { const j = v ? JSON.parse(v) : null; if (j) devBans = { dev: j.dev || {}, ip: j.ip || {}, sig: j.sig || {} }; devBansLoaded = true; }).catch(() => {}).finally(() => { devBansLoading = null; });
   return devBansLoading;
 }
 setTimeout(() => { loadDevBans(); }, 1500);
@@ -254,8 +254,70 @@ function noteDevice(acct, req) {
     if (!acct.devs.includes(d)) { acct.devs.push(d); acct.devs = acct.devs.slice(-12); changed = true; }
     kv(['HGET', 'sh:dev', d]).then((v) => { let l = []; try { l = JSON.parse(v || '[]'); } catch (e) {} if (!l.includes(user)) { l.push(user); return kv(['HSET', 'sh:dev', d, JSON.stringify(l.slice(-30))]); } }).catch(() => {});
   }
+  const sig = sigOf(req);
+  if (sig && !devSeen.has(user + '|sig|' + sig)) { devSeen.add(user + '|sig|' + sig); acct.sigs = Array.isArray(acct.sigs) ? acct.sigs : []; if (!acct.sigs.includes(sig)) { acct.sigs.push(sig); acct.sigs = acct.sigs.slice(-8); changed = true; } }
   if (ip && !devSeen.has(user + '|ip|' + ip)) { devSeen.add(user + '|ip|' + ip); acct.ips = Array.isArray(acct.ips) ? acct.ips : []; if (!acct.ips.includes(ip)) { acct.ips.push(ip); acct.ips = acct.ips.slice(-12); changed = true; } }
   if (changed) putAccount(acct).catch(() => {});
+}
+// ---- ban evasion: banned players making new accounts.
+// A school's iPads all look alike and share one internet address, so look-alikes alone never ban
+// anyone. A new account is only stopped when it matches a permanently banned player on several
+// things at once (same kind of device AND same network AND a name like theirs, or the same device
+// ID). Weaker matches go on the owner's "Possible ban evaders" list to decide with one click.
+const SIG_RE = /^s[a-f0-9]{16,40}$/;
+export function sigOf(req) { const v = String(req.headers['x-sh-sig'] || ''); return SIG_RE.test(v) ? v : ''; }
+let evasion = { mode: 'smart', suspects: [] };   // mode: off | watch | smart | strict
+let evasionLoaded = false;
+async function loadEvasion() { if (evasionLoaded || !kvEnabled) { evasionLoaded = true; return; } try { const v = await kvGet('sh:evasion'); if (v) evasion = { ...evasion, ...JSON.parse(v) }; } catch (e) {} evasionLoaded = true; }
+function saveEvasion() { if (kvEnabled) kvSet('sh:evasion', JSON.stringify(evasion)).catch(() => {}); }
+function nameLike(a, b) {
+  a = String(a).toLowerCase().replace(/[^a-z]/g, ''); b = String(b).toLowerCase().replace(/[^a-z]/g, '');
+  if (a.length < 3 || b.length < 3) return false;
+  if (a.includes(b) || b.includes(a)) return true;
+  for (let i = 0; i + 4 <= a.length; i++) if (b.includes(a.slice(i, i + 4))) return true;
+  return false;
+}
+// Who this new sign-up looks like among permanently banned players. Returns { score, match, why }.
+async function evasionCheck(username, req) {
+  await loadDevBans(); await loadEvasion();
+  if (evasion.mode === 'off') return null;
+  const sig = sigOf(req), ip = ipOf(req), fresh = req.headers['x-sh-fresh'] === '1';
+  let best = null;
+  for (const b of Object.values(devBans.sig || {})) {
+    if (!sig || b.sig !== sig) continue;
+    const why = ['same kind of device'];
+    let sc = 2;
+    if (ip && (b.ips || []).includes(ip)) { sc += 1; why.push('same network'); }
+    if (nameLike(username, b.user)) { sc += 2; why.push('a name like ' + b.user); }
+    if (fresh) { sc += 1; why.push('browser data was just cleared / private tab'); }
+    if (!best || sc > best.score) best = { score: sc, match: b.user, why };
+  }
+  if (!best && ip) for (const b of Object.values(devBans.dev || {})) if (b.ip === ip && nameLike(username, b.user)) { best = { score: 2, match: b.user, why: ['same network', 'a name like ' + b.user] }; break; }
+  return best;
+}
+function noteSuspect(username, ev, held) {
+  evasion.suspects = (evasion.suspects || []).filter((x) => x.user !== username);
+  evasion.suspects.unshift({ user: username, match: ev.match, score: ev.score, why: ev.why, at: Date.now(), held: !!held });
+  if (evasion.suspects.length > 200) evasion.suspects.length = 200;
+  saveEvasion();
+  try { evasionAlert && evasionAlert({ user: username, ...ev, held }); } catch (e) {}
+}
+let evasionAlert = null;
+export function setEvasionAlert(fn) { evasionAlert = fn; }
+export async function evasionAdmin(action, body) {
+  await loadEvasion();
+  if (action === 'evade.state') return { ok: true, mode: evasion.mode, suspects: evasion.suspects || [], sigBans: Object.keys(devBans.sig || {}).length, devBans: Object.keys(devBans.dev || {}).length };
+  if (action === 'evade.mode') { if (['off', 'watch', 'smart', 'strict'].includes(body.mode)) evasion.mode = body.mode; saveEvasion(); return { ok: true, mode: evasion.mode }; }
+  if (action === 'evade.dismiss') { evasion.suspects = (evasion.suspects || []).filter((x) => x.user !== String(body.user)); saveEvasion(); return { ok: true }; }
+  return { error: 'bad', message: 'Unknown action.' };
+}
+// Run on every new account: returns a ban message to stop it, or null.
+async function evasionGate(username, req) {
+  const ev = await evasionCheck(username, req).catch(() => null);
+  if (!ev) return null;
+  const hold = (evasion.mode === 'smart' && ev.score >= 5) || (evasion.mode === 'strict' && ev.score >= 3);
+  if (ev.score >= 3 || hold) noteSuspect(username, ev, hold);
+  return hold ? ev : null;
 }
 function bannedMsg(b) { return 'This device is banned from ScrollHub' + (b && b.reason ? ': ' + b.reason : '.'); }
 // Owner tool. Bans the account for good, plus (options) its devices, its other accounts on those devices, and its addresses.
@@ -266,7 +328,9 @@ export async function permBan(username, o) {
   await setAccountBan(a.username, { until: 0, reason, by });
   { const a2 = await accountByName(a.username); if (a2 && a2.ban) { a2.ban.device = !!o.device; a2.ban.ip = !!o.ip; await putAccount(a2); Object.assign(a, a2); } }
   const devs = o.device ? (a.devs || []) : [], ips = o.ip ? (a.ips || []) : [];
-  for (const d of devs) devBans.dev[d] = { user: a.username, at, reason };
+  for (const d of devs) devBans.dev[d] = { user: a.username, at, reason, ip: (a.ips || []).slice(-1)[0] || '' };
+  devBans.sig = devBans.sig || {};
+  for (const sg of (a.sigs || [])) devBans.sig[sg + '|' + a.username.toLowerCase()] = { sig: sg, user: a.username, at, ips: (a.ips || []).slice(-6) };
   for (const ip of ips) devBans.ip[ip] = { user: a.username, at, reason };
   if (o.alts && devs.length) {
     const names = new Set();
@@ -283,7 +347,7 @@ export async function permBan(username, o) {
 // Lifting a ban also lifts that person's device and address bans.
 export async function liftDeviceBans(username) {
   await loadDevBans(); const u = String(username).toLowerCase(); let n = 0;
-  for (const k of ['dev', 'ip']) for (const [id, b] of Object.entries(devBans[k])) if (String(b.user).toLowerCase() === u) { delete devBans[k][id]; n++; }
+  for (const k of ['dev', 'ip', 'sig']) for (const [id, b] of Object.entries(devBans[k] || {})) if (String(b.user).toLowerCase() === u) { delete devBans[k][id]; n++; }
   if (n) await saveDevBans(); return n;
 }
 function catchDevice(acct, req) {   // the right password for a device-banned account: ban this device too
@@ -480,10 +544,11 @@ export async function handleAuth(url, req, res) {
     const existing = await getAccount(username);
     if (existing) { sendJson(res, 200, { error: 'taken', message: 'That username is taken.' }); return true; }
     await loadDevBans(); { const db = deviceBanned(req, true); if (db) { sendJson(res, 200, { error: 'banned', message: bannedMsg(db) }); return true; } }
+    { const ev = await evasionGate(username, req); if (ev) { sendJson(res, 200, { error: 'banned', message: 'New accounts can\'t be made here right now: this looks like a banned player (' + ev.match + ') making a new account. If that\'s wrong, ask the owner.' }); return true; } }
     const acct = makeAccount(username, password);
     const recoveryCode = issueRecovery(acct);
     await putAccount(acct); indexName(acct.username);
-    const token = await createSession(acct);
+    try { noteDevice(acct, req); } catch (e) {} const token = await createSession(acct);
     // token is returned so cross-domain frontends can store it (header auth).
     sendJson(res, 200, { ok: true, username: acct.username, id: acct.id, token, recoveryCode }, authCookies(acct, token));
     return true;
@@ -522,19 +587,20 @@ export async function handleAuth(url, req, res) {
       if (banActive(acct)) { catchDevice(acct, req); sendJson(res, 200, { error: 'banned', until: acct.ban.until || 0, reason: acct.ban.reason || '', username: acct.username, appeal: banAppealFn ? banAppealFn(acct.username, { until: acct.ban.until || 0, reason: acct.ban.reason || '', by: acct.ban.by || '', ts: acct.ban.ts || 0 }) : null, message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
       indexName(acct.username);
       acct.lastSeen = Date.now(); putAccount(acct).catch(() => {});
-      const token = await createSession(acct);
+      try { noteDevice(acct, req); } catch (e) {} const token = await createSession(acct);
       sendJson(res, 200, { ok: true, created: false, username: acct.username, id: acct.id, token }, authCookies(acct, token));
       return true;
     }
     if (password.length < 6 || password.length > 100) { sendJson(res, 200, { error: 'bad-password', message: 'This is a new account. Pick a password with at least 6 characters.' }); return true; }
     if (badName(username)) { sendJson(res, 200, { error: 'bad-username', message: 'That username has a word that is not allowed. Pick another one.' }); return true; }
     { const db = deviceBanned(req, true); if (db && !(await roleForName(username))) { sendJson(res, 200, { error: 'banned', message: bannedMsg(db) }); return true; } }
+    if (!(await roleForName(username))) { const ev = await evasionGate(username, req); if (ev) { sendJson(res, 200, { error: 'banned', message: 'New accounts can\'t be made here right now: this looks like a banned player (' + ev.match + ') making a new account. If that\'s wrong, ask the owner.' }); return true; } }
     const made = makeAccount(username, password);
     const recoveryCode = issueRecovery(made);
     let fresh = false; try { fresh = await createAccountOnce(made); } catch (e) { fresh = false; }
     if (!fresh) { sendJson(res, 200, { error: 'busy', message: 'Sign-in is having trouble reaching the server. Your account is safe. Try again in a minute.' }); return true; }
     indexName(made.username);
-    const token = await createSession(made);
+    try { noteDevice(made, req); } catch (e) {} const token = await createSession(made);
     sendJson(res, 200, { ok: true, created: true, username: made.username, id: made.id, token, recoveryCode }, authCookies(made, token));
     return true;
   }
@@ -575,7 +641,7 @@ export async function handleAuth(url, req, res) {
       await kvSet(userKey(me.username), JSON.stringify(me)); acctCache.set(me.username.toLowerCase(), me);
       for (const [tok, ss] of sessions) if (ss.username.toLowerCase() === me.username.toLowerCase()) sessions.delete(tok);
       old.claimed = Date.now(); await kvSet(oldKey, JSON.stringify(old));
-      const token = await createSession(me);
+      try { noteDevice(me, req); } catch (e) {} const token = await createSession(me);
       sendJson(res, 200, { ok: true, merged: name, username: me.username, token }, authCookies(me, token));
       return true;
     }
@@ -620,7 +686,7 @@ export async function handleAuth(url, req, res) {
     await kvSet(userKey(a.username), JSON.stringify(a)); acctCache.set(a.username.toLowerCase(), a);
     for (const [tok, ss] of sessions) if (ss.username.toLowerCase() === a.username.toLowerCase()) sessions.delete(tok);
     old.claimed = Date.now(); await kvSet(key, JSON.stringify(old));
-    const token = await createSession(a);
+    try { noteDevice(a, req); } catch (e) {} const token = await createSession(a);
     sendJson(res, 200, { ok: true, username: a.username, id: a.id, token }, authCookies(a, token));
     return true;
   }
@@ -635,7 +701,7 @@ export async function handleAuth(url, req, res) {
     if (banActive(acct)) { catchDevice(acct, req); sendJson(res, 200, { error: 'banned', message: 'This account is banned' + (acct.ban.until ? ' until ' + new Date(acct.ban.until).toLocaleString('en-US') : '') + (acct.ban.reason ? ': ' + acct.ban.reason : '.') }); return true; }
     indexName(acct.username);
     acct.lastSeen = Date.now(); putAccount(acct).catch(() => {});
-    const token = await createSession(acct);
+    try { noteDevice(acct, req); } catch (e) {} const token = await createSession(acct);
     sendJson(res, 200, { ok: true, username: acct.username, id: acct.id, token }, authCookies(acct, token));
     return true;
   }
@@ -694,7 +760,7 @@ export async function handleAuth(url, req, res) {
     await putAccount(acct);
     for (const [tok, sess] of sessions) if (sess.username.toLowerCase() === acct.username.toLowerCase()) sessions.delete(tok);
     await new Promise((r) => setTimeout(r, 5));
-    const token = await createSession(acct);
+    try { noteDevice(acct, req); } catch (e) {} const token = await createSession(acct);
     sendJson(res, 200, { ok: true, username: acct.username, id: acct.id, token, recoveryCode }, authCookies(acct, token));
     return true;
   }

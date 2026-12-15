@@ -130,7 +130,7 @@
     ['rock', 1, { stone: 10 }, 1, 0], ['torch', 1, { wood: 30, lgf: 1 }, 2, 0], ['lgf', 4, { animal_fat: 3, cloth: 1 }, 2, 0],
     ['plan', 1, { wood: 20 }, 2, 0], ['hammer', 1, { wood: 100 }, 3, 0],
     ['stone_hatchet', 1, { wood: 200, stone: 100 }, 8, 0], ['stone_pick', 1, { wood: 200, stone: 100 }, 8, 0],
-    ['spear', 1, { wood: 300 }, 6, 0], ['bow', 1, { wood: 200, cloth: 50 }, 10, 0], ['arrow', 2, { wood: 25, stone: 10 }, 2, 0],
+    ['spear', 1, { wood: 300 }, 6, 0], ['bow', 1, { wood: 200, cloth: 50 }, 10, 0], ['arrow', 4, { wood: 15, stone: 5 }, 1, 0],
     ['bandage', 1, { cloth: 4 }, 2, 0], ['burlap_shirt', 1, { cloth: 20 }, 5, 0], ['burlap_pants', 1, { cloth: 20 }, 5, 0], ['hood', 1, { cloth: 15 }, 4, 0],
     ['wood_armor', 1, { wood: 300, cloth: 20 }, 8, 0],
     ['campfire', 1, { wood: 100 }, 3, 0], ['furnace', 1, { stone: 200, wood: 50 }, 8, 0],
@@ -141,11 +141,11 @@
     ['salvaged_axe', 1, { metal: 150, hqm: 4, scrap: 25 }, 15, 2], ['salvaged_icepick', 1, { metal: 150, hqm: 5, scrap: 25 }, 15, 2],
     ['machete', 1, { metal: 100, wood: 50 }, 8, 1], ['metal_door', 1, { metal: 150 }, 10, 1], ['medkit', 1, { bandage: 2, cloth: 20 }, 6, 1],
     ['gunpowder', 10, { charcoal: 30, sulfur: 20 }, 3, 1], ['beancan', 1, { gunpowder: 60, metal: 20 }, 6, 1], ['satchel', 1, { beancan: 4, cloth: 10 }, 8, 1],
-    ['revolver', 1, { metal: 125, cloth: 10 }, 15, 1], ['pistol_ammo', 4, { metal: 10, gunpowder: 5 }, 3, 1], ['shell', 2, { metal: 10, gunpowder: 10 }, 3, 1],
+    ['revolver', 1, { metal: 125, cloth: 10 }, 15, 1], ['pistol_ammo', 8, { metal: 5, gunpowder: 3 }, 2, 1], ['shell', 4, { metal: 5, gunpowder: 5 }, 2, 1],
     ['coffee_can', 1, { metal: 100 }, 8, 1], ['roadsign', 1, { metal: 150, cloth: 10 }, 10, 1], ['rs_kilt', 1, { metal: 100 }, 8, 1],
     ['wb2', 1, { metal: 500, hqm: 20, scrap: 500 }, 25, 1],
     ['smg', 1, { metal: 250, hqm: 8, scrap: 30 }, 25, 2], ['shotgun', 1, { metal: 250, hqm: 15, wood: 100 }, 25, 2],
-    ['rifle_ammo', 3, { metal: 10, gunpowder: 5 }, 3, 2], ['garage_door', 1, { metal: 300 }, 15, 2],
+    ['rifle_ammo', 6, { metal: 5, gunpowder: 3 }, 2, 2], ['garage_door', 1, { metal: 300 }, 15, 2],
     ['metal_mask', 1, { hqm: 15, metal: 50 }, 15, 2], ['metal_chest', 1, { hqm: 25, metal: 100 }, 20, 2],
     ['rocket', 1, { gunpowder: 650, sulfur: 100, metal: 50 }, 10, 2], ['launcher', 1, { hqm: 40, metal: 200 }, 30, 2],
     ['wb3', 1, { metal: 1000, hqm: 100, scrap: 1250 }, 40, 2], ['auto_turret', 1, { hqm: 40, metal: 250, scrap: 100 }, 30, 2],
@@ -164,8 +164,8 @@
   // [item, scrap cost, workbench level needed to learn]
   SF.TECH = [
     ['metal_hatchet', 75, 1], ['metal_pick', 75, 1], ['large_box', 40, 1], ['metal_door', 75, 1], ['machete', 60, 1], ['medkit', 75, 1],
-    ['gunpowder', 100, 1], ['beancan', 125, 1], ['revolver', 125, 1], ['pistol_ammo', 75, 1], ['shell', 75, 1], ['coffee_can', 75, 1], ['roadsign', 125, 1], ['rs_kilt', 75, 1], ['satchel', 125, 1], ['wb2', 150, 1], ['shotgun_trap', 125, 1], ['landmine', 100, 1],
-    ['salvaged_axe', 200, 2], ['salvaged_icepick', 200, 2], ['smg', 250, 2], ['shotgun', 250, 2], ['rifle_ammo', 150, 2], ['garage_door', 125, 2], ['metal_mask', 250, 2], ['metal_chest', 300, 2], ['rocket', 500, 2], ['launcher', 500, 2], ['wb3', 300, 2], ['auto_turret', 400, 2],
+    ['gunpowder', 100, 1], ['beancan', 125, 1], ['revolver', 125, 1], ['pistol_ammo', 40, 1], ['shell', 40, 1], ['coffee_can', 75, 1], ['roadsign', 125, 1], ['rs_kilt', 75, 1], ['satchel', 125, 1], ['wb2', 150, 1], ['shotgun_trap', 125, 1], ['landmine', 100, 1],
+    ['salvaged_axe', 200, 2], ['salvaged_icepick', 200, 2], ['smg', 250, 2], ['shotgun', 250, 2], ['rifle_ammo', 75, 2], ['garage_door', 125, 2], ['metal_mask', 250, 2], ['metal_chest', 300, 2], ['rocket', 500, 2], ['launcher', 500, 2], ['wb3', 300, 2], ['auto_turret', 400, 2],
     ['rifle', 500, 3], ['bolt', 500, 3], ['c4', 750, 3], ['armored_door', 300, 3], ['hazmat', 75, 1], ['hv_rocket', 300, 2], ['heavy_helmet', 400, 3], ['heavy_jacket', 500, 3], ['heavy_pants', 400, 3], ['l96', 600, 3], ['solar_panel', 75, 1], ['battery', 75, 1], ['lamp', 50, 1], ['electric_door', 150, 2]
   ];
   SF.TECH_OF = {}; SF.TECH.forEach(function (t) { SF.TECH_OF[t[0]] = { cost: t[1], wb: t[2] }; });

@@ -11,6 +11,7 @@ import './dist/arcade/bedwars/racecore.js';
 import { MINI, initMini } from './minigames.js';
 import * as GMS from './gamemaps.js';
 import { nextQuestion, SETS as QSETS } from './quizbank.js';
+import { acMove, acMsg, acPendingKick, gameBanned } from './anticheat.js';
 import { worldIdentity, worldLook, bwReward, bwStats, bwLeaderboard, grantCoins } from './casino.js';
 
 const BW = globalThis.BW;
@@ -133,9 +134,10 @@ function spaceMsg(c, m, now) {
   const sp = c.space, t = m.t;
   if (t === 'mv') {
     let x = Number(m.x), y = Number(m.y); if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    const dt = Math.min(1, (now - (c.lastSMv || now - 100)) / 1000); c.lastSMv = now;
-    const allow = BW.SPEED * 1.4 * 1.6 * dt + 30, dx = x - c.sx, dy = y - c.sy, d = Math.hypot(dx, dy);
-    if (d > allow) { x = c.sx + dx / d * allow; y = c.sy + dy / d * allow; send(c, { t: 'pos', x: Math.round(x), y: Math.round(y) }); }
+    // Anti-cheat: speed is checked against real time, so speed hacks and lag switches get pulled back.
+    const ac = acMove(c.acw || {}, c, c.sx, c.sy, x, y, now, BW.SPEED * 1.4, 0);
+    x = ac.x; y = ac.y; if (ac.bad) send(c, { t: 'pos', x: Math.round(x), y: Math.round(y) });
+    if (ac.kick) return acKick(c, ac.kick);
     const lim = sp.kind === 'hub' ? BW.HUB_W : W;
     c.sx = clamp(x, T, (lim - 1) * T); c.sy = clamp(y, T, (lim - 1) * T);
     if (Number.isFinite(m.a)) c.sang = m.a / 100;
@@ -1292,6 +1294,7 @@ function lobbyList() {
   return out;
 }
 export function bwOnline() { return lobbyList(); }
+function acKick(c, msg) { try { c.ws.send(JSON.stringify({ t: 'err', code: 'kicked', msg })); } catch (e) {} setTimeout(() => { try { c.ws.close(4003); } catch (e) {} }, 300); }
 export function handleBedwarsUpgrade(req, socket, head) {
   wss.handleUpgrade(req, socket, head, (ws) => {
     const { cid, nick } = worldIdentity(req);
@@ -1303,6 +1306,9 @@ export function handleBedwarsUpgrade(req, socket, head) {
     c.maker = !!(req._auth && req._auth.username);   // any signed-in account may build; maps go to the owner for approval
     try { const tk = globalThis.SH_TEACHER_KEY && globalThis.SH_TEACHER_KEY(); const ck = /(?:^|;\s*)sh_teacher=([^;]+)/.exec(req.headers.cookie || ''); c.teacher = !!(tk && ck && decodeURIComponent(ck[1]) === tk); } catch (e) { c.teacher = false; }
     c.spectator = !!(c.teacher && !c.owner); // the teacher watches; she isn't a player
+    c.staff = c.owner || !!(req._auth && ['owner', 'coowner', 'mod'].includes(req._auth.role));
+    c.acw = { cid, nick: c.nick, ip: c.ip, game: 'Game Hub', staff: c.staff, maxRate: 90 };
+    { const acb = !c.staff && gameBanned(c.acw); if (acb) { try { ws.send(JSON.stringify({ t: 'err', code: 'kicked', msg: acb.why + (acb.until ? '. You can play again in ' + Math.max(1, Math.ceil((acb.until - Date.now()) / 60000)) + ' min.' : '.') })); ws.close(4003); } catch (e) {} return; } }
     if (GMS.store.renames && GMS.store.renames[cid]) c.nick = GMS.store.renames[cid];
     let isBuilder = false; try { isBuilder = new URL(req.url, 'http://x').searchParams.get('builder') === '1'; } catch (e) {}
     if (isBuilder) { // the map builder page: its own little channel, never a player
@@ -1338,6 +1344,7 @@ export function handleBedwarsUpgrade(req, socket, head) {
       let msg; try { msg = JSON.parse(buf.toString()); } catch (e) { return; }
       if (!msg || typeof msg.t !== 'string') return;
       const now = Date.now();
+      { const am = acMsg(c.acw, c, now); if (am && am.kick) return acKick(c, am.kick); if (am && am.drop) return; const pk = acPendingKick(c.acw); if (pk) return acKick(c, pk); }
       c.tok = Math.min(60, c.tok + (now - c.tokAt) / 20); c.tokAt = now;
       if (c.tok < 1) return; c.tok--;
       try { BW.useMap(c.room && c.room.map); onMsg(c, msg, now); } catch (err) { console.error('bedwars msg', err && err.stack); } finally { BW.setDims(72, 72); }
@@ -1429,11 +1436,13 @@ function onMsg(c, m, now) {
   if (r.game !== 'bw' && MINI.onMsg(r, e, m, now)) return;
   if (t === 'mv') {
     let x = Number(m.x), y = Number(m.y); if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    const dt = Math.min(1, (now - (e.lastMv || now - 50)) / 1000); e.lastMv = now;
-    const allow = BW.SPEED * (now < e.speedUntil ? 1.35 : 1) * (e.rgMul || 1) * dt * 1.6 + 26 + e.kbBudget;
-    const dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy);
+    e.lastMv = now;
     let bad = false;
-    if (d > allow && !e.god) { x = e.x + dx / d * allow; y = e.y + dy / d * allow; bad = true; }
+    if (!e.god) {   // anti-cheat: sprint, speed potions, vehicles and knockback are all allowed for
+      const ac = acMove(c.acw ? { ...c.acw, game: 'Game Hub: ' + r.game } : {}, e, e.x, e.y, x, y, now, BW.SPEED * 1.3 * (now < e.speedUntil ? 1.35 : 1) * (e.rgMul || 1), e.kbBudget || 0);
+      x = ac.x; y = ac.y; bad = ac.bad;
+      if (ac.kick) return acKick(c, ac.kick);
+    }
     if (BW.hits(r.map, x, y, false) && !BW.hits(r.map, e.x, e.y, false)) { x = e.x; y = e.y; bad = true; }
     if (e.quiz && !e.dead && !e.god) { // School mode: walking uses energy, answering questions refills it
       const moved = Math.hypot(x - e.x, y - e.y);

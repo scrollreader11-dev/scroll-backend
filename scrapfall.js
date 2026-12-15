@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { join as pathJoin } from 'node:path';
 import { kvGet, kvSet, worldIdentity, worldLook } from './casino.js';
-import { chatSay } from './chatguard.js';
+import { chatSay, ipOf } from './chatguard.js';
 
 const SF = globalThis.SF;
 const T = SF.TILE, N = SF.MAP, I = SF.ITEMS;
@@ -425,6 +425,7 @@ function tickWipe(t) {
 
 // ---------------- connections ----------------
 function send(c, o) { try { if (c.ws.readyState === 1) c.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) {} }
+import { acMsg, acPendingKick, gameBanned } from './anticheat.js';
 export function handleScrapfallUpgrade(req, socket, head) {
   wss.handleUpgrade(req, socket, head, (ws) => {
     try { onConnect(ws, req); } catch (e) { console.error('scrapfall connect', e && e.stack); try { ws.close(1011); } catch (_) {} }
@@ -435,12 +436,15 @@ function onConnect(ws, req) {
   const id = worldIdentity(req);
   if (!id.cid) { ws.send(JSON.stringify({ t: 'err', code: 'login', msg: 'Sign in or pick a nickname in Game Hub first.' })); ws.close(4000); return; }
   const uname = req._auth && req._auth.username ? String(req._auth.username) : '';
+  const staff = OWNERS.has(uname.toLowerCase()) || !!(req._auth && ['owner', 'coowner', 'mod'].includes(req._auth.role));
+  const acw = { cid: id.cid, nick: String(id.nick || 'Survivor').slice(0, 20), ip: ipOf(req), game: 'Rust 2D', staff, maxRate: 140 };
+  { const acb = !staff && gameBanned(acw); if (acb) { ws.send(JSON.stringify({ t: 'err', code: 'kicked', msg: acb.why })); ws.close(4003); return; } }
   for (const o of [...conns]) if (o.cid === id.cid) { send(o, { t: 'err', code: 'replaced', msg: 'You opened Rust 2D in another tab.' }); try { o.ws.terminate(); } catch (e) {} dropConn(o); }
   let p = W.players.get(id.cid);
   if (!p) { p = newPlayer(id.cid, id.nick); p.id = pidSeq++; if (W.bpKeep && W.bpKeep[id.cid]) p.bps = W.bpKeep[id.cid].slice(); W.players.set(id.cid, p); byPid.set(p.id, p); }
   p.nick = String(id.nick || p.nick || 'Survivor').slice(0, 20);
   p.sleep = false; p.invDirty = true; p.look = worldLook(id.cid);
-  const c = { ws, cid: id.cid, p, owner: OWNERS.has(uname.toLowerCase()), subs: new Set(), inputs: [], fire: false, latch: false, aimD: 200, open: null, chat: {}, lastSnap: 0, seenPlayers: new Set(), tok: 60, tokAt: now() };
+  const c = { ws, acw, cid: id.cid, p, owner: OWNERS.has(uname.toLowerCase()), subs: new Set(), inputs: [], fire: false, latch: false, aimD: 200, open: null, chat: {}, lastSnap: 0, seenPlayers: new Set(), tok: 60, tokAt: now() };
   conns.add(c);
   if (gev) setTimeout(() => send(c, { t: 'gev', ev: evPublic() }), 1500);
   send(c, { t: 'hello', you: p.id, seed: W.seed, t0: W.t0, day: SF.DAY_LEN, wipe: W.wipe, nextWipe: W.nextWipe || nextWipeAfter(now()), owner: c.owner, mons: map.mons, x: p.x, y: p.y });
@@ -449,7 +453,9 @@ function onConnect(ws, req) {
   sysChat(p.nick + ' woke up on the island.');
   ws.on('message', (buf, bin) => {
     if (bin) return;
-    const t = now(); c.tok = Math.min(80, c.tok + (t - c.tokAt) / 12); c.tokAt = t; if (c.tok < 1) return; c.tok--;
+    const t = now();
+    { const am = acMsg(c.acw, c, t); const pk = (am && am.kick) || acPendingKick(c.acw); if (pk) { send(c, { t: 'err', code: 'kicked', msg: pk }); setTimeout(() => { try { ws.close(4003); } catch (e) {} }, 300); return; } if (am && am.drop) return; }
+    c.tok = Math.min(80, c.tok + (t - c.tokAt) / 12); c.tokAt = t; if (c.tok < 1) return; c.tok--;
     let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
     try { onMsg(c, m); } catch (e) { console.error('scrapfall msg', m.t, e && e.stack); }

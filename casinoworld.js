@@ -1,3 +1,4 @@
+import { acMove, acMsg, acPendingKick, gameBanned } from './anticheat.js';
 // ============================================================
 // Scrolls Casino — shared 2D world (one floor everyone walks around in).
 // Positions, character looks, emotes, quick-chat, "playing X" status, win
@@ -287,6 +288,8 @@ export function handleWorldUpgrade(req, socket, head) {
       ip: ipOf(req), lastAct: Date.now(), cst: {}, role: (req._auth && req._auth.role) || null, own: !!(req._auth && (req._auth.role === 'owner' || req._auth.role === 'coowner')), hammer: false, scale: 1, fast: false, frozen: 0, lastDrink: 0, tpUntil: 0, hidden: false, vTok: 12, vAt: Date.now(), lastMove: Date.now(), moveTokens: 30, gTokens: 20, lastG: Date.now(), lastEmote: 0, lastBusy: 0,
     };
     me.hidden = me.own && me.y > VAULT.y0;
+    me.acw = { cid, nick: me.nick, ip: me.ip, game: 'Casino world', staff: !!me.role, maxRate: 90 };
+    { const acb = !me.role && gameBanned(me.acw); if (acb) { try { ws.send(JSON.stringify({ t: 'error', code: 'kicked', msg: acb.why })); ws.close(4003); } catch (e) {} return; } }
     players.set(me.id, me);
     lastPos.delete(cid);
     ws.on('pong', () => { me.alive = true; });
@@ -299,6 +302,7 @@ export function handleWorldUpgrade(req, socket, head) {
       if (isBinary) { voiceFrame(me, buf); return; }
       let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
       if (!m || typeof m.t !== 'string') return;
+      { const am = acMsg(me.acw, me, Date.now()); const pk = (am && am.kick) || acPendingKick(me.acw); if (pk) { try { ws.send(JSON.stringify({ t: 'error', code: 'kicked', msg: pk })); } catch (e) {} setTimeout(() => { try { ws.close(4003); } catch (e) {} }, 300); return; } if (am && am.drop) return; }
       // Keep-alives and look refreshes do not prove anyone is there; everything else (moving, chatting, table moves, a real input) does.
       if (m.t !== 'ping' && m.t !== 'look') me.lastAct = Date.now();
       if (m.t === 'act') return;
@@ -319,10 +323,10 @@ export function handleWorldUpgrade(req, socket, head) {
         // Everyone needs the pass, owners too.
         if (inVip(x, y) && !inVip(me.x, me.y) && vipPassUntil(me.cid) <= now) { send(ws, { t: 'pos', x: Math.round(me.x), y: Math.round(me.y) }); send(ws, { t: 'vipdeny' }); return; }
         // No teleporting: limit distance to what walking could cover (+ slack for jitter).
-        const maxD = SPEED * (me.fast ? 2.1 : 1) * dt * 1.6 + 30;
-        const dx = x - me.x, dy = y - me.y, d = Math.hypot(dx, dy);
-        let corrected = false;
-        if (d > maxD) { x = me.x + dx / d * maxD; y = me.y + dy / d * maxD; corrected = true; }
+        // Anti-cheat: the walking budget refills with real time, so speed hacks and lag switches get pulled back.
+        const ac = acMove(me.acw, me, me.x, me.y, x, y, now, SPEED * (me.fast ? 2.1 : 1) * 1.1, 0);
+        let corrected = ac.bad; x = ac.x; y = ac.y; void dt;
+        if (ac.kick) { try { ws.send(JSON.stringify({ t: 'error', code: 'kicked', msg: ac.kick })); } catch (e) {} setTimeout(() => { try { ws.close(4003); } catch (e) {} }, 300); return; }
         me.x = x; me.y = y;
         me.dir = [0, 1, 2, 3].includes(m.d) ? m.d : me.dir;
         me.mv = !!m.m;

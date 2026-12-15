@@ -57,7 +57,7 @@ async function refreshNames() {
   } catch (e) {}
 }
 function nameOf(uid, stored) { return stored || idNames.get(uid) || 'User'; }
-import { badText, reportFlag } from './chatguard.js';
+import { badText, badLevel, reportFlag } from './chatguard.js';
 export async function initDiscord(deps) {
   getCosmetics = deps.getCosmetics || getCosmetics;
   kvGet = deps.kvGet || kvGet;
@@ -610,7 +610,8 @@ export async function handleDiscord(url, req, res) {
     const blk = sendBlock(me, cid); if (blk) return sendJson(res, 403, blk);
     const content = clean(b.content, (dc.settings && dc.settings.maxLen) || 2000).trim();
     // A slur gets an automatic 25-minute mute (staff excepted). The person can appeal from the muted banner.
-    if (content && !isStaffAuth(me) && badText(content)) {
+    if (content && !isStaffAuth(me) && badLevel(content) === 1) return sendJson(res, 400, { error: 'blocked-word', message: 'That message has a word that isn\'t allowed here. Try saying it another way.' });
+    if (content && !isStaffAuth(me) && badLevel(content) === 2) {
       const until = Date.now() + 25 * 60000; dc.settings.muted = dc.settings.muted || {}; dc.settings.muted[me.id] = until; markDirty();
       reportFlag({ scope: 'discord', uid: me.id, user: me.username, text: content, until });
       return sendJson(res, 403, { error: 'muted', auto: true, until, message: 'That message had a blocked word, so you are muted for 25 minutes. You can appeal.' });
