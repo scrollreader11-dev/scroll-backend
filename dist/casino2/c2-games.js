@@ -5,6 +5,8 @@
   var C2 = root.C2 = root.C2 || {};
   C2.GAMES = {
     // ---- tables (a dealer runs them)
+    blackjack:   { name: 'Blackjack', icon: '🂡', color: '#2bd576', kind: 'steps', where: 'Main Floor', desc: 'Beat the dealer to 21 without going bust.' },
+    roulette:    { name: 'Roulette', icon: '🎯', color: '#e63946', kind: 'instant', where: 'Main Floor', desc: 'Red or black, odd or even, or one lucky number for 35 to 1.' },
     baccarat:    { name: 'Baccarat', icon: '🂡', color: '#2bd576', kind: 'instant', where: 'Main Floor', desc: 'Bet on Player, Banker or a Tie. Closest to 9 wins.' },
     craps:       { name: 'Craps', icon: '🎲', color: '#3a86ff', kind: 'instant', where: 'Main Floor', desc: 'Pass, Field or Any Seven. Throw the dice across the felt.' },
     sicbo:       { name: 'Sic Bo', icon: '🎲', color: '#ff4fd8', kind: 'instant', where: 'Main Floor', desc: 'Three dice under a cup: Big, Small, a total or triples.' },
@@ -44,6 +46,8 @@
     diamonds:    { name: 'Diamonds', icon: '💎', color: '#4fffe0', kind: 'instant', where: 'The Arcade', desc: 'Five gems. Pairs, three and four of a kind pay.' },
     ladder:      { name: 'Ladder Climb', short: 'Ladder', icon: '🪜', color: '#94d82d', kind: 'steps', where: 'The Arcade', desc: 'Climb rung by rung. Snakes knock you off.' },
     lucky7:      { name: 'Lucky 7', icon: '🍀', color: '#2bd576', kind: 'instant', where: 'The Arcade', desc: 'Two dice: under 7, exactly 7, or over 7.' },
+    skeeball:    { name: 'Skee-Ball', short: 'Skee', icon: '🎳', color: '#ff9f1c', kind: 'instant', where: 'The Arcade', desc: 'Roll three balls up the ramp. The 100 hole pays 25x.' },
+    pinata:      { name: 'Piñata Smash', short: 'Piñata', icon: '🪅', color: '#ff4fa3', kind: 'steps', where: 'The Theatre', desc: 'Swing at the piñata. Every hit pays more until it bursts.' },
     hotdice:     { name: 'Hot Dice', icon: '🔥', color: '#ff6b3d', kind: 'steps', where: 'The Arcade', desc: 'Roll and keep rolling. A double cools you off.' }
   };
   C2.GAME_IDS = Object.keys(C2.GAMES);

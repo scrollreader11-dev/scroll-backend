@@ -19,11 +19,12 @@
 <script src="/casino2/c2-render.js?v=1"></script>
 <script src="/casino2/c2-props.js?v=1"></script>
 <script src="/casino2/c2-toon.js?v=1"></script>
+<script src="/casino2/c2-events.js?v=1"></script>
 <script src="/casino2/c2-world.js?v=1"></script>
 <script src="/casino2/c2-ui.js?v=1"></script>
 <script>
+  C2.world.start(document.getElementById('c2'), { owner: true, nick: 'ScrollReader11' });
   C2.ui.init();
-  C2.world.start(document.getElementById('c2'), {});
   C2.ui.setBalance(200000000);
 </script>
 </body>

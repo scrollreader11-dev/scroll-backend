@@ -153,7 +153,8 @@
     var step = T / 2;
     for (var sy = Math.floor(cam.y / step) * step; sy < cam.y + H / cam.z + step; sy += step) for (var sx = Math.floor(cam.x / step) * step; sx < cam.x + W / cam.z + step; sx += step) {
       var zc = M.zoneAt(sx + 1, sy + 1), a = zc === '#' ? 0.5 : ambient(zc) * (M.ZONES[zc] && M.ZONES[zc].out ? night : 1);
-      var v = 40 + a * 215; lc.fillStyle = 'rgb(' + Math.round(v * .9) + ',' + Math.round(v * .86) + ',' + Math.min(255, Math.round(v * 1.18)) + ')';
+      if (R.ambientMul != null) a *= R.ambientMul;
+      var v = (40 + a * 215) * (R.ambientMul != null && R.ambientMul < 1 ? Math.max(.22, R.ambientMul) : 1); lc.fillStyle = 'rgb(' + Math.round(v * .9) + ',' + Math.round(v * .86) + ',' + Math.min(255, Math.round(v * 1.18)) + ')';
       lc.fillRect((sx - cam.x) * cam.z / LS - 1, (sy - cam.y) * cam.z / LS - 1, step * cam.z / LS + 2, step * cam.z / LS + 2);
     }
     lc.filter = 'blur(4px)'; lc.drawImage(lcv, 0, 0); lc.filter = 'none';

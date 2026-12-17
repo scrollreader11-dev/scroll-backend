@@ -104,6 +104,7 @@
   put('chandelier', 31.5, 51); put('chandelier', 39.5, 51);
   put('couch', 29, 50); put('couch', 42, 50);
   put('plant', 27, 51); put('plant', 44, 51);
+  put('trophy', 27.4, 48, { act: 'board', label: 'Trophy case' });
 
   // Changing room: mirrors, booths, racks
   [18, 21, 24].forEach(function (x) { put('mirror', x, 45, { act: 'wardrobe', label: 'Mirror: change outfit' }); put('booth', x, 50, { act: 'wardrobe', label: 'Changing booth' }); });
@@ -141,6 +142,7 @@
   put('screen', 28, 5, { g: 'derby', label: 'Derby: bet on the race' });
   put('rocketpad', 21, 11, { act: 'crash', label: 'Rocket (Crash)' });
   put('stage', 34.5, 11, { g: 'penalty', label: 'Penalty Shootout' });
+  put('pinata', 37, 14.5, { g: 'pinata', label: 'Piñata Smash' }); put('popcorn', 19.5, 15, { act: 'popcorn', label: 'Popcorn' });
   for (var ry = 13; ry <= 15; ry += 2) for (var rx = 24; rx <= 32; rx += 2) put('seat', rx, ry, { g: 'derby' });
 
   // High-limit room: the vault and High Card
@@ -152,13 +154,15 @@
   put('slotgold', 68, 5, { g: 'goldrush', label: 'Gold Rush (VIP slot)' }); put('slotgold', 68, 8.5, { g: 'goldrush' }); put('slotgold', 68, 12, { g: 'goldrush' });
   put('couch', 53, 15.5); put('couch', 61, 15.5);
   put('chandelier', 55, 8); put('chandelier', 63, 8);
+  put('aquarium', 52, 3.4, { label: 'Shark tank' });
 
   // Arcade: three rows of machines
   var ARC = [['claw', 55, 21.6], ['claw', 57.5, 21.6], ['coinpusher', 60.5, 21.6], ['coinpusher', 63.5, 21.6], ['darts', 66.5, 21.6], ['darts', 69, 21.6],
              ['balloon', 56, 27], ['chicken', 59, 27], ['cups', 62, 27], ['treasure', 65, 27], ['rps', 68, 27],
-             ['diamonds', 56, 33], ['ladder', 59, 33], ['lucky7', 65, 33], ['hotdice', 68, 33]];
+             ['diamonds', 56, 33], ['ladder', 59, 33], ['skeeball', 62, 33], ['lucky7', 65, 33], ['hotdice', 68, 33]];
   ARC.forEach(function (a) { put('cabinet', a[1], a[2], { g: a[0] }); });
   put('neonsign', 61.5, 19.2, { label: 'ARCADE' });
+  put('jukebox', 54.2, 30, { act: 'jukebox', label: 'Jukebox' }); put('vending', 69.6, 30, { act: 'vending', label: 'Snack machine' });
 
   // Back alley: the loan shark, dumpsters, fire escape, puddles, a car
   put('shark', 65.5, 40.5, { act: 'loans', label: "Sal the Shark: loans" });
@@ -193,6 +197,9 @@
     else if (p.k === 'shark') LIGHTS.push([tx, ty - 1, 3.5, '#9bff7a']);
     else if (p.k === 'lamp_shade') LIGHTS.push([tx, ty, 5, '#ffcf87']);
     else if (p.k === 'pokertable') LIGHTS.push([tx, ty, 4, '#fff1cf']);
+    else if (p.k === 'aquarium') LIGHTS.push([tx, ty - 1, 4, '#5fd3ff']);
+    else if (p.k === 'jukebox') LIGHTS.push([tx, ty, 3, '#ff4fa3']);
+    else if (p.k === 'vending') LIGHTS.push([tx, ty, 2.6, '#9fd8ff']);
     else if (p.k === 'kenoboard') LIGHTS.push([tx, ty - 2, 4.5, '#7fc8ff']);
     else if (p.k === 'vault' || p.k === 'stage' || p.k === 'rocketpad') LIGHTS.push([tx, ty - 1, 4, '#ffe2a8']);
   });

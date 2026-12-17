@@ -101,6 +101,7 @@
   function tick(dt) {
     W.t += dt;
     if (!W.paused) move(dt);
+    if (C2.events) C2.events.update(dt);
     if (localNpcs) { var ev = localNpcs.step(dt, [{ id: 'me', x: W.me.x, y: W.me.y, vip: W.me.vip, staff: W.me.staff, debt: W.me.overdue, win: W.me.recentWin }]); W.npcs = localNpcs.list; ev.forEach(npcEvent); }
     else if (C2.net) W.npcs = C2.net.npcs;
     camera(dt);
@@ -157,6 +158,7 @@
     var vx0 = cam.x - 60, vy0 = cam.y - 60, vx1 = cam.x + VW / cam.z + 60, vy1 = cam.y + VH / cam.z + 260;
     R.drawGround(c, vx0, vy0, vx1, vy1);
     R.drawDoors(c, t, false);
+    if (C2.events) C2.events.drawGround(c, t);
     if (W.near && W.near.prop) { var p0 = W.near.prop; c.strokeStyle = 'rgba(255,209,102,' + (0.5 + 0.4 * Math.sin(t * 6)) + ')'; c.lineWidth = 3; R.ell(c, p0.x, p0.y + 6, p0.k === 'table' ? 110 : p0.k === 'pokertable' ? 130 : 34, p0.k === 'table' ? 62 : p0.k === 'pokertable' ? 64 : 12); c.stroke(); }
     // things that stand up: props and people, drawn from back to front
     var list = [];
@@ -164,12 +166,14 @@
     W.npcs.forEach(function (n) { if (n.x > vx0 - 50 && n.x < vx1 + 50 && n.y > vy0 && n.y < vy1) list.push({ y: n.y, e: n, npc: true }); });
     for (var id in W.others) { var o = W.others[id]; if (o.x > vx0 - 50 && o.x < vx1 + 50 && o.y > vy0 && o.y < vy1) list.push({ y: o.y, e: o }); }
     list.push({ y: W.me.y, e: W.me, me: true });
+    if (C2.events) C2.events.entities().forEach(function (en) { list.push({ y: en.y, fn: en.draw }); });
     list.sort(function (a, b) { return a.y - b.y; });
-    for (var j = 0; j < list.length; j++) { var it = list[j]; if (it.p) R.drawProp(c, it.p, t, W.propState[it.p.id || (it.p.x + ',' + it.p.y)]); else drawPerson(it.e, t, it.npc); }
+    for (var j = 0; j < list.length; j++) { var it = list[j]; if (it.fn) it.fn(c, t); else if (it.p) R.drawProp(c, it.p, t, W.propState[it.p.id || (it.p.x + ',' + it.p.y)]); else drawPerson(it.e, t, it.npc); }
     drawFx(dt);
-    R.lightPass(c, cam, VW, VH, t, lightsFromPeople(), W.event && W.event.night != null ? W.event.night : W.night);
+    R.lightPass(c, cam, VW, VH, t, lightsFromPeople().concat(C2.events ? C2.events.lights() : []), W.event && W.event.night != null ? W.event.night : W.night);
     // labels sit above the lighting so they stay readable
     c.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, -cam.x * dpr * cam.z, -cam.y * dpr * cam.z);
+    if (C2.events) { C2.events.drawAfterLight(c, t, cam, VW, VH); c.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, -cam.x * dpr * cam.z, -cam.y * dpr * cam.z); }
     for (var k2 = 0; k2 < list.length; k2++) { var e = list[k2].e; if (e) tag(e, list[k2].npc, list[k2].me); }
     drawText(); drawWeather(dt);
   }
@@ -179,7 +183,7 @@
     var look = e.look || {}, role = e.role;
     var o = { t: t + (e.x % 7), dir: e.dir || 0, moving: e.moving || e.mv, walk: e.walk || t * 10, side: e.side, scale: role === 'guard' || role === 'goon' ? 1.22 : role === 'sal' ? 1.1 : 1 };
     if (role === 'patron' && (e.playing || e.play) && Math.sin(t * 2 + e.x) > .92) o.dance = true;
-    if (W.event && W.event.kind === 'disco' && !npc) o.dance = true;
+    if (C2.events && C2.events.active('disco') && C2.events.active('disco').t > 2 && !e.moving && !e.mv) o.dance = true;
     A.drawGim(c, e.x, e.y, look, o);
     if (role === 'guard') { c.fillStyle = '#ffd166'; c.fillRect(e.x - 5, e.y - 34 * o.scale, 10, 3); }
     if (role === 'manager') { c.fillStyle = '#ffd166'; R.ell(c, e.x + 9, e.y - 28, 3, 3); c.fill(); }
