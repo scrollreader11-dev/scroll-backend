@@ -41,7 +41,7 @@
   }
   function carpet(c, r, base, alt, trim, tx, ty, pat) {
     c.fillStyle = base; c.fillRect(0, 0, T, T);
-    c.save(); c.globalAlpha = .55;
+    c.save(); c.globalAlpha = .3;
     if (pat === 'diamond') { c.fillStyle = alt; c.beginPath(); c.moveTo(T / 2, 4); c.lineTo(T - 4, T / 2); c.lineTo(T / 2, T - 4); c.lineTo(4, T / 2); c.closePath(); c.fill(); c.strokeStyle = trim; c.globalAlpha = .35; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = .5; c.fillStyle = trim; c.fillRect(T / 2 - 2, T / 2 - 2, 4, 4); }
     else if (pat === 'swirl') { c.strokeStyle = trim; c.globalAlpha = .22; c.lineWidth = 2; c.beginPath(); c.arc((tx % 2) * T, (ty % 2) * T, T * .55, 0, TAU); c.stroke(); c.beginPath(); c.arc(T - (tx % 2) * T, T - (ty % 2) * T, T * .3, 0, TAU); c.stroke(); }
     else { c.fillStyle = trim; c.globalAlpha = .25; for (var i = 0; i < 3; i++) { ell(c, 8 + i * 16, 8 + ((i + tx) % 3) * 16, 2, 2); c.fill(); } }
@@ -78,7 +78,7 @@
     if (z.out || below === 'S' || below === 'A') return ['#8a6f58', '#6d5644', '#e4c07a'];  // the building's outside wall: warm stone
     return ['#555', '#333', '#999'];
   }
-  var WALL_H = 30;
+  var WALL_H = 42;
   function drawWallTile(c, x, y, tx, ty) {
     var below = ty + 1 < M.ROWS ? M.G[ty + 1][tx] : '#';
     c.fillStyle = '#121019'; c.fillRect(x, y, T, T);
@@ -138,37 +138,44 @@
   function lightSprite(col) {
     if (lightSprites[col]) return lightSprites[col];
     var s = 128, cv = document.createElement('canvas'); cv.width = cv.height = s; var c = cv.getContext('2d');
-    var g = c.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); g.addColorStop(0, col); g.addColorStop(.35, col + 'aa'); g.addColorStop(1, col + '00');
+    var g = c.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); g.addColorStop(0, col); g.addColorStop(.18, col + 'cc'); g.addColorStop(.5, col + '44'); g.addColorStop(1, col + '00');
     c.fillStyle = g; c.fillRect(0, 0, s, s); return (lightSprites[col] = cv);
   }
   // ambient per zone (how dark the room is without lamps)
   function ambient(ch) { var z = M.ZONES[ch]; return z ? z.light : 0.2; }
+  // Lighting: a low-res light map (dark night ambient per room + additive coloured lights) multiplies
+  // the scene; the lights alone are added back softly as bloom; a vignette darkens the edges.
+  var bcv = null, bc = null, vig = null;
   R.lightPass = function (c, cam, W, H, t, extra, night) {
-    var lw = Math.ceil(W / LS), lh = Math.ceil(H / LS);
-    if (!lcv || lcv.width !== lw || lcv.height !== lh) { lcv = document.createElement('canvas'); lcv.width = lw; lcv.height = lh; lc = lcv.getContext('2d'); }
-    // ambient: sample zones on a coarse grid
+    var lw = Math.ceil(W / LS), lh = Math.ceil(H / LS), PW = c.canvas.width, PH = c.canvas.height;
+    if (!lcv || lcv.width !== lw || lcv.height !== lh) { lcv = document.createElement('canvas'); lcv.width = lw; lcv.height = lh; lc = lcv.getContext('2d'); bcv = document.createElement('canvas'); bcv.width = lw; bcv.height = lh; bc = bcv.getContext('2d'); vig = null; }
     lc.globalCompositeOperation = 'source-over'; lc.fillStyle = '#000'; lc.fillRect(0, 0, lw, lh);
     var step = T / 2;
     for (var sy = Math.floor(cam.y / step) * step; sy < cam.y + H / cam.z + step; sy += step) for (var sx = Math.floor(cam.x / step) * step; sx < cam.x + W / cam.z + step; sx += step) {
-      var a = ambient(M.zoneAt(sx + 1, sy + 1)) * (M.ZONES[M.zoneAt(sx + 1, sy + 1)] && M.ZONES[M.zoneAt(sx + 1, sy + 1)].out ? night : 1);
-      var v = Math.round(40 + a * 190); lc.fillStyle = 'rgb(' + v + ',' + Math.round(v * .96) + ',' + Math.round(v * 1.04 > 255 ? 255 : v * 1.04) + ')';
+      var zc = M.zoneAt(sx + 1, sy + 1), a = zc === '#' ? 0.08 : ambient(zc) * (M.ZONES[zc] && M.ZONES[zc].out ? night : 1);
+      var v = 16 + a * 230; lc.fillStyle = 'rgb(' + Math.round(v * .9) + ',' + Math.round(v * .86) + ',' + Math.min(255, Math.round(v * 1.18)) + ')';
       lc.fillRect((sx - cam.x) * cam.z / LS - 1, (sy - cam.y) * cam.z / LS - 1, step * cam.z / LS + 2, step * cam.z / LS + 2);
     }
-    lc.filter = 'blur(3px)'; lc.drawImage(lcv, 0, 0); lc.filter = 'none';
-    lc.globalCompositeOperation = 'lighter';
+    lc.filter = 'blur(4px)'; lc.drawImage(lcv, 0, 0); lc.filter = 'none';
+    bc.globalCompositeOperation = 'source-over'; bc.clearRect(0, 0, lw, lh); bc.globalCompositeOperation = 'lighter';
     var all = M.LIGHTS.concat(extra || []);
     for (var i = 0; i < all.length; i++) {
       var L = all[i], lx = (L[0] * T - cam.x) * cam.z / LS, ly = (L[1] * T - cam.y) * cam.z / LS, r = L[2] * T * cam.z / LS;
       if (lx < -r || ly < -r || lx > lw + r || ly > lh + r) continue;
-      var fl = L[4] ? (0.85 + 0.15 * Math.sin(t * L[4] + i)) : 1;
-      lc.globalAlpha = 0.55 * fl; lc.drawImage(lightSprite(L[3]), lx - r, ly - r, r * 2, r * 2);
+      var fl = L[4] ? (0.85 + 0.15 * Math.sin(t * L[4] + i)) : (0.97 + 0.03 * Math.sin(t * 2.3 + i * 1.7));
+      bc.globalAlpha = 0.95 * fl; bc.drawImage(lightSprite(L[3]), lx - r, ly - r, r * 2, r * 2);
     }
-    lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over';
+    bc.globalAlpha = 1;
+    lc.globalCompositeOperation = 'lighter'; lc.drawImage(bcv, 0, 0); lc.globalCompositeOperation = 'source-over';
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = true;
-    c.globalCompositeOperation = 'multiply'; c.drawImage(lcv, 0, 0, W, H);
-    c.globalCompositeOperation = 'screen'; c.globalAlpha = 0.18; c.drawImage(lcv, 0, 0, W, H);
+    c.globalCompositeOperation = 'multiply'; c.drawImage(lcv, 0, 0, PW, PH);
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.16; c.filter = 'blur(6px)'; c.drawImage(bcv, 0, 0, PW, PH); c.filter = 'none'; c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+    if (!vig) { vig = document.createElement('canvas'); vig.width = 256; vig.height = 256; var vg = vig.getContext('2d'), g = vg.createRadialGradient(128, 128, 60, 128, 128, 182); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(4,2,10,.62)'); vg.fillStyle = g; vg.fillRect(0, 0, 256, 256); }
+    c.drawImage(vig, 0, 0, PW, PH);
     c.restore();
   };
+  function lightSpriteFor(col) { return lightSprite(col); }
   R.drawProp = function (c, p, t, st) { var f = PROPS[p.k]; if (f) f(c, p.x, p.y, t, p, st || {}); };
   R.propFoot = function (p) { var f = R.FOOT_ADD && R.FOOT_ADD[p.k] != null ? R.FOOT_ADD[p.k] : FOOT[p.k]; return p.y + (f == null ? 0 : f); };
 

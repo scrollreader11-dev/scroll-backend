@@ -465,5 +465,92 @@
   // Statue on a plinth.
   var statP = P.statue;
   P.statue = function (c, x, y, t) { shadow(c, x, y + 10, 26, 8); c.fillStyle = lg(c, x - 22, 0, x + 22, 0, [[0, '#2a1d35'], [.5, '#4b3560'], [1, '#2a1d35']]); c.fillRect(x - 20, y - 26, 40, 34); c.fillStyle = gold(c, x - 24, 0, x + 24, 0); c.fillRect(x - 24, y - 30, 48, 6); c.fillRect(x - 24, y + 4, 48, 5); c.save(); c.translate(0, -20); statP(c, x, y, t); c.restore(); };
-  R.FOOT_ADD = { sign: 132, lamp_shade: 420, screen: 34, wheelbig: 6, rocketpad: 8, kenoboard: 6, board: 2 };
+
+  // ================================================================ volume: everything gets a top, a front and a contact shadow
+  function shade(hex, f) { var n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255; function k(v) { return Math.max(0, Math.min(255, Math.round(f < 1 ? v * f : v + (255 - v) * (f - 1)))); } return 'rgb(' + k(r) + ',' + k(g) + ',' + k(b) + ')'; }
+  R.shade = shade;
+  // Box sitting on the floor: footprint w×d ending at y (the front edge), height h. Lit from the top left.
+  function block(c, x, y, w, d, h, col, o) {
+    o = o || {}; var r = o.r == null ? 4 : o.r, x0 = x - w / 2;
+    if (!o.noShadow) { c.fillStyle = 'rgba(0,0,0,.42)'; rr(c, x0 - 3, y - d + 4, w + 8, d + 4, r + 3); c.fill(); }
+    c.fillStyle = lg(c, 0, y - h, 0, y, [[0, shade(col, .62)], [1, shade(col, .36)]]); rr(c, x0, y - h - r, w, h + r, r); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.05)'; c.fillRect(x0 + 2, y - h + 2, 2, h - 4);
+    c.fillStyle = lg(c, x0, y - d - h, x0 + w, y - h, [[0, shade(col, 1.18)], [.6, col], [1, shade(col, .82)]]); rr(c, x0, y - d - h, w, d, r); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x0 + r, y - h - .5); c.lineTo(x0 + w - r, y - h - .5); c.stroke();
+    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x0 + 2, y - 2, w - 4, 2);
+  }
+  R.block = block;
+  // Extrude any flat shape downward by h pixels (a table top's apron, a bar counter's front).
+  function extrude(c, shape, h, col, dark) {
+    for (var dy = h; dy >= 0; dy -= 1) { c.save(); c.translate(0, dy); shape(c); c.fillStyle = shade(col, dark + (1 - dark) * (1 - dy / h) * .5); c.fill(); c.restore(); }
+  }
+  R.extrude = extrude;
+  function legs(c, pts, h) { pts.forEach(function (q) { c.fillStyle = gold(c, q[0] - 2, 0, q[0] + 2, 0); c.fillRect(q[0] - 1.5, q[1] - h, 3, h); c.fillStyle = 'rgba(0,0,0,.45)'; ell(c, q[0], q[1], 3.5, 1.5); c.fill(); }); }
+
+  // Tables: the felt top stands on a walnut apron with a brass kick band.
+  var tableTop = P.table;
+  P.table = function (c, x, y, t, p, st) {
+    blit(c, spr('tbase', 240, 140, 120, 60, function (k) {
+      k.fillStyle = 'rgba(0,0,0,.5)'; k.beginPath(); k.ellipse(8, 30, 106, 50, 0, 0, TAU); k.fill();
+      extrude(k, function (q) { q.beginPath(); q.ellipse(0, 0, 98, 52, 0, 0, TAU); }, 18, '#4a2812', .45);
+      k.lineWidth = 2.5; k.strokeStyle = gold(k, -98, 0, 98, 0); k.beginPath(); k.ellipse(0, 15, 97, 52, 0, .08 * Math.PI, .92 * Math.PI); k.stroke();
+    }), x, y);
+    tableTop(c, x, y, t, p, st);
+  };
+  var pokerTop = P.pokertable;
+  P.pokertable = function (c, x, y, t) {
+    blit(c, spr('pbase', 300, 170, 150, 70, function (k) {
+      k.fillStyle = 'rgba(0,0,0,.5)'; rr(k, -124, -40, 262, 112, 50); k.fill();
+      extrude(k, function (q) { rr(q, -124, -54, 248, 108, 54); }, 16, '#4a2812', .45);
+      k.strokeStyle = gold(k, -120, 0, 120, 0); k.lineWidth = 2.5; k.beginPath(); k.moveTo(-80, 66); k.lineTo(80, 66); k.stroke();
+    }), x, y);
+    pokerTop(c, x, y, t);
+  };
+  var barTop = P.bar;
+  P.bar = function (c, x, y, t) {
+    blit(c, spr('barbase', 340, 200, 170, 80, function (k) {
+      k.fillStyle = 'rgba(0,0,0,.5)'; rr(k, -154, -50, 318, 150, 60); k.fill();
+      extrude(k, function (q) { rr(q, -150, -60, 300, 130, 60); }, 26, '#3a1f0f', .4);
+      for (var i = 0; i < 11; i++) { k.fillStyle = 'rgba(255,200,120,.12)'; k.fillRect(-100 + i * 20, 76, 10, 16); }
+      k.strokeStyle = gold(k, -150, 0, 150, 0); k.lineWidth = 3; k.beginPath(); k.moveTo(-100, 94); k.lineTo(100, 94); k.stroke();
+    }), x, y);
+    barTop(c, x, y, t);
+  };
+  // Tufted velvet sofa: plinth, seat cushions, back, rolled arms, brass feet.
+  P.couch = function (c, x, y) {
+    blit(c, spr('couch', 140, 90, 70, 70, function (k) {
+      k.fillStyle = 'rgba(0,0,0,.45)'; rr(k, -60, -8, 124, 20, 10); k.fill();
+      legs(k, [[-50, 12], [50, 12]], 5);
+      block(k, 0, 8, 112, 30, 16, '#6b1432', { r: 8, noShadow: true });              // seat base
+      block(k, 0, -18, 112, 14, 34, '#7a1a3c', { r: 7, noShadow: true });             // back
+      for (var i = 0; i < 5; i++) for (var j = 0; j < 2; j++) { k.fillStyle = 'rgba(0,0,0,.35)'; ell(k, -44 + i * 22, -48 + j * 12, 1.6, 1.6); k.fill(); }
+      block(k, -52, 10, 14, 34, 24, '#5e1029', { r: 7, noShadow: true }); block(k, 52, 10, 14, 34, 24, '#5e1029', { r: 7, noShadow: true });
+      k.fillStyle = 'rgba(255,255,255,.08)'; rr(k, -42, -20, 40, 10, 5); k.fill(); rr(k, 2, -20, 40, 10, 5); k.fill();
+      k.strokeStyle = 'rgba(0,0,0,.3)'; k.lineWidth = 1; k.beginPath(); k.moveTo(0, -22); k.lineTo(0, -8); k.stroke();
+    }), x, y);
+  };
+  P.seat = function (c, x, y) {
+    blit(c, spr('seat', 44, 54, 22, 40, function (k) {
+      block(k, 0, 6, 26, 14, 10, '#7a1a2c', { r: 4 }); block(k, 0, -8, 26, 8, 22, '#8a2034', { r: 4, noShadow: true });
+      k.fillStyle = gold(k, -14, 0, 14, 0); k.fillRect(-14, -2, 2, 8); k.fillRect(12, -2, 2, 8);
+    }), x, y);
+  };
+  P.bench = function (c, x, y) { blit(c, spr('bench', 100, 40, 50, 26, function (k) { legs(k, [[-34, 8], [34, 8]], 6); block(k, 0, 2, 84, 16, 8, '#a37a45', { r: 3 }); for (var i = 0; i < 4; i++) { k.fillStyle = 'rgba(0,0,0,.18)'; k.fillRect(-40, -18 + i * 4, 80, 1); } }), x, y); };
+  P.kenoseat = function (c, x, y) { blit(c, spr('kseat', 70, 50, 35, 36, function (k) { block(k, 0, 6, 56, 18, 14, '#1b3380', { r: 5 }); k.fillStyle = '#f5f1e6'; rr(k, -12, -24, 24, 10, 2); k.fill(); k.fillStyle = '#c81d25'; for (var i = 0; i < 6; i++) k.fillRect(-9 + i * 3.4, -21, 2, 2); }), x, y); };
+  P.desk = function (c, x, y) {
+    blit(c, spr('desk', 140, 90, 70, 60, function (k) {
+      block(k, 0, 16, 120, 40, 24, '#5a3a1e', { r: 4 });
+      k.fillStyle = '#1b5a35'; rr(k, -40, -42, 56, 26, 2); k.fill();
+      k.fillStyle = '#2b3242'; k.fillRect(10, -66, 34, 22); k.fillStyle = '#58d0ff'; k.fillRect(12, -64, 30, 16); k.fillStyle = '#2b3242'; k.fillRect(25, -44, 4, 6);
+      k.fillStyle = '#f5f1e6'; k.save(); k.rotate(-.1); k.fillRect(-30, -40, 18, 13); k.restore(); k.fillStyle = gold(k, -54, -40, -46, -32); ell(k, -50, -34, 4, 4); k.fill();
+      k.fillStyle = 'rgba(255,200,120,.3)'; k.fillRect(-24, 2, 48, 2);
+    }), x, y);
+  };
+  P.safe = function (c, x, y) { blit(c, spr('safe', 60, 70, 30, 56, function (k) { block(k, 0, 8, 44, 20, 40, '#4a4d55', { r: 3 }); k.strokeStyle = '#b8c0cc'; k.lineWidth = 2.5; k.beginPath(); k.arc(0, -14, 8, 0, TAU); k.stroke(); bolt(k, 0, -14, 2.5); k.fillStyle = '#26282e'; k.fillRect(10, -20, 4, 12); }), x, y); };
+  P.locker = function (c, x, y) { blit(c, spr('locker', 50, 100, 25, 86, function (k) { block(k, 0, 6, 36, 12, 72, '#6b707a', { r: 2 }); for (var i = 0; i < 3; i++) { k.fillStyle = '#3b3f46'; k.fillRect(-10, -56 + i * 4, 20, 1.5); } k.fillStyle = '#26282e'; k.fillRect(11, -36, 3, 8); k.strokeStyle = 'rgba(0,0,0,.4)'; k.beginPath(); k.moveTo(0, -66); k.lineTo(0, 6); k.stroke(); }), x, y); };
+  P.crates = function (c, x, y) { blit(c, spr('crates', 90, 90, 45, 70, function (k) { [[-14, 0, 34], [16, 6, 30], [-2, -30, 28]].forEach(function (b) { block(k, b[0], b[1] + 8, b[2], b[2] * .5, b[2] * .8, '#8a5a2b', { r: 1, noShadow: b[1] < 0 }); }); }), x, y); };
+  P.dumpster = function (c, x, y) { blit(c, spr('dump', 110, 90, 55, 66, function (k) { block(k, 0, 12, 84, 32, 38, '#2f6b3a', { r: 3 }); k.fillStyle = '#1f4f2a'; k.save(); k.translate(0, -60); k.rotate(-.06); rr(k, -44, -6, 88, 10, 2); k.fill(); k.restore(); k.fillStyle = '#ffd166'; k.fillRect(-30, -20, 18, 3); }), x, y); };
+  P.valet = function (c, x, y) { blit(c, spr('valet', 70, 80, 35, 62, function (k) { block(k, 0, 10, 46, 22, 30, '#7a1f1f', { r: 5 }); k.fillStyle = gold(k, -23, 0, 23, 0); k.fillRect(-23, -24, 46, 3); label(k, 'VALET', 0, -10, '#ffe7a3', 10); }), x, y); };
+  P.kiosk = (function (prev) { return function (c, x, y, t, p, st) { blit(c, spr('kioskbase', 70, 40, 35, 20, function (k) { block(k, 0, 12, 54, 20, 10, '#2b1a3f', { r: 4 }); }), x, y); prev(c, x, y, t, p, st); }; })(P.kiosk);
+  R.FOOT_ADD = { sign: 132, bar: 70, pokertable: 54, table: 30, lamp_shade: 420, screen: 34, wheelbig: 6, rocketpad: 8, kenoboard: 6, board: 2 };
 })();

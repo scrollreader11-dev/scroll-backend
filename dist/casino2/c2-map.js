@@ -64,21 +64,21 @@
 
   // Walls that can be seen through (glass) or are decorative (planters) are drawn differently.
   var ZONES = {
-    S: { name: 'The Strip', floor: 'pave', light: 0.75, out: true },
-    R: { name: 'Road', floor: 'road', light: 0.7, out: true, solid: true },
-    A: { name: 'Back Alley', floor: 'asphalt', light: 0.42, out: true },
-    P: { name: 'Poker Room', floor: 'wood', light: 0.55, music: 'jazz' },
-    T: { name: 'The Theatre', floor: 'darkcarpet', light: 0.4, music: 'show' },
-    V: { name: 'VIP Lounge', floor: 'vipmarble', light: 0.5, music: 'lounge', vip: true },
-    X: { name: 'High Limit Room', floor: 'goldcarpet', light: 0.45, vip: true },
-    H: { name: 'Slot Hall', floor: 'bluecarpet', light: 0.55, music: 'slots' },
-    M: { name: 'Main Floor', floor: 'redcarpet', light: 0.6, music: 'floor' },
-    G: { name: 'The Arcade', floor: 'neon', light: 0.42, music: 'arcade' },
-    L: { name: 'Grand Lobby', floor: 'marble', light: 0.85, music: 'lobby' },
-    C: { name: 'Changing Room', floor: 'lightwood', light: 0.8 },
-    Q: { name: 'Security', floor: 'concrete', light: 0.5, staff: true },
-    F: { name: "Manager's Office", floor: 'office', light: 0.6, staff: true },
-    O: { name: "Sal's Loans", floor: 'grime', light: 0.45 }
+    S: { name: 'The Strip', floor: 'pave', light: 0.34, out: true },
+    R: { name: 'Road', floor: 'road', light: 0.26, out: true, solid: true },
+    A: { name: 'Back Alley', floor: 'asphalt', light: 0.18, out: true },
+    P: { name: 'Poker Room', floor: 'wood', light: 0.14, music: 'jazz' },
+    T: { name: 'The Theatre', floor: 'darkcarpet', light: 0.2, music: 'show' },
+    V: { name: 'VIP Lounge', floor: 'vipmarble', light: 0.16, music: 'lounge', vip: true },
+    X: { name: 'High Limit Room', floor: 'goldcarpet', light: 0.16, vip: true },
+    H: { name: 'Slot Hall', floor: 'bluecarpet', light: 0.16, music: 'slots' },
+    M: { name: 'Main Floor', floor: 'redcarpet', light: 0.2, music: 'floor' },
+    G: { name: 'The Arcade', floor: 'neon', light: 0.19, music: 'arcade' },
+    L: { name: 'Grand Lobby', floor: 'marble', light: 0.3, music: 'lobby' },
+    C: { name: 'Changing Room', floor: 'lightwood', light: 0.26 },
+    Q: { name: 'Security', floor: 'concrete', light: 0.22, staff: true },
+    F: { name: "Manager's Office", floor: 'office', light: 0.22, staff: true },
+    O: { name: "Sal's Loans", floor: 'grime', light: 0.14 }
   };
 
   // ---- things in the world. kind -> how it's drawn and what walking up to it does.
@@ -197,8 +197,10 @@
     else if (p.k === 'shark') LIGHTS.push([tx, ty - 1, 3.5, '#9bff7a']);
     else if (p.k === 'lamp_shade') LIGHTS.push([tx, ty, 5, '#ffcf87']);
     else if (p.k === 'pokertable') LIGHTS.push([tx, ty, 4, '#fff1cf']);
+    else if (p.k === 'kenoboard') LIGHTS.push([tx, ty - 2, 4.5, '#7fc8ff']);
+    else if (p.k === 'vault' || p.k === 'stage' || p.k === 'rocketpad') LIGHTS.push([tx, ty - 1, 4, '#ffe2a8']);
   });
-  [[47, 61, 9], [12, 39, 8], [47, 13, 6], [73, 33, 6], [26, 63, 6], [67, 61, 5]].forEach(function (l) { LIGHTS.push([l[0], l[1], l[2], '#fff6e0']); });
+  [[47, 61, 9], [12, 39, 8], [47, 13, 6], [73, 33, 6], [26, 63, 6], [67, 61, 5]].forEach(function (l) { LIGHTS.push([l[0], l[1], l[2] * .8, '#4a3e30']); });
 
   function zoneAt(px, py) { var tx = Math.floor(px / T), ty = Math.floor(py / T); if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return '#'; return G[ty][tx]; }
   C2.map = { T: T, COLS: COLS, ROWS: ROWS, G: G, ZONES: ZONES, PROPS: P, DOORS: DOORS, SPOTS: SPOTS, LIGHTS: LIGHTS, zoneAt: zoneAt, W: COLS * T, H: ROWS * T };

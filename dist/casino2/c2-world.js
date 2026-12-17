@@ -3,7 +3,7 @@
    everyone's positions and the staff; see c2-net.js). */
 (function () {
   var C2 = window.C2, M = C2.map, R = C2.render, T = M.T, A = window.SC && SC.art;
-  var W = C2.world = { me: null, others: {}, npcs: [], fx: [], t: 0, zoom: 1, cam: { x: 0, y: 0, z: 1 }, night: 0.55, keys: {}, joy: null, ui: null, propState: {}, paused: false };
+  var W = C2.world = { me: null, others: {}, npcs: [], fx: [], t: 0, zoom: 1, cam: { x: 0, y: 0, z: 1 }, night: 1, keys: {}, joy: null, ui: null, propState: {}, paused: false };
   var cv, c, dpr = 1, VW = 0, VH = 0, last = 0, localNpcs = null;
   var SPEED = 230, RAD = 14;
 
@@ -93,7 +93,12 @@
   // ---------------------------------------------------------------- the loop
   function frame(now) {
     requestAnimationFrame(frame);
-    var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; W.t += dt;
+    var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+    if (!W.manual) tick(dt);
+  }
+  W.advance = function (dt) { tick(dt); };   // used to film the world frame by frame
+  function tick(dt) {
+    W.t += dt;
     if (!W.paused) move(dt);
     if (localNpcs) { var ev = localNpcs.step(dt, [{ id: 'me', x: W.me.x, y: W.me.y, vip: W.me.vip, staff: W.me.staff, debt: W.me.overdue, win: W.me.recentWin }]); W.npcs = localNpcs.list; ev.forEach(npcEvent); }
     else if (C2.net) W.npcs = C2.net.npcs;
@@ -120,12 +125,14 @@
     var sp = SPEED * (k.shift ? 1.35 : 1) * (W.event && W.event.speed || 1);
     me.moving = l > 0.05;
     if (me.moving) {
+      me.lastX = me.x; me.lastY = me.y;
       var nx = me.x + ix * sp * dt, ny = me.y + iy * sp * dt, b;
       if (!(b = blocked(nx, me.y, me))) me.x = nx; else hitDoor(b);
       if (!(b = blocked(me.x, ny, me))) me.y = ny; else hitDoor(b);
       me.walk += dt * 11; me.side = ix;
       me.dir = Math.abs(ix) > Math.abs(iy) ? (ix < 0 ? 1 : 2) : (iy < 0 ? 3 : 0);
-      if (me.route && b) me.route = null;
+      if (me.route && me.route.length) { var movedD = Math.hypot(me.x - (me.lastX || 0), me.y - (me.lastY || 0)); me.stuck = movedD < sp * dt * .3 ? (me.stuck || 0) + dt : 0; if (me.stuck > .35) { me.route.shift(); me.stuck = 0; } }
+      me.lastX = me.x; me.lastY = me.y;
     }
     var z = M.zoneAt(me.x, me.y); if (z !== W.zone) { var old = W.zone; W.zone = z; if (C2.ui) C2.ui.enterZone(z, old); }
     W.near = nearest();

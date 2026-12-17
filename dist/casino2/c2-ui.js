@@ -32,13 +32,14 @@
     var info = M.ZONES[z]; if (!info) return;
     document.getElementById('c2zone').textContent = info.name;
     if (!old || !M.ZONES[old] || M.ZONES[old].name === info.name) return;
-    var card = document.getElementById('c2zonecard'); card.innerHTML = '<b>' + U.esc(info.name) + '</b><span>' + U.esc(ZONE_SUB[z] || '') + '</span>'; card.classList.remove('show'); void card.offsetWidth; card.classList.add('show');
+    var card = document.getElementById('c2zonecard'); card.innerHTML = '<b>' + U.esc(info.name) + '</b><span>' + U.esc(ZONE_SUB[z] || '') + '</span>'; U.zoneT0 = W().t;
     if (window.C2.sfx) C2.sfx.zone(z);
   };
   var ZONE_SUB = { S: 'The Strip', L: 'Cashier, ATM and the info desk', M: 'Tables, the centre bar and the Money Wheel', H: 'Slots, keno, bingo and scratch cards', P: 'Hold\'em tables and video poker', T: 'Derby, Rocket and the penalty stage', V: 'Members only', X: 'The biggest bets in the house', G: 'Cabinets, claws and coin pushers', C: 'Mirrors, booths and the outfit racks', Q: 'Staff only', F: 'Staff only', O: 'Sal lends. Sal collects.', A: 'Watch your back', R: '' };
 
   U.tick = function (dt) {
     var w = W(), n = w.near;
+    if (U.zoneT0 != null) { var zc = document.getElementById('c2zonecard'), zp = (w.t - U.zoneT0) / 2.6; if (zp >= 1) { zc.style.opacity = 0; U.zoneT0 = null; } else { var o = zp < .15 ? zp / .15 : zp > .7 ? 1 - (zp - .7) / .3 : 1; zc.style.opacity = o; zc.style.transform = 'translate(-50%,' + (zp < .15 ? (1 - zp / .15) * 10 : 0) + 'px)'; } }
     if (n && !w.paused) {
       var txt = n.npc ? 'Talk to ' + n.npc.nick : n.prop.g ? 'Play ' + ((C2.GAMES[n.prop.g] || {}).name || n.prop.g) : ACT[n.prop.act] || 'Use';
       if (prompt.dataset.t !== txt) { prompt.dataset.t = txt; prompt.innerHTML = '<kbd>E</kbd>' + U.esc(txt); }
