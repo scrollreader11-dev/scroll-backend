@@ -9,7 +9,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .c2ui > * { pointer-events: auto; }
 .hud { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(12px + env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .wallet { display: flex; align-items: center; gap: 10px; padding: 10px 18px 10px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0, 0, 0, .4); }
-.wallet .coin { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3c4, var(--gold) 45%, var(--gold2)); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .25), 0 0 14px rgba(255, 209, 102, .5); }
+.wallet .scrollico { width: 40px; height: 32px; flex: none; filter: drop-shadow(0 0 8px rgba(255, 209, 102, .45)); }
 .wallet b { font-size: 24px; font-weight: 700; letter-spacing: .2px; font-variant-numeric: tabular-nums; }
 .wallet b.up { animation: up .7s; } .wallet b.down { animation: down .7s; }
 @keyframes up { 30% { color: var(--good); transform: scale(1.15); } }
@@ -71,3 +71,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .chip.on { background: var(--gold); color: #2a1a00; border-color: var(--gold); }
 @media (max-width: 700px) { .barbtn span { display: none; } .barbtn { min-width: 46px; padding: 10px; } .mini { width: 120px; height: 100px; } .wallet b { font-size: 20px; } .panel { border-radius: 20px; } .panel header h2 { font-size: 20px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* chat bar */
+.chat { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: min(360px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 6px; }
+.chatlog { max-height: 168px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 4px 2px; mask-image: linear-gradient(to bottom, transparent, #000 28px); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px); scrollbar-width: none; }
+.chatlog::-webkit-scrollbar { display: none; }
+.chatlog .msg { align-self: flex-start; max-width: 100%; padding: 5px 10px; border-radius: 12px; background: rgba(16, 10, 30, .62); font-size: 14px; line-height: 1.35; color: #f3ecff; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.chatlog .msg b { font-weight: 600; margin-right: 2px; }
+.chatlog .msg.sys { background: rgba(60, 40, 8, .7); }
+.chatrow { display: flex; gap: 6px; margin: 0; }
+.chatrow input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--edge); background: var(--glass); color: var(--ink); font: 500 15px Fredoka, system-ui, sans-serif; outline: none; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.chatrow input::placeholder { color: var(--dim); }
+.chatrow input:focus { border-color: rgba(255, 209, 102, .7); box-shadow: 0 0 0 3px rgba(255, 209, 102, .15); }
+.chatsend { width: 44px; height: 44px; border-radius: 14px; border: 0; background: var(--gold); color: #2a1a00; display: grid; place-items: center; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (max-width: 700px) { .chat { width: calc(100vw - 150px); } .chatlog { max-height: 96px; } }

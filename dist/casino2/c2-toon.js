@@ -331,7 +331,7 @@
       for (var w = 0; w < 4; w++) { rr(k, -78 + w * 52, -68, 26, 18, 9); k.fillStyle = '#1b1636'; k.fill(); ol(k, 2); }
       k.fillStyle = '#2bd576'; rr(k, -72, -46, 14, 5, 2); k.fill(); ol(k, 1.2); ell(k, 60, -44, 6, 2.5); k.fillStyle = GOLD; k.fill(); ol(k, 1.2);
     }), x, y);
-    var py = y - 148; hang(c, x - 54, py - 62, py - 12); hang(c, x + 54, py - 62, py - 12);
+    var py = y - 128; hang(c, x - 54, py - 40, py - 12); hang(c, x + 54, py - 40, py - 12);
     rr(c, x - 76, py - 16, 152, 32, 10); c.fillStyle = GOLD; c.fill(); ol(c, 3); rr(c, x - 68, py - 10, 136, 20, 6); c.fillStyle = '#1b1636'; c.fill(); txt(c, 'CASHIER', x, py + 1, 15, '#ffd166', 0.1);
   };
   P.atm = function (c, x, y, t) {
@@ -534,7 +534,7 @@
     rr(c, bx - 4, by - 10, 8, 6, 1.5); c.fillStyle = '#3d4250'; c.fill(); ol(c, 1.5); bulb(c, bx, by, 4, '#ffe9a8', on);
   };
   P.neonsign = function (c, x, y, t) {
-    var yy = y - 46; rr(c, x - 124, yy - 6, 248, 12, 4); c.fillStyle = '#5b6270'; c.fill(); ol(c, 2.5);
+    var yy = y - 34; rr(c, x - 124, yy - 6, 248, 12, 4); c.fillStyle = '#5b6270'; c.fill(); ol(c, 2.5);
     for (var i = 0; i < 7; i++) { ell(c, x - 108 + i * 36, yy, 2.4, 2.4); c.fillStyle = CHROME; c.fill(); ol(c, 1.2); }
     rr(c, x + 130, yy - 14, 24, 28, 4); c.fillStyle = '#5b6270'; c.fill(); ol(c, 2.5); line(c, x + 142, yy + 14, x + 142, y + 2, 2, '#3d4250');
     var on = (Math.floor(t * 2) % 9) !== 0; if (on) glow(c, x, yy, 160, '#ff4fd8', .45);

@@ -19,20 +19,20 @@
   // ---------------------------------------------------------------- floor textures (one tile each, with variants)
   var FLOOR = {
     pave: function (c, r) { c.fillStyle = '#6b6f7d'; c.fillRect(0, 0, T, T); c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 2; c.strokeRect(1, 1, T - 2, T - 2); dots(c, r, 'rgba(255,255,255,.05)', 14); },
-    road: function (c, r, tx, ty) { c.fillStyle = '#26272d'; c.fillRect(0, 0, T, T); dots(c, r, 'rgba(255,255,255,.04)', 20); if (ty === 77 && tx % 3 !== 0) { c.fillStyle = '#f2d14b'; c.fillRect(0, T - 6, T, 5); } },
-    asphalt: function (c, r) { c.fillStyle = '#30323a'; c.fillRect(0, 0, T, T); dots(c, r, 'rgba(255,255,255,.05)', 26); if (r() < 0.12) { c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 1.5; c.beginPath(); var x = r() * T; c.moveTo(x, 0); c.lineTo(x + (r() - .5) * 20, T * .6); c.lineTo(x + (r() - .5) * 30, T); c.stroke(); } },
+    road: function (c, r, tx, ty) { c.fillStyle = '#34363e'; c.fillRect(0, 0, T, T); dots(c, r, 'rgba(255,255,255,.04)', 20); if (ty === 77 && tx % 3 !== 0) { c.fillStyle = '#f2d14b'; c.fillRect(0, T - 6, T, 5); } },
+    asphalt: function (c, r) { c.fillStyle = '#4a4d58'; c.fillRect(0, 0, T, T); dots(c, r, 'rgba(255,255,255,.07)', 26); if (r() < 0.12) { c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 1.5; c.beginPath(); var x = r() * T; c.moveTo(x, 0); c.lineTo(x + (r() - .5) * 20, T * .6); c.lineTo(x + (r() - .5) * 30, T); c.stroke(); } },
     wood: function (c, r, tx, ty) { plank(c, r, '#6d4527', '#5b391f', tx, ty); },
     lightwood: function (c, r, tx, ty) { plank(c, r, '#c99a63', '#b88752', tx, ty); },
     office: function (c, r, tx, ty) { plank(c, r, '#7a5232', '#6a4529', tx, ty); },
-    darkcarpet: function (c, r, tx, ty) { carpet(c, r, '#251a3a', '#2f2149', '#6e4ab8', tx, ty, 'dots'); },
+    darkcarpet: function (c, r, tx, ty) { carpet(c, r, '#3d2b63', '#4a3576', '#9a7ae0', tx, ty, 'dots'); },
     redcarpet: function (c, r, tx, ty) { carpet(c, r, '#6e1424', '#7c1a2c', '#e0b04a', tx, ty, 'diamond'); },
     bluecarpet: function (c, r, tx, ty) { carpet(c, r, '#14286a', '#1b3380', '#46d3ff', tx, ty, 'swirl'); },
     goldcarpet: function (c, r, tx, ty) { carpet(c, r, '#3a2a10', '#4a3614', '#ffd166', tx, ty, 'diamond'); },
     vipmarble: function (c, r, tx, ty) { marble(c, r, '#2b1a3f', '#3b2556', 'rgba(220,180,255,.18)', tx, ty, '#c9a2ff'); },
     marble: function (c, r, tx, ty) { marble(c, r, '#e9e3d6', '#d9d1c0', 'rgba(120,100,70,.22)', tx, ty, '#b8975a'); },
-    neon: function (c, r, tx, ty) { c.fillStyle = '#0c0a18'; c.fillRect(0, 0, T, T); c.strokeStyle = (tx + ty) % 2 ? 'rgba(255,79,216,.16)' : 'rgba(79,255,224,.14)'; c.lineWidth = 2; c.strokeRect(2, 2, T - 4, T - 4); },
+    neon: function (c, r, tx, ty) { c.fillStyle = (tx + ty) % 2 ? '#2a2148' : '#251d40'; c.fillRect(0, 0, T, T); c.strokeStyle = (tx + ty) % 2 ? 'rgba(255,79,216,.35)' : 'rgba(79,255,224,.3)'; c.lineWidth = 2; c.strokeRect(2, 2, T - 4, T - 4); },
     concrete: function (c, r) { c.fillStyle = '#5b5e66'; c.fillRect(0, 0, T, T); dots(c, r, 'rgba(0,0,0,.12)', 30); },
-    grime: function (c, r, tx, ty) { c.fillStyle = (tx + ty) % 2 ? '#3d4a3a' : '#334031'; c.fillRect(0, 0, T, T); dots(c, r, 'rgba(0,0,0,.25)', 18); if (r() < .3) { c.fillStyle = 'rgba(60,40,10,.25)'; ell(c, r() * T, r() * T, 6 + r() * 10, 4 + r() * 6); c.fill(); } }
+    grime: function (c, r, tx, ty) { c.fillStyle = (tx + ty) % 2 ? '#56684f' : '#4b5c45'; c.fillRect(0, 0, T, T); dots(c, r, 'rgba(0,0,0,.25)', 18); if (r() < .3) { c.fillStyle = 'rgba(60,40,10,.25)'; ell(c, r() * T, r() * T, 6 + r() * 10, 4 + r() * 6); c.fill(); } }
   };
   function dots(c, r, col, n) { c.fillStyle = col; for (var i = 0; i < n; i++) c.fillRect(r() * T, r() * T, 1 + r() * 2, 1 + r() * 2); }
   function plank(c, r, a, b, tx, ty) {
@@ -152,8 +152,8 @@
     lc.globalCompositeOperation = 'source-over'; lc.fillStyle = '#000'; lc.fillRect(0, 0, lw, lh);
     var step = T / 2;
     for (var sy = Math.floor(cam.y / step) * step; sy < cam.y + H / cam.z + step; sy += step) for (var sx = Math.floor(cam.x / step) * step; sx < cam.x + W / cam.z + step; sx += step) {
-      var zc = M.zoneAt(sx + 1, sy + 1), a = zc === '#' ? 0.08 : ambient(zc) * (M.ZONES[zc] && M.ZONES[zc].out ? night : 1);
-      var v = 16 + a * 230; lc.fillStyle = 'rgb(' + Math.round(v * .9) + ',' + Math.round(v * .86) + ',' + Math.min(255, Math.round(v * 1.18)) + ')';
+      var zc = M.zoneAt(sx + 1, sy + 1), a = zc === '#' ? 0.5 : ambient(zc) * (M.ZONES[zc] && M.ZONES[zc].out ? night : 1);
+      var v = 40 + a * 215; lc.fillStyle = 'rgb(' + Math.round(v * .9) + ',' + Math.round(v * .86) + ',' + Math.min(255, Math.round(v * 1.18)) + ')';
       lc.fillRect((sx - cam.x) * cam.z / LS - 1, (sy - cam.y) * cam.z / LS - 1, step * cam.z / LS + 2, step * cam.z / LS + 2);
     }
     lc.filter = 'blur(4px)'; lc.drawImage(lcv, 0, 0); lc.filter = 'none';
@@ -171,7 +171,7 @@
     c.globalCompositeOperation = 'multiply'; c.drawImage(lcv, 0, 0, PW, PH);
     c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.16; c.filter = 'blur(6px)'; c.drawImage(bcv, 0, 0, PW, PH); c.filter = 'none'; c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
-    if (!vig) { vig = document.createElement('canvas'); vig.width = 256; vig.height = 256; var vg = vig.getContext('2d'), g = vg.createRadialGradient(128, 128, 60, 128, 128, 182); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(4,2,10,.62)'); vg.fillStyle = g; vg.fillRect(0, 0, 256, 256); }
+    if (!vig) { vig = document.createElement('canvas'); vig.width = 256; vig.height = 256; var vg = vig.getContext('2d'), g = vg.createRadialGradient(128, 128, 60, 128, 128, 182); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(4,2,10,.14)'); vg.fillStyle = g; vg.fillRect(0, 0, 256, 256); }
     c.drawImage(vig, 0, 0, PW, PH);
     c.restore();
   };

@@ -11,7 +11,7 @@
 
   U.init = function () {
     root = el('div', 'c2ui', null, document.body);
-    hud = el('div', 'hud', '<div class="wallet"><span class="coin"></span><b id="c2bal">0</b><small>Scrolls</small></div><div class="zone" id="c2zone"></div><div class="loanpill" id="c2loan" hidden></div>', root);
+    hud = el('div', 'hud', '<div class="wallet"><svg class="scrollico" viewBox="0 0 40 32" aria-hidden="true"><path d="M8 6h24a4 4 0 0 1 0 8h-2v10a4 4 0 0 1-4 4H8a4 4 0 0 1 0-8h2V10" fill="#f6e3b4" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M8 6a4 4 0 0 0 0 8h2" fill="#e8c983" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M26 28a4 4 0 0 0 0-8H8" fill="none" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M14 12h12M14 16h10" stroke="#c49a4a" stroke-width="2" stroke-linecap="round"/><circle cx="30" cy="10" r="2.4" fill="#e63946" stroke="#1b1636" stroke-width="1.6"/></svg><b id="c2bal">0</b><small>Scrolls</small></div><div class="zone" id="c2zone"></div><div class="loanpill" id="c2loan" hidden></div>', root);
     var bar = el('div', 'bar', null, root);
     [['map', 'Map', 'M'], ['wardrobe', 'Wardrobe', ''], ['loans', 'Loans', ''], ['events', 'Events', '']].forEach(function (b) {
       var x = el('button', 'barbtn', '<i class="ic ic-' + b[0] + '"></i><span>' + b[1] + '</span>', bar); x.dataset.k = b[0];
@@ -24,6 +24,33 @@
     el('div', 'zonecard', '', root).id = 'c2zonecard';
     el('div', 'eventbanner', '', root).id = 'c2event';
     buildMiniBase();
+    buildChat();
+  };
+  // ---------------------------------------------------------------- chat bar
+  var chatLog, chatIn;
+  function buildChat() {
+    var box = el('div', 'chat', '<div class="chatlog" aria-live="polite"></div><form class="chatrow"><label class="sr" for="c2chat">Chat</label><input id="c2chat" maxlength="140" autocomplete="off" placeholder="Press Enter to chat"><button class="chatsend" type="submit" aria-label="Send">' + '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 11.5 20 4l-6.5 17-2.6-7.1z" fill="currentColor"/></svg></button></form>', root);
+    chatLog = box.querySelector('.chatlog'); chatIn = box.querySelector('input');
+    chatIn.addEventListener('focus', function () { W().keys = {}; W().typing = true; box.classList.add('open'); });
+    chatIn.addEventListener('blur', function () { W().typing = false; box.classList.remove('open'); });
+    chatIn.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') chatIn.blur(); });
+    box.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault(); var text = chatIn.value.trim(); if (!text) { chatIn.blur(); return; }
+      chatIn.value = ''; U.sendChat(text); chatIn.blur();
+    });
+    addEventListener('keydown', function (e) { if (W().typing || stack.length || (bigmap && !bigmap.hidden)) return; if (e.key === 'Enter' || e.key === '/' || e.key === 't' || e.key === 'T') { if (W().near && e.key === 'Enter') return; e.preventDefault(); chatIn.focus(); } });
+    U.chat('Scrolls Casino', 'Welcome! Press Enter to chat. Walk up to anything glowing and press E to play.', '#ffd166', true);
+  }
+  U.sendChat = function (text) {
+    var w = W();
+    if (C2.net && C2.net.online) { C2.net.sendChat(text); return; }
+    w.me.say = text; w.me.sayT = w.t + 5; U.chat(w.me.nick || 'You', text, '#9ee7ff');
+  };
+  U.chat = function (nick, text, col, sys) {
+    if (!chatLog) return;
+    var row = el('div', 'msg' + (sys ? ' sys' : ''), '<b style="color:' + (col || '#fff') + '">' + U.esc(nick) + '</b> ' + U.esc(text), chatLog);
+    while (chatLog.children.length > 40) chatLog.firstChild.remove();
+    chatLog.scrollTop = chatLog.scrollHeight; row.dataset.t = Date.now();
   };
   U.setBalance = function (n) { var b = document.getElementById('c2bal'); if (!b) return; var cur = +b.dataset.v || 0; b.dataset.v = n; if (cur && n !== cur) { b.classList.remove('up', 'down'); void b.offsetWidth; b.classList.add(n > cur ? 'up' : 'down'); } b.textContent = U.fmt(n); };
   U.setLoan = function (loan) { var p = document.getElementById('c2loan'); if (!loan || !loan.owed) { p.hidden = true; return; } p.hidden = false; var late = loan.due < Date.now(); p.className = 'loanpill' + (late ? ' late' : ''); p.textContent = (late ? 'OVERDUE · ' : 'Owe Sal ') + U.fmt(loan.owed); };

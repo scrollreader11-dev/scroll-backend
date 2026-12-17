@@ -48,8 +48,9 @@
   function bindInput() {
     addEventListener('keydown', function (e) {
       if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+      if (W.typing) return;
       W.keys[e.key.toLowerCase()] = true;
-      if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') { if (!W.paused) W.interact(); }
+      if (e.key === 'e' || e.key === 'E' || (e.key === 'Enter' && W.near)) { if (!W.paused) W.interact(); }
       if (e.key === 'Escape' && C2.ui) C2.ui.closeTop();
       if ((e.key === 'm' || e.key === 'M') && C2.ui && !W.paused) C2.ui.toggleMap();
     });
@@ -193,7 +194,7 @@
     var w = c.measureText(nm).width + 12; c.fillStyle = 'rgba(10,8,20,.6)'; R.rr(c, e.x - w / 2, y - 9, w, 18, 9); c.fill();
     c.fillStyle = col; c.fillText(nm, e.x, y);
     if (sub && Math.hypot(e.x - W.me.x, e.y - W.me.y) < 300) { c.font = '500 10px Fredoka, system-ui'; c.fillStyle = 'rgba(255,255,255,.55)'; c.fillText(sub, e.x, y + 14); }
-    if (e.say) bubble(e.x, y - 18, e.say);
+    if (e.say && (!e.sayT || e.sayT > (npc && localNpcs ? localNpcs.t : W.t))) bubble(e.x, y - 18, e.say);
   }
   function bubble(x, y, text) {
     c.font = '500 13px Fredoka, system-ui, sans-serif'; var w = Math.min(240, c.measureText(text).width + 20), h = 26;
