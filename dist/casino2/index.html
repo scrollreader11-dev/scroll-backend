@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Scrolls Casino</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/casino2/c2.css?v=1">
+</head>
+<body>
+<canvas id="c2"></canvas>
+<script src="/casino/art.js?v=22"></script>
+<script src="/casino/pets.js?v=3"></script>
+<script src="/casino2/c2-map.js?v=1"></script>
+<script src="/casino2/c2-games.js?v=1"></script>
+<script src="/casino2/c2-npc.js?v=1"></script>
+<script src="/casino2/c2-render.js?v=1"></script>
+<script src="/casino2/c2-props.js?v=1"></script>
+<script src="/casino2/c2-world.js?v=1"></script>
+<script src="/casino2/c2-ui.js?v=1"></script>
+<script>
+  C2.ui.init();
+  C2.world.start(document.getElementById('c2'), {});
+  C2.ui.setBalance(200000000);
+</script>
+</body>
+</html>
