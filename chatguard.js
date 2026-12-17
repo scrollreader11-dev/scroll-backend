@@ -108,11 +108,13 @@ export function cleanLine(raw) {
 
 /* ctx: { scope: 'casino' | 'games', cid, nick, ip, st } where st is a small object kept on the connection (rate limit state).
    Returns { ok: true, text } or { err: 'why' }. */
+import { spamCheck } from './antispam.js';
 export function chatSay(ctx, raw, now) {
   now = now || Date.now();
   const text = cleanLine(raw);
   if (!text) return { err: '' };
   const st = ctx.st || (ctx.st = {});
+  { const sp = spamCheck(ctx.cid ? String(ctx.cid) : (ctx.ip ? 'ip:' + ctx.ip : ''), ctx.nick, text, { staff: !!ctx.staff }); if (sp) return { err: sp.err, muted: sp.muted || 0 }; }
   st.tok = Math.min(3, (st.tok == null ? 3 : st.tok) + (now - (st.at || now)) / 2500); st.at = now;
   if (st.tok < 1) return { err: 'Slow down a little.' };
   if (st.last === text && now - (st.lastAt || 0) < 12000) return { err: 'You just said that.' };

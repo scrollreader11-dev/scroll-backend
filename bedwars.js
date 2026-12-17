@@ -1402,7 +1402,7 @@ function onMsg(c, m, now) {
   }
   if (t === 'leave' || t === 'hub') { if (c.room) leaveRoom(c); else goHub(c); return; }
   if (t === 'say') {   // typed chat: same filter as the casino. Everyone in the same place hears it.
-    const rr = chatSay({ scope: 'games', cid: c.cid, nick: c.nick, ip: c.ip, st: c.cst }, m.text, now);
+    const rr = chatSay({ scope: 'games', cid: c.cid, nick: c.nick, ip: c.ip, st: c.cst, staff: !!c.staff }, m.text, now);
     if (!rr.ok) { if (rr.err) send(c, { t: 'sayerr', msg: rr.err }); return; }
     const r0 = c.room;
     if (r0 && r0.state === 'play') { const e0 = c.ent; if (e0 && e0.conn === c) r0.ev(['say', e0.id, rr.text, c.nick]); else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true }); }

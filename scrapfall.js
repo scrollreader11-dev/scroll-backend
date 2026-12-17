@@ -531,7 +531,7 @@ function chat(c, raw, toTeam) {
   const p = c.p, text = String(raw || '').slice(0, 200);
   if (toTeam && !p.team) return toast(c, 'You\'re not on a team. Open Team to make one.');
   if (c.owner && text.startsWith('/')) return ownerCmd(c, text);
-  const r = chatSay({ scope: 'games', cid: c.cid, nick: p.nick, ip: '', st: c.chat }, text, now());
+  const r = chatSay({ scope: 'games', cid: c.cid, nick: p.nick, ip: '', st: c.chat, staff: !!(c.acw && c.acw.staff) }, text, now());
   if (r.err) return r.err && toast(c, r.err);
   const s = JSON.stringify({ t: 'chat', nick: p.nick, text: r.text, team: toTeam ? 1 : 0 });
   for (const o of conns) if (!toTeam || (o.p.team && o.p.team === p.team)) send(o, s);

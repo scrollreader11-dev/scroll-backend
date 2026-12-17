@@ -9,9 +9,9 @@
   K.TABS.push(['apps', 'Mod applications', 'user-plus', 1, 'People', 'apply applicants mod moderator recruit applications accept deny']);
   K.TABS.push(['appeals', 'Appeals and AutoMod', 'shield', 1, 'People', 'appeal appeals automod flagged slur banned muted bad word punishment']);
   K.TABS.push(['anticheat', 'Anti-cheat', 'shield', 0, 'People', 'anticheat anti cheat hack hacker speed hack teleport invisible lag switch kick game ban evader alt alts new account evasion']);
-  K.TABS.push(['words', 'Word filter', 'message-square', 0, 'People', 'bad words swear slur filter blocked allow list chat words automod']);
+  K.TABS.push(['words', 'Word filter and spam', 'message-square', 0, 'People', 'bad words swear slur filter blocked allow list chat words automod spam spamming flood slow mode mute']);
   K.TABS.push(['errors', 'Browser errors', 'triangle-alert', 0, 'Monitor', 'errors bugs crashes javascript exceptions broken report']);
-  if (K.ACT) { K.ACT.news = ['news']; K.ACT.apps = ['apps']; K.ACT.errors = ['errors']; K.ACT.appeals = ['flags']; K.ACT.anticheat = ['ac', 'evade']; K.ACT.words = ['words']; }
+  if (K.ACT) { K.ACT.news = ['news']; K.ACT.apps = ['apps']; K.ACT.errors = ['errors']; K.ACT.appeals = ['flags']; K.ACT.anticheat = ['ac', 'evade']; K.ACT.words = ['words', 'spam']; }
 
   // ---------- News ----------
   P.news = function (host) {
@@ -133,6 +133,24 @@
     var test = inp('Type a message to test, e.g. "can i get a scroll"'), out = h('div', { class: 'hint', style: 'margin-top:8px;min-height:1.2em' });
     test.addEventListener('input', function () { clearTimeout(test._t); test._t = setTimeout(function () { if (!test.value.trim()) { out.textContent = ''; return; } post({ action: 'words.test', text: test.value }).then(function (r) { out.innerHTML = ''; out.appendChild(h('span', { class: 'adm-badge ' + (r.level === 2 ? 'bad' : r.level === 1 ? 'warn' : 'ok'), text: r.level === 2 ? 'Punished' : r.level === 1 ? 'Blocked' : 'Allowed' })); if (r.word) out.appendChild(h('span', { text: ' because of "' + r.word + '" (' + r.rule + ')' })); }); }, 250); });
     body.appendChild(card('Test a message', 'See exactly what the filter does with any message. "Punished" means a slur or the f-word: blocked, and AutoMod bans for 15 minutes in the casino or mutes for 25 minutes in Discord. "Blocked" means the message is stopped but nobody is punished.', [test, out]));
+    // Anti-spam
+    var spam = h('div'); body.appendChild(spam);
+    function loadSpam() { post({ action: 'spam.state' }).then(function (r) {
+      if (!alive(host)) return; Hub.clear(spam); if (!r || !r.ok) return;
+      var S = r.settings;
+      var en = h('select', { class: 'input' }, [h('option', { value: '1', text: 'On' }), h('option', { value: '0', text: 'Off' })]); en.value = S.enabled ? '1' : '0';
+      var lv = h('select', { class: 'input' }, [['relaxed', 'Relaxed'], ['normal', 'Normal (recommended)'], ['strict', 'Strict']].map(function (o) { return h('option', { value: o[0], text: o[1] }); })); lv.value = S.level;
+      var sl = h('select', { class: 'input' }, [[0, 'Off'], [3, '3 seconds'], [5, '5 seconds'], [10, '10 seconds'], [30, '30 seconds'], [60, '1 minute']].map(function (o) { return h('option', { value: String(o[0]), text: o[1] }); })); sl.value = String(S.slowAll || 0);
+      var kids = [field('Anti-spam', en), field('How strict', lv), field('Slow mode for every chat (casino, Game Hub, Rust 2D, Watch, Discord)', sl)];
+      if (isTop) kids.push(btn('Save', function (b) { K.busy(b, post({ action: 'spam.settings', settings: { enabled: en.value === '1', level: lv.value, slowAll: +sl.value } })).then(function (x) { if (x && x.ok) Hub.toast('Saved'); else toastErr(x); }); }, { primary: true }));
+      else { en.disabled = lv.disabled = sl.disabled = true; }
+      spam.appendChild(card('Anti-spam', 'Works in every chat at once and follows the person, not the tab, so reconnecting or switching chats doesn\'t reset it. It stops too many messages too fast, the same message again and again (even slightly changed), all capitals, keyboard mashing, emoji walls and several people pasting the same message. Each repeat earns a strike and a chat mute that grows: 1 min, 5 min, 15 min, then 1 hour. Staff are never limited.', kids));
+      var list = h('div', { class: 'adm-card', style: 'padding:10px 16px' }, [h('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:6px' }, [h('b', { text: 'Muted for spam right now (' + r.muted.length + ')' }), r.muted.length ? btn('Unmute everyone', function () { post({ action: 'spam.unmuteall' }).then(loadSpam); }, { ghost: true }) : null])]);
+      if (!r.muted.length) list.appendChild(h('p', { class: 'hint', style: 'margin:0', text: 'Nobody is muted for spam.' }));
+      r.muted.forEach(function (m) { list.appendChild(h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)' }, [h('b', { text: m.nick || 'Guest' }), h('span', { class: 'hint', style: 'flex:1;min-width:0', text: m.why + ' · strike ' + m.strikes + ' · until ' + new Date(m.until).toLocaleTimeString() }), btn('Unmute', function () { post({ action: 'spam.unmute', key: m.key }).then(loadSpam); }, { ghost: true })])); });
+      spam.appendChild(list);
+    }); }
+    loadSpam();
     var lists = h('div'); body.appendChild(lists);
     function ta(v) { var t = h('textarea', { class: 'input', rows: 5, placeholder: 'One word per line' }); t.value = (v || []).join('\n'); if (!isTop) t.disabled = true; return t; }
     post({ action: 'words.get' }).then(function (r) {

@@ -358,7 +358,7 @@ export function handleWorldUpgrade(req, socket, head) {
         return;
       }
       if (m.t === 'say') {   // typed chat: filtered, rate limited, and the sender alone hears why if it is refused
-        const r = chatSay({ scope: 'casino', cid, nick: me.nick, ip: me.ip, st: me.cst }, m.text, now);
+        const r = chatSay({ scope: 'casino', cid, nick: me.nick, ip: me.ip, st: me.cst, staff: !!me.role }, m.text, now);
         if (r.err !== undefined && !r.ok) { if (r.err) send(ws, { t: 'sayerr', msg: r.err }); return; }
         broadcast({ t: 'say', id: me.id, nick: me.nick, text: r.text });
         return;
