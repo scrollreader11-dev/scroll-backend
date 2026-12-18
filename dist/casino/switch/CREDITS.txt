@@ -1,7 +1,7 @@
 THE SWITCH: what the event uses that was made by other people
 
 Narrator voice
-  Kokoro-82M text-to-speech (Apache License 2.0), voice "bm_fable",
+  Kokoro-82M text-to-speech (Apache License 2.0), a blend of the voices "am_onyx" (60%) and "am_fenrir" (40%),
   run with kokoro-onnx (MIT): https://github.com/thewh1teagle/kokoro-onnx
 
 Music

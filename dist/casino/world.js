@@ -322,7 +322,7 @@
   var cv = $('world'), ctx = cv.getContext('2d');
   var DPR = 1, Z = 1, VW = 0, VH = 0, cam = { x: 0, y: 0 }, tileCache = {}, vign = null, glowImg = null;
   function resize() {
-    DPR = Math.min(window.devicePixelRatio || 1, 2); VW = innerWidth; VH = innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2, SC.dprCap || 9); VW = innerWidth; VH = innerHeight;
     cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
     Z = clamp(Math.min(VW / 1100, VH / 700), 0.52, 1.3);
     var zq = /[?&]zoom=([\d.]+)/.exec(location.search); if (zq) Z = clamp(+zq[1], 0.2, 2); // overview / screenshots
@@ -1158,7 +1158,7 @@
   // ADMIN ABUSE (show.js) gets the player and the camera shake
   var SHOWAPI = { me: function () { return me; }, shake: function (amt, dur) { if (amt >= shakeAmt || tnow > shakeEnd) { shakeAmt = amt; } shakeEnd = Math.max(shakeEnd, tnow + (dur || .5)); } };
   var REV = {
-    canvas: function () { return cv; }, ctx: function () { return ctx; }, dpr: function () { return DPR; }, zoom: function () { return Z; }, setZoom: function (z) { Z = z; },
+    canvas: function () { return cv; }, ctx: function () { return ctx; }, dpr: function () { return DPR; }, zoom: function () { return Z; }, setZoom: function (z) { Z = z; }, setDprCap: function (v) { SC.dprCap = v; var z = Z; resize(); Z = z; },
     // THE SWITCH draws real casino props in its editor: any object, at any spot, under the caller's transform
     drawObjAt: function (c, o) { var saved = ctx; ctx = c; try { drawObj(o); } catch (e) {} finally { ctx = saved; } },
     objs: function () { return OBJ; }, cam: function () { return cam; }, size: function () { return [VW, VH]; }, t: function () { return tnow; }, me: function () { return me; },

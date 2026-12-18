@@ -26,8 +26,8 @@
   var R = SC.reveal = { on: false };
   var TAU = Math.PI * 2, skew = 0, armedAt = 0, started = false, LEN = 300, OWNER = { by: '', look: null };
   var BASE = '/casino/switch/', EC = { x: 1440, y: 1060 };   // the fountain in the middle of the main hall
-  var A = { SIGNAL: 0, CORE: 20, ORBS: 55, CHARGED: 93, ARCH: 95, LAND: 99, ADMIN: 115, CURSOR: 121, MENU: 128, CONFIRM: 134, DELETE: 139.5, GLITCH: 146, BSOD: 150, RESTART: 166, BOOM: 170, FREEZE: 172.5, PULL: 177, VOID: 207, SING: 237, EDITOR: 250, PUBLISH: 283.3, LIGHT: 288, GO: 296 };
-  var LINES = [[1.4, "Attention, everyone in the Scrolls Casino!", 3.9], [5.4, "Stay where you are. Something is moving under the floor.", 5.16], [23.5, "That is the Casino Core. It has powered this place since day one.", 6.52], [43.5, "And right now? It is running out of power.", 3.98], [49.6, "It needs every single one of you.", 2.89], [56.2, "Catch the orbs! Run right into them! Charge the core!", 4.79], [73.5, "Keep going! Every orb counts!", 2.97], [86.5, "Almost there. Almost there!", 2.68], [95.2, "Wait. Something is coming down that beam.", 3.94], [101.8, "It is the Architect.", 2.85], [107.8, "The one who built this casino. And it wants to show us something.", 5.14], [119.2, "Admin mode.", 1.9], [131.2, "Hold on. Is it deleting the casino?!", 4.45], [140.8, "It is actually doing it!", 1.62], [146.6, "Uh oh.", 1.0], [151.6, "That was NOT supposed to happen.", 3.57], [157.6, "The casino is gone. But the core is still running, with nowhere to go.", 6.99], [165.4, "It is overloading! Brace yourselves!", 2.97], [173.4, "Wait. It is going backwards!", 2.84], [179.8, "It is pulling everything in!", 1.98], [186.3, "Even the buttons!", 1.51], [193.8, "Hold on to something!", 1.72], [209.2, "Follow the Architect!", 1.67], [221.8, "Stay together!", 1.15], [232.6, "Here it comes!", 1.4], [240.6, "Everything you knew is gone.", 3.5], [245.6, "But the Architect saved one thing. The spark.", 4.43], [251.8, "And from that spark, we build something new.", 4.21], [281.2, "Ready?", 0.91], [286.2, "Welcome to the NEW Scrolls Casino!", 3.76]];   // [time, subtitle, seconds]
+  var A = { SIGNAL: 0, CORE: 20, ORBS: 55, CHARGED: 93, ARCH: 95, LAND: 99, ADMIN: 115, CURSOR: 121, MENU: 128, CONFIRM: 134, DELETE: 139.5, GLITCH: 146, BSOD: 150, RESTART: 161.8, BOOM: 170, FREEZE: 172.5, PULL: 177, VOID: 207, SING: 237, EDITOR: 250, PUBLISH: 283.3, LIGHT: 288, GO: 296 };
+  var LINES = [[1.4, "Attention, everyone in the Scrolls Casino!", 3.13], [5.4, "Stay where you are. Something is moving under the floor.", 3.89], [23.5, "That is the Casino Core. It has powered this place since day one.", 5.05], [43.5, "And right now? It is running out of power.", 2.93], [49.6, "It needs every single one of you.", 2.22], [56.2, "Catch the orbs! Run right into them! Charge the core!", 3.71], [73.5, "Keep going! Every orb counts!", 2.23], [86.5, "Almost there. Almost there!", 2.13], [95.2, "Wait. Something is coming down that beam.", 3.04], [101.8, "It is the Architect.", 2.24], [107.8, "The one who built this casino. And it wants to show us something.", 3.94], [119.2, "Admin mode.", 1.33], [131.2, "Hold on. Is it deleting the casino?!", 3.42], [140.8, "It is actually doing it!", 1.37], [146.6, "Uh oh.", 0.79], [151.6, "That was NOT supposed to happen.", 2.76], [162.9, "The delete failed halfway.", 2.4], [165.5, "It is trying to undo it!", 1.21], [167.0, "It is overloading! Brace yourselves!", 2.44], [173.4, "Wait. It is going backwards!", 2.37], [179.8, "It is pulling everything in!", 1.48], [186.3, "Even the buttons!", 1.1], [193.8, "Hold on to something!", 1.3], [209.2, "Follow the Architect!", 1.26], [221.8, "Stay together!", 1.01], [232.6, "Here it comes!", 0.89], [240.6, "Everything you knew is gone.", 2.9], [245.6, "But the Architect saved one thing. The spark.", 3.36], [251.8, "And from that spark, we build something new.", 3.14], [281.2, "Ready?", 0.72], [286.2, "Welcome to the NEW Scrolls Casino!", 2.95]];   // [time, subtitle, seconds]
 
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -76,7 +76,7 @@
     if (!started || !snd.wantPlay) return; var a = soundtrack();
     if (t >= A.GO - .2) { a.volume = Math.max(0, 1 - (t - A.GO + .2) * 2); return; }
     if (a.paused) { if (t < 0 || t > A.GO) return; try { a.currentTime = Math.max(0, t); } catch (e) {} a.play().then(function () { snd.ok = true; hideTapPill(); }).catch(function () { showTapPill(); }); return; }
-    if (Math.abs(a.currentTime - t) > .3) { try { a.currentTime = t; } catch (e) {} }
+    if (Math.abs(a.currentTime - t) > .6 && performance.now() - (snd.seekAt || 0) > 4000) { snd.seekAt = performance.now(); try { a.currentTime = t; } catch (e) {} }
   }
   setInterval(audioSync, 400);
   ['pointerdown', 'keydown', 'touchend'].forEach(function (ev) { window.addEventListener(ev, function () { if (started && snd.wantPlay && soundtrack().paused) audioSync(); else if (!started && armedAt) unlock(); }, true); });
@@ -109,6 +109,10 @@
   var trauma = 0, shX = 0, shY = 0;
   R.owner = OWNER; R.seek = function (s) { t = s; }; R.orbList = function () { return orbs; };
 
+  // Quality: the event renders at no more than 1.25x pixel density, and drops to a lighter mode on its own
+  // if a device can't keep up (no glow pass, a quarter-size light map, fewer particles and sprites).
+  var Q = { low: /[?&]lowfx=1/.test(location.search), acc: 0, n: 0, checked: 0 };
+  function quality(dt) { if (Q.low) return; Q.acc += dt; Q.n++; if (Q.n >= 90) { var avg = Q.acc / Q.n; Q.acc = 0; Q.n = 0; if (avg > 1 / 42 && t > 3) { Q.low = true; try { api.setDprCap(1); } catch (e) {} lightCv = null; } } }
   R.start = function (offset) {
     if (started) return; started = true; R.on = true; t = offset || 0;
     if (pill) { pill.remove(); pill = null; } if (hp) { hp.remove(); hp = null; }
@@ -133,7 +137,7 @@
     c.drawImage(im, -r, -r, r * 2, r * 2); c.restore();
   }
   var CYAN = '#4fd8ff', ICE = '#bff6ff', VIO = '#a46bff', PINK = '#ff4fd8', GOLD = '#ffd166', RED = '#ff4d6d', WHITE = '#ffffff', EMBER = '#ff8a3d', TAN = '#d9c3a0';
-  function emit(o) { if (parts.length < 1500) parts.push(o); }
+  function emit(o) { if (parts.length < (Q.low ? 220 : 600)) parts.push(o); }
   function burst(x, y, n, opt) {
     opt = opt || {};
     for (var i = 0; i < n; i++) { var a = opt.dir != null ? opt.dir + rnd(-1, 1) * (opt.spread || .6) : Math.random() * TAU, s = rnd(.25, 1) * (opt.speed || 300) * u;
@@ -226,8 +230,9 @@
       if (land < 1) sprite(c, 'trace_02', CYAN, x, y, 40 * u, .7, 0, 'lighter', .4, 1.4);
       if (land >= 1 && age < 1.1) sprite(c, 'circle_05', ICE, x, gy, 60 * u * easeOut((age - .8) / .3), .8 * (1 - (age - .8) / .3), 0, 'lighter', 1, .45);
       c.fillStyle = 'rgba(8,20,40,.35)'; c.beginPath(); c.ellipse(sx, gy, 18 * u * fade, 6 * u * fade, 0, 0, TAU); c.fill();
-      sprite(c, 'light_01', CYAN, x, y, rr * 4, .55 * fade); sprite(c, 'magic_02', ICE, x, y, rr * 1.6, .95 * fade, t * 2 + i); sprite(c, 'flare_01', WHITE, x, y, rr * 1.2, fade); sprite(c, 'star_06', CYAN, x, y, rr * 2.2, .6 * fade, -t * 1.4);
-      if (Math.random() < .15) emit({ x: x + rnd(-10, 10) * u, y: y, vx: 0, vy: -30 * u, g: 0, drag: 0, life: .8, l0: .8, r: 8 * u, grow: 0, tex: 'spark_05', col: CYAN, rot: 0, vr: 0 });
+      if (x < -80 || x > W + 80 || y < -80 || y > H + 80) continue;
+      if (!Q.low) { sprite(c, 'light_01', CYAN, x, y, rr * 3, .5 * fade); sprite(c, 'star_06', CYAN, x, y, rr * 2.2, .6 * fade, -t * 1.4); } sprite(c, 'magic_02', ICE, x, y, rr * 1.6, .95 * fade, t * 2 + i); sprite(c, 'flare_01', WHITE, x, y, rr * 1.2, fade);
+      if (!Q.low && Math.random() < .06) emit({ x: x + rnd(-10, 10) * u, y: y, vx: 0, vy: -30 * u, g: 0, drag: 0, life: .8, l0: .8, r: 8 * u, grow: 0, tex: 'spark_05', col: CYAN, rot: 0, vr: 0 });
     }
     for (var j = flying.length - 1; j >= 0; j--) {
       var f = flying[j], q = (t - f.t0) / .9; if (q >= 1) { flying.splice(j, 1); sprite(c, 'flare_01', WHITE, core[0], core[1], 90 * u, .8); flags.pulse = 1; continue; }
@@ -251,7 +256,7 @@
   var cssDone = false;
   function css() {
     if (cssDone) return; cssDone = true; var st = document.createElement('style'); st.textContent = [
-      '.sw-glass{color:#fff;font-family:Fredoka,system-ui,sans-serif;background:linear-gradient(135deg,rgba(255,255,255,.26),rgba(255,255,255,.06) 45%,rgba(255,255,255,.12));background-color:rgba(22,12,52,.5);backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);border:1px solid rgba(255,255,255,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 1px rgba(255,255,255,.18),0 24px 60px rgba(6,2,24,.5)}',
+      '.sw-glass{color:#fff;font-family:Fredoka,system-ui,sans-serif;background:linear-gradient(135deg,rgba(255,255,255,.26),rgba(255,255,255,.06) 45%,rgba(255,255,255,.12));background-color:rgba(22,12,52,.84);border:1px solid rgba(255,255,255,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 1px rgba(255,255,255,.18),0 24px 60px rgba(6,2,24,.5)}',
       '.sw-pill{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:14px;padding:12px 22px 12px 12px;border-radius:24px;font-size:16px;pointer-events:none}',
       '.sw-pi{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;font-size:24px;background:radial-gradient(circle at 35% 30%,#fff,#4fd8ff 62%);box-shadow:0 0 22px #4fd8ff}',
       '.sw-pill b{display:block;font-size:18px}.sw-left{opacity:.88}',
@@ -268,7 +273,7 @@
       '.sw-title .k{font:600 clamp(15px,1.9vw,22px) Fredoka,system-ui;letter-spacing:4px;color:#7ff3ff;text-shadow:0 0 18px rgba(79,216,255,.9)}',
       '.sw-title .h{font:700 clamp(84px,16vw,240px)/.88 Fredoka,system-ui;letter-spacing:3px;background:linear-gradient(180deg,#fff 15%,#cdf7ff 50%,#4fd8ff 85%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 40px rgba(79,216,255,.85)) drop-shadow(0 8px 0 rgba(10,20,60,.9))}',
       '.sw-title .s{font:500 clamp(17px,2.2vw,26px) Fredoka,system-ui;margin-top:14px;opacity:.92;text-shadow:0 2px 12px #000}',
-      '.sw-cap{position:fixed;left:50%;bottom:calc(12vh + 14px + env(safe-area-inset-bottom,0px));transform:translate(-50%,14px);z-index:9420;max-width:min(92vw,980px);text-align:center;color:#fff;padding:12px 24px 14px;border-radius:22px;background:rgba(10,6,30,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:600 clamp(22px,3vw,36px)/1.25 Fredoka,system-ui;text-shadow:0 3px 14px #000,0 0 3px #000;opacity:0;transition:opacity .35s,transform .45s cubic-bezier(.2,1.3,.4,1);pointer-events:none}',
+      '.sw-cap{position:fixed;left:50%;bottom:calc(12vh + 14px + env(safe-area-inset-bottom,0px));transform:translate(-50%,14px);z-index:9420;max-width:min(92vw,980px);text-align:center;color:#fff;padding:12px 24px 14px;border-radius:22px;background:rgba(10,6,30,.72);font:600 clamp(22px,3vw,36px)/1.25 Fredoka,system-ui;text-shadow:0 3px 14px #000,0 0 3px #000;opacity:0;transition:opacity .35s,transform .45s cubic-bezier(.2,1.3,.4,1);pointer-events:none}',
       '.sw-cap.on{opacity:1;transform:translate(-50%,0)}',
       '.sw-cap b{display:inline-block;font-size:.5em;letter-spacing:3px;color:#062033;background:#ffd166;border-radius:10px;padding:3px 10px 2px;margin-bottom:8px;box-shadow:0 0 18px rgba(255,209,102,.7)}',
       '.sw-alert{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top,0px));transform:translate(-50%,-170%);z-index:9404;display:flex;align-items:center;gap:16px;padding:14px 24px 14px 14px;border-radius:24px;transition:transform .6s cubic-bezier(.2,1.4,.4,1);pointer-events:none}',
@@ -308,6 +313,11 @@
       '.sw-dlg .prog{height:18px;border-radius:10px;background:rgba(0,0,0,.4);overflow:hidden;margin:10px 0 12px}.sw-dlg .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff4d6d,#ff9aac);box-shadow:0 0 16px #ff4d6d}',
       '.sw-dlg .file{font:500 16px ui-monospace,Menlo,monospace;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.sw-glitch{animation:swgl .12s steps(2) infinite}',
+      '.sw-tip{position:fixed;z-index:9459;display:none;padding:10px 16px;border-radius:16px;font:500 20px Fredoka,system-ui;pointer-events:none;white-space:nowrap}.sw-tip b{margin-left:6px}.sw-tip small{display:block;font-size:14px;opacity:.8;margin-top:2px}',
+      '.sw-undo{position:fixed;left:50%;top:59%;z-index:9452;width:min(92vw,560px);padding:24px 28px 22px;border-radius:28px;transform:translate(-50%,-50%);display:none;animation:swpop2 .3s cubic-bezier(.2,1.4,.4,1)}',
+      '.sw-undo h3{margin:0 0 8px;font:700 26px Fredoka,system-ui}.sw-undo p{margin:0 0 14px;font-size:18px;opacity:.9}.sw-undo .err{display:none;margin:0 0 14px;padding:10px 14px;border-radius:12px;background:rgba(255,77,109,.25);color:#ffb3c1;font:600 17px Fredoka,system-ui}',
+      '.sw-undo .btns{display:flex;gap:12px;justify-content:flex-end}.sw-undo button{font:700 19px Fredoka,system-ui;border:0;border-radius:14px;padding:12px 22px;color:#fff;background:rgba(255,255,255,.16)}.sw-undo button.d{background:#ff4d6d;box-shadow:0 0 20px rgba(255,77,109,.6)}',
+      '.sw-undo.shake{animation:swshake .35s}@keyframes swshake{20%{transform:translate(-50%,-50%) translateX(-14px)}40%{transform:translate(-50%,-50%) translateX(12px)}60%{transform:translate(-50%,-50%) translateX(-8px)}80%{transform:translate(-50%,-50%) translateX(5px)}}',
       '.sw-bsod{position:fixed;inset:0;z-index:9470;background:#0d5bd7;color:#fff;font-family:"Segoe UI",system-ui,sans-serif;display:none;padding:clamp(24px,9vh,110px) clamp(24px,10vw,180px);box-sizing:border-box;transform-origin:50% 50%}',
       '.sw-bsod .face{font:300 clamp(110px,16vw,220px)/1 "Segoe UI",system-ui;margin-bottom:28px}.sw-bsod .msg{font:300 clamp(22px,2.8vw,38px)/1.35 "Segoe UI",system-ui;max-width:1100px}',
       '.sw-bsod .pct{font:300 clamp(22px,2.8vw,38px) "Segoe UI",system-ui;margin:30px 0 36px}',
@@ -393,10 +403,10 @@
     if (t >= b[0]) a = b; var p = a === b ? 1 : easeIO((t - a[0]) / (b[0] - a[0]));
     return { x: lerp(a[1], b[1], p), y: lerp(a[2], b[2], p), kind: p < .5 ? a[3] : b[3] };
   }
-  function setCursor(x, y, kind, press) {
+  function setCursor(x, y, kind, press, sc, spin) {
     var e = ui.cur; e.style.display = 'block'; if (ui.curKind !== kind) { ui.curKind = kind; e.innerHTML = CURSORS[kind]; }
-    var s = (window.innerWidth < 700 ? .7 : 1) * (press ? .86 : 1), rot = kind === 'busy' ? (t * 360) % 360 : 0;
-    e.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')' + (rot ? ' rotate(' + rot + 'deg)' : '');
+    var s = (window.innerWidth < 700 ? .7 : 1) * (press ? .86 : 1) * (sc == null ? 1 : sc), rot = kind === 'busy' ? (t * 360) % 360 : (spin || 0);
+    var tf = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) scale(' + s.toFixed(3) + ')' + (rot ? ' rotate(' + Math.round(rot) + 'deg)' : ''); if (e._tf !== tf) { e._tf = tf; e.style.transform = tf; }
   }
   function click(x, y) { var r = el('div', 'sw-ripple'); r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.appendChild(r); setTimeout(function () { r.remove(); }, 600); }
 
@@ -484,8 +494,9 @@
   // ================================================================ one frame
   R.frame = function (api0, dt) {
     api = api0; t += dt; if (t > LEN + 8) return;
+    if (!Z0) { try { api.setDprCap(Q.low ? 1 : 1.25); } catch (e) {} Z0 = api.zoom(); }
+    quality(dt);
     var cv = api.canvas(), c = api.ctx(); W = cv.width; H = cv.height;
-    if (!Z0) Z0 = api.zoom();
     placeCamera(dt);
     u = k;   // one world pixel, in screen pixels
     var cs = toScreen(EC.x, EC.y); CX = cs[0]; CY = cs[1];
@@ -504,12 +515,15 @@
   // ---------------------------------------------------------------- the old casino, from the alarms to the blast
   var lightCv = null;
   function worldScene(c, dt) {
+    if (win(A.BSOD + .4, A.RESTART)) return;
     c.fillStyle = '#0c0a22'; c.fillRect(0, 0, W, H);
-    api.drawStatic(c, true); c.setTransform(1, 0, 0, 1, 0, 0);
+    if (win(A.ADMIN + 3, A.BSOD)) staticCached(c); else api.drawStatic(c, true);
+    c.setTransform(1, 0, 0, 1, 0, 0);
     var R0 = 46 * u, rise = ease(phase(A.CORE + 10, A.CORE + 22)), coreY = CY - 60 * u * rise + (1 - rise) * 40 * u, heat = phase(A.GLITCH, A.BOOM - .5) * (t > A.RESTART ? 1 : .6), charged = t > A.CHARGED;
     decals.forEach(function (d) { var s = toScreen(d.x, d.y); sprite(c, d.tex, d.col, s[0], s[1], d.r * u, d.a, d.rot, 'source-over', 1, .55); });
     if (t > A.CORE + 8 && t < A.BOOM) { var pr = 70 * u * ease(phase(A.CORE + 8, A.CORE + 11)); c.save(); c.fillStyle = 'rgba(8,4,20,.9)'; c.beginPath(); c.ellipse(CX, CY + 6 * u, pr * 1.05, pr * .4, 0, 0, TAU); c.fill(); c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(79,216,255,.55)'; c.beginPath(); c.ellipse(CX, CY + 6 * u, pr * .8, pr * .3, 0, 0, TAU); c.fill(); c.restore(); sprite(c, 'light_01', CYAN, CX, CY, pr * 2.4, .6); }
     if (win(A.DELETE, A.BSOD)) dissolve(c, phase(A.DELETE, A.GLITCH) * .57);
+    else if (t >= A.BSOD && t < A.PULL) dissolve(c, .57);
     orbsUpdate();
     if (t < A.BOOM) { drawOrbs(c); api.drawPeople(); c.setTransform(1, 0, 0, 1, 0, 0); }
     if (t > A.CORE + 10 && t < A.BOOM) {
@@ -530,24 +544,33 @@
     bloom(c, t < A.CORE ? .25 : .5);
     if (t < A.BOOM) offscreenArrows(c);
     if (win(A.GLITCH, A.BSOD)) glitch(c, phase(A.GLITCH, A.BSOD));
+    if (win(A.RESTART + .9, A.BOOM) && Math.random() < .25) glitch(c, .25);
     if (t > A.BOOM && t < A.BOOM + 1.2) { c.fillStyle = 'rgba(255,255,255,' + (1 - (t - A.BOOM) / 1.2) + ')'; c.fillRect(0, 0, W, H); }
     if (t > A.FREEZE && t < A.PULL + 1) { var fz = ease(phase(A.FREEZE, A.FREEZE + .5)) * (1 - ease(phase(A.PULL - 1.5, A.PULL))); c.save(); c.globalCompositeOperation = 'saturation'; c.fillStyle = 'rgba(128,128,128,' + fz + ')'; c.fillRect(0, 0, W, H); c.restore(); c.fillStyle = 'rgba(20,10,60,' + .22 * fz + ')'; c.fillRect(0, 0, W, H); }
   }
   function orbFrac() { return t >= A.CHARGED ? 1 : t < A.ORBS ? 0 : Math.max(cl(orbN / orbNeed(), 0, 1) * .85, .9 * ease(phase(A.ORBS, A.CHARGED))); }
+  var SCACHE = null;
+  function staticCached(c) {
+    if (!SCACHE || SCACHE.w !== W || SCACHE.h !== H) { var m = 1.15, cv2 = document.createElement('canvas'); cv2.width = Math.round(W * m); cv2.height = Math.round(H * m); var cx2 = cv2.getContext('2d'), cm = api.cam(), ox = cm.x, oy = cm.y, pad = (m - 1) / 2; cm.x -= W * pad / k; cm.y -= H * pad / k; api.drawStatic(cx2, true); cm.x = ox; cm.y = oy; SCACHE = { cv: cv2, w: W, h: H, x: ox - W * pad / k, y: oy - H * pad / k, k: k }; }
+    var s = k / SCACHE.k; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(SCACHE.cv, (SCACHE.x - cam.x) * k, (SCACHE.y - cam.y) * k, SCACHE.cv.width * s, SCACHE.cv.height * s);
+  }
+  var HOLE = null;
+  function holeTex() { if (HOLE) return HOLE; HOLE = document.createElement('canvas'); HOLE.width = HOLE.height = 128; var g = HOLE.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return HOLE; }
   // lighting: the room goes dark; the core, the orbs, the Architect and you light it up
   function lighting(c, coreY, heat) {
     var dark = t < 3 ? (Math.sin(t * 23) > .2 ? .3 : .08) : t < 6 ? (Math.sin(t * 31) > -.2 ? .7 : .2) : t < A.CORE + 10 ? .74 : t < A.ADMIN ? .6 : t < A.BSOD ? .28 : t < A.BOOM ? .7 : .5 * (1 - phase(A.BOOM, A.BOOM + 1));
     if (dark <= 0) return;
-    if (!lightCv) lightCv = document.createElement('canvas'); if (lightCv.width !== W || lightCv.height !== H) { lightCv.width = W; lightCv.height = H; }
-    var l = lightCv.getContext('2d'); l.globalCompositeOperation = 'source-over'; l.clearRect(0, 0, W, H); l.fillStyle = 'rgba(4,2,16,' + dark + ')'; l.fillRect(0, 0, W, H);
-    l.globalCompositeOperation = 'destination-out';
-    function hole(x, y, r, a) { if (r <= 0) return; var g = l.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); l.fillStyle = g; l.fillRect(x - r, y - r, r * 2, r * 2); }
+    var D = Q.low ? 4 : 2, lw = Math.ceil(W / D), lh = Math.ceil(H / D);
+    if (!lightCv) lightCv = document.createElement('canvas'); if (lightCv.width !== lw || lightCv.height !== lh) { lightCv.width = lw; lightCv.height = lh; }
+    var l = lightCv.getContext('2d'); l.globalCompositeOperation = 'source-over'; l.globalAlpha = 1; l.clearRect(0, 0, lw, lh); l.fillStyle = 'rgba(4,2,16,' + dark + ')'; l.fillRect(0, 0, lw, lh);
+    l.globalCompositeOperation = 'destination-out'; var HT = holeTex();
+    function hole(x, y, r, a) { if (r <= 0) return; l.globalAlpha = a; l.drawImage(HT, (x - r) / D, (y - r) / D, r * 2 / D, r * 2 / D); }
     if (t > A.CORE + 8 && t < A.BOOM) hole(CX, coreY, (380 + 260 * orbFrac() + 300 * heat) * u, .95);
     if (t > 2 && t < A.CORE) hole(W * (.5 + .4 * Math.cos(t * 2.2)), H * .15, W * .35, .35 * (.5 + .5 * Math.sin(t * 4)));
-    if (orbs && win(A.ORBS, A.CHARGED + 1)) orbs.forEach(function (o) { var age = t - o.t; if (age < .8 || o.taken || age > ORB.LIFE) return; var s = toScreen(o.x, o.y); hole(s[0], s[1] - 26 * u, 130 * u, .8); });
+    if (orbs && win(A.ORBS, A.CHARGED + 1)) orbs.forEach(function (o) { var age = t - o.t; if (age < .8 || o.taken || age > ORB.LIFE) return; var s = toScreen(o.x, o.y); if (s[0] > -150 && s[0] < W + 150 && s[1] > -150 && s[1] < H + 150) hole(s[0], s[1] - 26 * u, 130 * u, .8); });
     var me = api.me(), ms = toScreen(me.x, me.y - 20); hole(ms[0], ms[1], 170 * u, .55);
     if ((t > A.ARCH && t < A.BSOD) || win(A.RESTART + .9, A.BOOM)) { var ap = toScreen(EC.x + 230, EC.y + 40); hole(ap[0], ap[1] - 90 * u, 360 * u, .9); }
-    c.drawImage(lightCv, 0, 0);
+    l.globalAlpha = 1; c.drawImage(lightCv, 0, 0, W, H);
     if (t > A.CORE + 8 && t < A.BOOM) sprite(c, 'light_01', heat > .4 ? RED : CYAN, CX, coreY, 520 * u, .18 + .15 * heat);
     if (t < A.CORE) sprite(c, 'light_01', RED, W * (.5 + .45 * Math.cos(t * 2.2)), H * .08, W * .5, .25 * (.5 + .5 * Math.sin(t * 5)));
     if (win(A.RESTART, A.BOOM)) { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(255,40,70,' + (.06 + .1 * Math.max(0, Math.sin(t * 8))) + ')'; c.fillRect(0, 0, W, H); c.restore(); }
@@ -555,8 +578,9 @@
   // the casino deleting itself: floor tiles vanish into the grid, from the edges in
   function dissolve(c, p) {
     var T = 48 * u, x0 = Math.floor(cam.x / 48), y0 = Math.floor(cam.y / 48), cols = Math.ceil(W / T) + 2, rows = Math.ceil(H / T) + 2;
-    c.save();
-    for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) { var wx = x0 + x, wy = y0 + y, s = toScreen(wx * 48, wy * 48), d = Math.hypot((s[0] + T / 2) / W - .5, (s[1] + T / 2) / H - .5) * 1.4, th = 1 - d * .8 + seeded(wx * 13 + wy * 7) * .35; if (p * 1.6 < 1 - th + .4) continue; c.fillStyle = '#05030f'; c.fillRect(s[0], s[1], T + 1, T + 1); c.strokeStyle = 'rgba(79,216,255,.35)'; c.lineWidth = 1; c.strokeRect(s[0] + .5, s[1] + .5, T, T); }
+    c.save(); c.beginPath();
+    for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) { var wx = x0 + x, wy = y0 + y, sx = (wx * 48 - cam.x) * k, sy = (wy * 48 - cam.y) * k, d = Math.hypot((sx + T / 2) / W - .5, (sy + T / 2) / H - .5) * 1.4, th = 1 - d * .8 + seeded(wx * 13 + wy * 7) * .35; if (p * 1.6 < 1 - th + .4) continue; c.rect(sx, sy, T + .5, T + .5); }
+    c.fillStyle = '#05030f'; c.fill(); if (!Q.low) { c.strokeStyle = 'rgba(79,216,255,.35)'; c.lineWidth = 1; c.stroke(); }
     c.restore();
   }
   // hover and selection boxes around the casino's real objects
@@ -573,7 +597,7 @@
     c.restore();
   }
   function glitch(c, p) {
-    var d = api.dpr(), n = 3 + Math.floor(p * 12); for (var i = 0; i < n; i++) { var y = Math.random() * H, h = rnd(8, 60) * d * (.5 + p), dx = rnd(-1, 1) * 80 * d * p; try { c.drawImage(api.canvas(), 0, y, W, h, dx, y, W, h); } catch (e) {} }
+    var d = api.dpr(), n = (Q.low ? 1 : 3) + Math.floor(p * (Q.low ? 3 : 10)); for (var i = 0; i < n; i++) { var y = Math.random() * H, h = rnd(8, 60) * d * (.5 + p), dx = rnd(-1, 1) * 80 * d * p; try { c.drawImage(api.canvas(), 0, y, W, h, dx, y, W, h); } catch (e) {} }
     c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .25 * p; c.fillStyle = Math.random() < .5 ? '#ff004c' : '#00e5ff'; c.fillRect(0, Math.random() * H, W, rnd(2, 10) * d); c.restore();
     if (Math.random() < p * .3) { c.fillStyle = 'rgba(255,255,255,' + .15 * p + ')'; c.fillRect(0, 0, W, H); }
   }
@@ -605,7 +629,7 @@
   }
   var bloomCv = null;
   function bloom(c, amt) {
-    if (amt <= 0) return; var bw = Math.max(32, Math.round(W / 8)), bh = Math.max(18, Math.round(H / 8));
+    if (amt <= 0 || Q.low) return; var bw = Math.max(32, Math.round(W / 8)), bh = Math.max(18, Math.round(H / 8));
     if (!bloomCv) bloomCv = document.createElement('canvas'); if (bloomCv.width !== bw || bloomCv.height !== bh) { bloomCv.width = bw; bloomCv.height = bh; }
     var bc = bloomCv.getContext('2d'); bc.globalCompositeOperation = 'copy'; bc.drawImage(api.canvas(), 0, 0, bw, bh); bc.globalCompositeOperation = 'multiply'; bc.drawImage(bloomCv, 0, 0); bc.drawImage(bloomCv, 0, 0); bc.globalCompositeOperation = 'source-over';
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'lighter'; c.globalAlpha = amt; c.imageSmoothingEnabled = true; c.drawImage(bloomCv, 0, 0, W, H); c.globalAlpha = amt * .5; c.drawImage(bloomCv, -W * .02, -H * .02, W * 1.04, H * 1.04); c.restore();
@@ -613,7 +637,7 @@
 
   // ---------------------------------------------------------------- the vortex eats everything
   function cut() {
-    snap = document.createElement('canvas'); snap.width = W; snap.height = H; var sc = snap.getContext('2d'); sc.fillStyle = '#0c0a22'; sc.fillRect(0, 0, W, H); api.drawStatic(sc, true); sc.setTransform(1, 0, 0, 1, 0, 0); sc.fillStyle = 'rgba(20,10,50,.3)'; sc.fillRect(0, 0, W, H);
+    snap = document.createElement('canvas'); snap.width = W; snap.height = H; var sc = snap.getContext('2d'); sc.fillStyle = '#0c0a22'; sc.fillRect(0, 0, W, H); api.drawStatic(sc, true); sc.setTransform(1, 0, 0, 1, 0, 0); dissolve(sc, .57); sc.fillStyle = 'rgba(20,10,50,.3)'; sc.fillRect(0, 0, W, H);
     var size = Math.round(64 * api.dpr()), cols = Math.ceil(W / size), rows = Math.ceil(H / size), maxD = Math.hypot(W, H) / 2; pieces = [];
     for (var r = 0; r < rows; r++) for (var c2 = 0; c2 < cols; c2++) { var px = c2 * size + size / 2, py = r * size + size / 2, d = Math.hypot(px - CX, py - CY) / maxD; pieces.push({ x: c2 * size, y: r * size, w: Math.min(size, W - c2 * size), h: Math.min(size, H - r * size), start: A.PULL + 1 + d * 20 + seeded(r * 31 + c2) * 4, a0: Math.atan2(py - CY, px - CX), r0: Math.hypot(px - CX, py - CY), spin: (seeded(c2 * 7 + r) < .5 ? -1 : 1) * (2 + seeded(c2 + r * 13) * 4), trail: [] }); }
   }
@@ -715,7 +739,7 @@
       if (pull > 0) { c.save(); c.globalCompositeOperation = 'lighter'; var lg = c.createLinearGradient(P.x, 0, sx, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(255,255,255,1)'); c.strokeStyle = lg; c.lineWidth = 6 * dp; c.beginPath(); c.moveTo(lerp(sx, P.x, pull), lerp(sy, P.y + P.h / 2, pull)); c.lineTo(sx, sy); c.stroke(); c.restore(); }
       sprite(c, 'flare_01', WHITE, sx, sy, rad * 6 * (1 + grab), .95); sprite(c, 'light_01', VIO, sx, sy, rad * 40, .15 + .2 * beat + .3 * grab); sprite(c, 'star_07', WHITE, sx, sy, rad * 10, .5 * (.4 + beat), t * .2);
     } else {
-      var h = P.h * unroll; c.save(); c.shadowColor = 'rgba(180,200,255,.8)'; c.shadowBlur = 40 * dp; c.fillStyle = '#fff'; c.fillRect(P.x, P.y + P.h / 2 - h / 2, P.w, h); c.restore();
+      var h = P.h * unroll; c.fillStyle = '#fff'; c.fillRect(P.x, P.y + P.h / 2 - h / 2, P.w, h);
       c.fillStyle = 'rgba(233,230,247,' + unroll + ')'; c.fillRect(0, 0, W, P.y + P.h / 2 - h / 2); c.fillRect(0, P.y + P.h / 2 + h / 2, W, H); c.fillRect(0, 0, P.x, H); c.fillRect(P.x + P.w, 0, W, H);
     }
     if (t > 246) glove(c, gx, gy, 3.4 * u, -.25, grab > .5 ? 'fist' : 'open', true);
@@ -750,7 +774,7 @@
     function rc(r) { return [pr([r[0], r[1]]), pr([r[0] + r[2], r[1]]), pr([r[0] + r[2], r[1] + r[3]]), pr([r[0], r[1] + r[3]])]; }
     c.fillStyle = '#e9e6f7'; c.fillRect(0, 0, W, H);
     // the paper and its grid
-    c.save(); c.shadowColor = 'rgba(40,20,90,.28)'; c.shadowBlur = 30 * dp; c.shadowOffsetY = 12 * dp; c.fillStyle = '#ffffff'; poly(c, rc([0, 0, 1, 1])); c.fill(); c.restore();
+    c.save(); c.translate(0, 10 * dp); c.fillStyle = 'rgba(40,20,90,.12)'; poly(c, rc([-.006, -.006, 1.012, 1.02])); c.fill(); c.restore(); c.fillStyle = '#ffffff'; poly(c, rc([0, 0, 1, 1])); c.fill();
     c.strokeStyle = 'rgba(123,92,255,.12)'; c.lineWidth = 1 * dp; for (var g = 0; g <= 1.0001; g += 1 / 30) { var a1 = pr([g, 0]), b1 = pr([g, 1]); c.beginPath(); c.moveTo(a1[0], a1[1]); c.lineTo(b1[0], b1[1]); c.stroke(); } for (var g2 = 0; g2 <= 1.0001; g2 += 1 / 20) { var a2 = pr([0, g2]), b2 = pr([1, g2]); c.beginPath(); c.moveTo(a2[0], a2[1]); c.lineTo(b2[0], b2[1]); c.stroke(); }
     // 1. a quick pencil sketch of every wall
     var sketchA = 1 - phase(260, 263);
@@ -790,7 +814,7 @@
     // little lights switch on in every room
     if (t > 276) PLAN.rooms.forEach(function (r, i) { var p = pr([r[0] + r[2] * (.3 + .4 * seeded(i)), r[1] + r[3] * .5]); sprite(c, 'light_01', r[4], p[0], p[1] - WHt * .5, 90 * dp * phase(276 + i * .3, 277 + i * .3), .4 + .15 * Math.sin(t * 3 + i)); });
     // 5. the name, typed
-    var tq = phase(277.2, 280.2), name = 'SCROLLS CASINO 2.0', shown = name.slice(0, Math.floor(name.length * tq)); if (tq > 0) { var tp = pr([.5, .5]); c.save(); c.font = '700 ' + Math.round(46 * dp * V.z) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 12 * dp; c.strokeStyle = '#ffffff'; c.strokeText(shown, tp[0], tp[1] - WHt * 1.2); c.shadowColor = 'rgba(123,92,255,.6)'; c.shadowBlur = 16 * dp; c.fillStyle = '#1b1636'; c.fillText(shown + (Math.floor(t * 3) % 2 && tq < 1 ? '|' : ''), tp[0], tp[1] - WHt * 1.2); c.restore(); }
+    var tq = phase(277.2, 280.2), name = 'SCROLLS CASINO 2.0', shown = name.slice(0, Math.floor(name.length * tq)); if (tq > 0) { var tp = pr([.5, .5]); c.save(); c.font = '700 ' + Math.round(46 * dp * V.z) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 12 * dp; c.strokeStyle = '#ffffff'; c.strokeText(shown, tp[0], tp[1] - WHt * 1.2); c.fillStyle = '#1b1636'; c.fillText(shown + (Math.floor(t * 3) % 2 && tq < 1 ? '|' : ''), tp[0], tp[1] - WHt * 1.2); c.restore(); }
     stepParts(c, dt);
     if (t > 285.6 && !flags.conf) { flags.conf = 1; for (var j = 0; j < 180; j++) emit({ x: P.x + P.w / 2, y: P.y + P.h / 2, vx: rnd(-1, 1) * 900 * dp, vy: rnd(-1.2, .2) * 700 * dp, g: 900 * dp, drag: .8, life: rnd(1.4, 2.4), l0: 2.4, r: rnd(6, 12) * dp, grow: 0, tex: 'spark_05', col: pick([PINK, GOLD, CYAN, '#2bd576', VIO]), rot: 0, vr: 0 }); }
     if (t > A.LIGHT + .4) { var lp2 = phase(A.LIGHT + .4, A.GO - 2), ctr = pr([.5, .55]); for (var r2 = 0; r2 < 18; r2++) { var an = r2 / 18 * TAU + t * .2; sprite(c, 'light_03', [CYAN, GOLD, VIO][r2 % 3], ctr[0], ctr[1], Math.hypot(W, H) * .6 * lp2, .25 * lp2, an); } c.fillStyle = 'rgba(255,255,255,' + easeIn(lp2) + ')'; c.fillRect(0, 0, W, H); }
@@ -817,6 +841,9 @@
 
   // ================================================================ the page around the canvas, every frame (it follows the clock, so late arrivals see the same)
   var states = {};
+  var lastTxt = {};
+  function setTxt(e, key, v) { if (e && lastTxt[key] !== v) { lastTxt[key] = v; e.textContent = v; } }
+  function setW(e, key, v) { if (e && lastTxt[key] !== v) { lastTxt[key] = v; e.style.width = v; } }
   function state(key, v, fn) { if (states[key] === v) return; states[key] = v; fn(v); }
   function domUpdate() {
     var dp = api.dpr();
@@ -824,9 +851,9 @@
     state('alert', win(2.5, 19), function (on) { ui.alert.classList.toggle('on', on); });
     state('title', win(9, 18.5) ? 1 : 0, function (v) { if (!v) return ui.title.classList.remove('on'); title('A LIVE EVENT · HOSTED BY ' + String(OWNER.by || 'THE OWNER').toUpperCase(), 'THE SWITCH', 'Everyone in the casino is about to see the same thing.'); });
     state('meter', win(A.ORBS, A.CHARGED + 1.5), function (on) { ui.meter.classList.toggle('on', on); });
-    if (win(A.ORBS, A.CHARGED + 1.5)) { var pc = Math.round(orbFrac() * 100); ui.meter.querySelector('.bar i').style.width = pc + '%'; ui.meter.querySelector('.sw-p').textContent = (t >= A.CHARGED ? 'CHARGED · ' : '') + pc + '%'; ui.meter.querySelector('.sw-n').textContent = orbN + ' orbs caught'; ui.meter.querySelector('.sw-me').textContent = 'You caught ' + myOrbs; }
+    if (win(A.ORBS, A.CHARGED + 1.5)) { var pc = Math.round(orbFrac() * 100); setW(ui.meter.querySelector('.bar i'), 'mw', pc + '%'); setTxt(ui.meter.querySelector('.sw-p'), 'mp', (t >= A.CHARGED ? 'CHARGED · ' : '') + pc + '%'); setTxt(ui.meter.querySelector('.sw-n'), 'mn', orbN + ' orbs caught'); setTxt(ui.meter.querySelector('.sw-me'), 'mm', 'You caught ' + myOrbs); }
     state('stab', win(A.RESTART + .9, A.BOOM), function (on) { ui.stab.classList.toggle('on', on); });
-    if (win(A.RESTART, A.BOOM)) ui.stab.querySelector('.v').textContent = Math.max(0, Math.round(12 - 12 * phase(A.RESTART + .9, A.BOOM - .3))) + '%';
+    if (win(A.RESTART, A.BOOM)) setTxt(ui.stab.querySelector('.v'), 'stab', Math.max(0, Math.round(12 - 12 * phase(A.RESTART + .9, A.BOOM - .3))) + '%');
     var cdn = win(A.BOOM - 3, A.BOOM) ? 3 - Math.floor(t - (A.BOOM - 3)) : 0;
     state('count', cdn, function (n) { ui.count.hidden = !n; if (n) ui.count.textContent = String(n); });
     state('hud', t < 20 ? 'dim' : t < A.ADMIN ? 'on' : t < A.PULL + 9 ? 'dim' : 'gone', function (v) { if (v === 'dim') hudFade(.12); else if (v === 'on') hudFade(1); else if (!flags.swallowed) { flags.swallowed = 1; swallowHud(t > A.PULL + 13); } });
@@ -848,11 +875,14 @@
       });
       if (win(A.CONFIRM, A.DELETE)) { var bc = ui.dlg.querySelector('.c'), bd = ui.dlg.querySelector('.d'); if (bc && bd) { bc.classList.toggle('hi', win(136.2, 137.9)); bd.classList.toggle('hi', t > 138.1); var rc = bc.getBoundingClientRect(), rd = bd.getBoundingClientRect(); CUR[15][1] = CUR[16][1] = CUR[17][1] = (rc.left + rc.width * .55) / (W / dp); CUR[15][2] = CUR[16][2] = CUR[17][2] = (rc.top + rc.height * .5) / (H / dp); CUR[18][1] = CUR[19][1] = (rd.left + rd.width * .55) / (W / dp); CUR[18][2] = CUR[19][2] = (rd.top + rd.height * .5) / (H / dp); } }
       if (win(A.DELETE, A.BSOD)) { var dpc = Math.min(57, Math.floor(phase(A.DELETE + .2, A.GLITCH) * 57)), FILES = ['slots.dat', 'roulette_wheel.png', 'blackjack_table.obj', 'chairs (34)', 'fountain.fx', 'chandelier_03.png', 'carpet_red.tile', 'scroll_reader.dll', 'jackpot.wav', 'vip_lounge.map', 'plinko.js', 'leaderboard.db'], pb = ui.dlg.querySelector('.prog i'), fl = ui.dlg.querySelector('.file'); if (pb) pb.style.width = dpc + '%'; if (fl) fl.textContent = t > A.GLITCH ? 'Scrolls Casino is not responding…' : 'Removing ' + FILES[Math.floor(t * 4) % FILES.length] + '  (' + fmt(dpc / 100 * api.objs().length) + ' of ' + fmt(api.objs().length) + ')'; if (t > A.GLITCH && !ui.dlg.classList.contains('sw-glitch')) { ui.dlg.classList.add('sw-glitch'); ui.dlg.querySelector('h3').innerHTML = '<span>⛔</span>Deleting… 57% (not responding)'; } }
-    } else if (t < A.EDITOR) { ui.cur.style.display = 'none'; ui.sel.style.display = 'none'; }
+      tooltip(cx, cy);
+    } else if (win(162.8, 171.2)) { undoScene(dp); }
+    else if (win(A.PULL, A.PULL + 4.5)) { var q5 = phase(A.PULL, A.PULL + 4.5), e5 = easeIn(q5), an5 = q5 * 9, r5 = (1 - e5) * Math.max(W, H) / dp * .45; setCursor(CX / dp + Math.cos(an5) * r5, CY / dp + Math.sin(an5) * r5 * .8, 'arrow', false, 1 - e5 * .95, an5 * 120); if (ui.tip) ui.tip.style.display = 'none'; }
+    else if (t < A.EDITOR) { ui.cur.style.display = 'none'; ui.sel.style.display = 'none'; if (ui.tip) ui.tip.style.display = 'none'; if (ui.undo) ui.undo.style.display = 'none'; }
     if (t >= A.BSOD) { state('menu', 0, function () { ui.menu.style.display = 'none'; }); state('dlg', '', function () { ui.dlg.style.display = 'none'; }); state('selc', 0, function () { ui.selc.style.display = 'none'; }); }
     // the error screen of death
     state('bsod', win(A.BSOD, A.RESTART + .9) ? (t > A.RESTART ? 'off' : 'on') : '', function (v) { ui.bsod.style.display = v ? 'block' : 'none'; ui.bsod.classList.toggle('off', v === 'off'); });
-    if (win(A.BSOD, A.RESTART)) { var steps = [[154, 0], [155.5, 7], [157, 19], [158, 23], [159.5, 41], [160.5, 44], [162, 68], [163.5, 81], [164.6, 96], [165.5, 100]], v2 = 0; steps.forEach(function (s) { if (t >= s[0]) v2 = s[1]; }); ui.bsod.querySelector('.sw-bp').textContent = String(v2); if (t > 165.5) ui.bsod.querySelector('.msg').textContent = 'Restarting…'; }
+    if (win(A.BSOD, A.RESTART)) { var steps = [[152, 0], [153.4, 7], [154.4, 19], [155.3, 23], [156.4, 41], [157.2, 44], [158.2, 68], [159.1, 81], [159.9, 96], [160.4, 100]], v2 = 0; steps.forEach(function (s) { if (t >= s[0]) v2 = s[1]; }); setTxt(ui.bsod.querySelector('.sw-bp'), 'bp', String(v2)); if (t > 160.5) setTxt(ui.bsod.querySelector('.msg'), 'bm', 'Restarting…'); }
     // the editor
     state('ed', win(A.EDITOR, A.GO + 1) ? 1 : 0, function (v) { ui.ed.style.display = v ? 'block' : 'none'; if (v && ui.ed.animate) ui.ed.animate([{ opacity: 0, transform: 'scale(1.06)' }, { opacity: 1, transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.2,1,.3,1)' }); });
     if (win(A.EDITOR, A.GO + 1)) {
@@ -862,6 +892,39 @@
       var pub = ui.ed.querySelector('.pub'); pub.classList.toggle('hi', win(282.6, A.PUBLISH + .3)); if (t > A.PUBLISH) { pub.querySelector('i').style.width = Math.round(phase(A.PUBLISH + .2, 285.6) * 100) + '%'; pub.querySelector('.lbl').textContent = t > 285.6 ? '✔ Published' : 'Publishing…'; pub.classList.toggle('done', t > 285.6); }
       if (t >= A.PUBLISH && !flags.pubclk) { flags.pubclk = 1; var r3 = pub.getBoundingClientRect(); click(r3.left + r3.width / 2, r3.top + r3.height / 2); }
     }
+  }
+
+  // ================================================================ the pointer: tooltips, and the desperate undo after the crash
+  var TIPS = { slot: ['🎰', 'Slot Machine', 'spins today'], roulette: ['🎡', 'Roulette', 'bets today'], blackjack: ['🃏', 'Blackjack Table', 'hands dealt'], ptable: ['♠️', 'Poker Table', 'pots today'], fountain: ['⛲', 'Fountain', 'wishes made'], pillar: ['🏛️', 'Marble Pillar', 'years standing'], plant: ['🌿', 'Lucky Plant', 'leaves'], gtable: ['🎲', 'Game Table', 'rounds today'], gstand: ['🕹️', 'Game Stand', 'plays today'], couch: ['🛋️', 'Velvet Couch', 'naps taken'], atm: ['🏧', 'ATM', 'Scrolls paid out'], brazier: ['🔥', 'Brazier', 'degrees'], wheel: ['🎡', 'Prize Wheel', 'spins today'], plinko: ['🔵', 'Plinko', 'drops today'], speaker: ['🔊', 'Speaker', 'decibels'], piano: ['🎹', 'Piano', 'songs played'] };
+  function tooltip(cx, cy) {
+    if (!ui.tip) { ui.tip = el('div', 'sw-tip sw-glass'); document.body.appendChild(ui.tip); ui.mine.push(ui.tip); }
+    if (!win(121.9, 124.2)) { ui.tip.style.display = 'none'; return; }
+    var dp = api.dpr(), wx = cam.x + cx * dp / k, wy = cam.y + cy * dp / k, best = null, bd = 260, label = '';
+    everyone().forEach(function (p) { var d = Math.hypot(p.x - wx, p.y - 30 - wy); if (d < bd) { bd = d; best = p; label = '👤 <b>' + esc(p.nick || 'Player') + '</b><small>Player · ' + fmt(1000 + seeded(p.x) * 90000) + ' Scrolls</small>'; } });
+    if (!best) api.objs().forEach(function (o) { var T = TIPS[o.type]; if (!T || o.y > 2112) return; var d = Math.hypot(o.x - wx, o.y - 40 - wy); if (d < bd) { bd = d; best = o; label = T[0] + ' <b>' + T[1] + '</b><small>' + fmt(200 + seeded(o.x + o.y) * 20000) + ' ' + T[2] + '</small>'; } });
+    if (!best) { ui.tip.style.display = 'none'; return; }
+    if (ui.tip.innerHTML !== label) ui.tip.innerHTML = label; ui.tip.style.display = 'block'; ui.tip.style.left = (cx + 70) + 'px'; ui.tip.style.top = (cy + 64) + 'px';
+  }
+  // keyframes after the crash: [time, target, cursor]; targets are button names or [x, y] fractions of the screen
+  var UND = [[162.8, [.5, .5], 'busy'], [163.5, [.5, .5], 'arrow'], [164.0, 'undo', 'hand'], [164.3, 'undo', 'hand'], [165.35, 'undo', 'hand'], [165.8, 'restore', 'hand'], [166.15, 'restore', 'hand'], [166.55, 'end', 'hand'], [166.95, 'end', 'hand'], [167.6, [.47, .34], 'arrow'], [170, [.47, .34], 'arrow']];
+  var UCLICKS = [164.3, 164.75, 165.05, 165.35, 166.1, 166.85];
+  function undoScene(dp) {
+    if (!ui.undo) { ui.undo = el('div', 'sw-undo sw-glass'); document.body.appendChild(ui.undo); ui.mine.push(ui.undo); }
+    var mode = t < 163.2 ? '' : t < 166.35 ? 'undo' : t < 167 ? 'end' : '';
+    state('undo', mode, function (m) {
+      ui.undo.style.display = m ? 'block' : 'none'; ui.undo.classList.remove('shake');
+      if (m === 'undo') ui.undo.innerHTML = '<h3>🗂️ Scrolls Casino.map</h3><p>The delete stopped at <b>57%</b>. Half the casino is gone.</p><div class="err"></div><div class="btns"><button class="b-undo">↶ Undo delete</button><button class="b-restore">⟲ Restore backup</button></div>';
+      if (m === 'end') ui.undo.innerHTML = '<h3>⚠️ Casino Core is not responding</h3><p>It has nothing left to power. If you end it, it may overload.</p><div class="btns"><button>Wait</button><button class="b-end d">End task</button></div>';
+    });
+    UCLICKS.forEach(function (tk, i) { if (t >= tk && !flags['uc' + i] && t < tk + .5) { flags['uc' + i] = 1; var r0 = ui.cur.getBoundingClientRect(); click(r0.left + 6, r0.top + 4); if (mode === 'undo') { var er = ui.undo.querySelector('.err'); er.textContent = tk > 166 ? '✖ No backup found. The backup was inside the casino.' : '✖ Undo failed: scrolls.sys is missing'; er.style.display = 'block'; ui.undo.classList.remove('shake'); void ui.undo.offsetWidth; ui.undo.classList.add('shake'); } } });
+    // where the pointer is
+    function pos(tg) { if (typeof tg !== 'string') return [tg[0] * W / dp, tg[1] * H / dp]; var b = ui.undo.querySelector('.b-' + tg); if (!b || ui.undo.style.display === 'none') return [.5 * W / dp, .5 * H / dp]; var r = b.getBoundingClientRect(); return [r.left + r.width * .55, r.top + r.height * .55]; }
+    var a = UND[0], b2 = UND[UND.length - 1]; for (var i = 0; i < UND.length - 1; i++) if (t >= UND[i][0] && t < UND[i + 1][0]) { a = UND[i]; b2 = UND[i + 1]; break; } if (t >= b2[0]) a = b2;
+    var p = a === b2 ? 1 : easeIO((t - a[0]) / (b2[0] - a[0])), pa = pos(a[1]), pb = pos(b2[1]), x = lerp(pa[0], pb[0], p), y = lerp(pa[1], pb[1], p), kind = p < .5 ? a[2] : b2[2];
+    var press = UCLICKS.some(function (tk) { return t >= tk && t < tk + .12; });
+    if (t > 167.6 && t < A.BOOM) { var sh = 6 + 14 * phase(167.6, A.BOOM); x += Math.sin(t * 60) * sh; y += Math.cos(t * 47) * sh; }
+    if (t >= A.BOOM) { var f = t - A.BOOM; x += 1400 * f; y -= 900 * f; setCursor(x, y, 'arrow', false, 1 + f, f * 900); return; }
+    setCursor(x, y, kind, press);
   }
 
   // ================================================================ moments that happen once (a late arrival skips the stale ones)
