@@ -1,0 +1,34 @@
+/* New Casino Reveal: the owner arms a timed switch in the admin panel. At that moment every
+   player in the old casino watches it tear itself apart, the new casino falls into place around
+   them, and from then on /casino serves the new one.
+   State lives in the KV store so a restart keeps it:
+     { armed: bool, at: ms when the reveal starts, live: true once it has finished } */
+import { kvGet, kvSet } from './casino.js';
+
+const KEY = 'sh:creveal';
+const REVEAL_MS = 30000;   // the reveal takes about this long on the old casino + new casino pages
+let st = { armed: false, at: 0, live: false, by: '' };
+
+export async function initReveal() { try { const v = await kvGet(KEY); if (v && typeof v === 'object') st = { ...st, ...v }; } catch (e) {} }
+function save() { kvSet(KEY, st).catch(() => {}); }
+function tickLive() { if (st.armed && !st.live && st.at && Date.now() >= st.at + REVEAL_MS) { st.live = true; save(); } }
+
+export function revealLive() { tickLive(); return !!st.live; }
+// /casino2 is hidden until the reveal is about to start, so nobody finds the new casino early.
+export function revealOpen() { tickLive(); return st.live || (st.armed && st.at && Date.now() >= st.at - 5000); }
+export function revealPublic() { tickLive(); return { ok: true, armed: !!st.armed, at: st.armed ? st.at : 0, live: !!st.live, now: Date.now() }; }
+
+export function revealAdmin(action, body, who) {
+  tickLive();
+  if (action === 'reveal.state') return { ok: true, ...st, now: Date.now() };
+  if (action === 'reveal.arm') {
+    let at = Number(body.at) || 0;
+    if (!at || at < Date.now() + 3000) at = Date.now() + 3000;          // "now" means in 3 seconds, so every screen starts together
+    if (at > Date.now() + 1000 * 3600 * 24 * 60) return { error: 'too-far', message: 'Pick a time in the next 60 days.' };
+    st = { armed: true, at, live: false, by: who || '' }; save();
+    return { ok: true, ...st, now: Date.now() };
+  }
+  if (action === 'reveal.disarm') { if (st.live) return { error: 'live', message: 'The new casino is already live. Use Reset to bring the old one back.' }; st = { ...st, armed: false }; save(); return { ok: true, ...st, now: Date.now() }; }
+  if (action === 'reveal.reset') { st = { armed: false, at: 0, live: false, by: '' }; save(); return { ok: true, ...st, now: Date.now() }; }
+  return { error: 'unknown' };
+}

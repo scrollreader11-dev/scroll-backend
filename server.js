@@ -47,6 +47,8 @@ import { handleAuth, resolveSession, accountByName, roleForName, setRole, revoke
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
 import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost, dcUnmute } from './discord.js';
 await initCasino();
+import { initReveal, revealLive, revealOpen, revealPublic, revealAdmin } from './casinoreveal.js';
+await initReveal();
 
 // Keep the server (and the Wisp proxy tunnels) alive no matter what: a single
 // unhandled error in any request/handler must NOT take the whole process down,
@@ -1501,6 +1503,10 @@ async function handleStaff(req, res) {
     if (!owner) return needOwner();
     const r = await evasionAdmin(action, body); if (action !== 'evade.state') audit(who, action, String(body.user || body.mode || ''), ''); return sendJson(res, 200, r);
   }
+  if (action.startsWith('reveal.')) {   // New Casino Reveal switch: the owner and co-owners only
+    if (!owner) return needOwner();
+    const r = revealAdmin(action, body, who.username); if (action !== 'reveal.state') audit(who, action, String(body.at || ''), ''); return sendJson(res, 200, r);
+  }
   if (action.startsWith('spam.')) {   // anti-spam: staff can see and unmute; co-owners and the owner change settings
     if (action === 'spam.settings' && !owner) return needOwner();
     const r = spamAdmin(action, body); if (action !== 'spam.state') audit(who, action, String(body.key || ''), ''); return sendJson(res, 200, r);
@@ -2935,6 +2941,10 @@ const httpServer = createServer(async (req, res) => {
   // Auth endpoints (signup/login/logout/me).
   if (url.startsWith('/api/auth/')) { if (await handleAuth(url, req, res)) return; }
   // Watch: videos that live on ScrollHub (/api/videos/*) and their files (/v/<id>.mp4).
+  if (url.split('?')[0] === '/api/casino-reveal') { res.setHeader('Cache-Control', 'no-store'); return sendJson(res, 200, revealPublic()); }
+  if (url.startsWith('/casino2')) {   // the new casino stays hidden until the reveal (staff can preview it)
+    if (!revealOpen()) { const sw = await resolveSession(req).catch(() => null); if (!sw || !sw.role) { res.writeHead(404); res.end('Not found'); return; } }
+  }
   if (url === '/api/videos' || url.startsWith('/api/videos/')) return handleVideos(url, req, res);
   if (url.startsWith('/v/') && (req.method === 'GET' || req.method === 'HEAD')) { if (await serveVideoFile(req, res, url)) return; }
   // Resolve the trusted session once for identity-bearing routes so chat/casino
@@ -3054,7 +3064,8 @@ const httpServer = createServer(async (req, res) => {
     return serve(req, res, () => { res.writeHead(404); res.end('Not found'); });
   }
   if (url === '/casino' || url === '/casino/') {
-    req.url = '/casino/index.html';
+    req.url = revealLive() ? '/casino2/index.html' : '/casino/index.html';
+    res.setHeader('Cache-Control', 'no-cache');
     return serve(req, res, () => { res.writeHead(404); res.end('Not found'); });
   }
   if ((url.split('?')[0] === '/' || url.split('?')[0] === '/index.html')) {

@@ -116,6 +116,8 @@
     for (var cy = Math.max(0, Math.floor(vy0 / cs)); cy <= Math.min(Math.ceil(M.ROWS / CH) - 1, Math.floor(vy1 / cs)); cy++)
       for (var cx = Math.max(0, Math.floor(vx0 / cs)); cx <= Math.min(Math.ceil(M.COLS / CH) - 1, Math.floor(vx1 / cs)); cx++) c.drawImage(chunk(cx, cy), cx * cs, cy * cs);
   };
+  // One square of floor (n tiles across, inside one chunk) drawn at dx,dy: used by the reveal to drop the floor in piece by piece.
+  R.drawGroundPiece = function (c, tx, ty, n, dx, dy) { var ch = chunk(Math.floor(tx / CH), Math.floor(ty / CH)), sx = (tx % CH) * T, sy = (ty % CH) * T, w = Math.min(n * T, ch.width - sx), h = Math.min(n * T, ch.height - sy); if (w > 0 && h > 0) c.drawImage(ch, sx, sy, w, h, dx, dy, w, h); };
   // Door decorations (velvet ropes, staff signs, glass doors) drawn over the ground
   R.drawDoors = function (c, t, open) {
     M.DOORS.forEach(function (d) {

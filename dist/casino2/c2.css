@@ -131,3 +131,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .wallet, .zone, .barbtn, .toast, .panel, .evcard, .loanpill { position: relative; }
 .ia, .miniwrap, .eventbanner { position: absolute; }
+
+/* new casino reveal: the welcome card */
+.revealcard { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(620px, calc(100vw - 40px)); padding: 30px 34px 32px; border-radius: 32px; text-align: center; color: #fff; animation: rcin .7s cubic-bezier(.2, 1.5, .4, 1); pointer-events: none; position: absolute; }
+.revealcard.out { opacity: 0; transform: translate(-50%, -56%) scale(.96); transition: .8s; }
+.revealcard .rc-kicker { font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, .85); }
+.revealcard h1 { margin: 6px 0 10px; font-size: clamp(34px, 6vw, 58px); line-height: 1.02; font-weight: 700; text-shadow: 0 0 30px rgba(255, 209, 102, .7), 0 3px 0 #1b1636; }
+.revealcard p { margin: 0; font-size: 18px; line-height: 1.45; color: rgba(255, 255, 255, .9); }
+@keyframes rcin { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } }
+
+.c2ui > * { transition: opacity .8s; }
+.c2ui.rv-hide > *:not(.revealcard) { opacity: 0 !important; pointer-events: none; }

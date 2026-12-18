@@ -1153,6 +1153,27 @@
     else if (me.own && me.y > PUBH && typeof cctvObj !== 'undefined' && Math.abs(cctvObj.x - me.x) < 760 && Math.abs(cctvObj.y - me.y) < 620) n = 1;
     for (var k = 0; k < n; k++) { var fi = feedI++ % feeds.length; renderFeed(feeds[fi], fi); }
   }
+  // New Casino Reveal (reveal.js) draws the world itself while it plays: it needs the floor and
+  // furniture without the players (to tear apart) and the players on their own (still standing).
+  var REV = {
+    canvas: function () { return cv; }, ctx: function () { return ctx; }, dpr: function () { return DPR; }, zoom: function () { return Z; }, cam: function () { return cam; }, size: function () { return [VW, VH]; }, t: function () { return tnow; }, me: function () { return me; },
+    drawStatic: function (c) {
+      var saved = ctx; ctx = c;
+      try {
+        var k = Z * DPR; ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k); drawTiles();
+        var vx0 = cam.x - 240, vx1 = cam.x + VW / Z + 240, vy0 = cam.y - 60, vy1 = cam.y + VH / Z + 300, i, o, vm = me.y > PUBH, list = [];
+        for (i = 0; i < OBJ.length; i++) { o = OBJ[i]; if ((vm ? o.y >= PUBH : o.y < PUBH) && o.layer === 'decal' && o.x > vx0 && o.x < vx1 && o.y > vy0 - o.ext && o.y < vy1 + o.ext) drawObj(o); }
+        for (i = 0; i < OBJ.length; i++) { o = OBJ[i]; if ((vm ? o.y >= PUBH : o.y < PUBH) && o.layer === 'wall' && o.x > vx0 && o.x < vx1 && o.y > vy0 && o.y < vy1) drawObj(o); }
+        for (i = 0; i < OBJ.length; i++) { o = OBJ[i]; if ((vm ? o.y >= PUBH : o.y < PUBH) && o.layer === 'ent' && o.x > vx0 && o.x < vx1 && o.y > vy0 && o.y < vy1) list.push(o); }
+        list.sort(function (a, b) { return a.y - b.y; }); list.forEach(drawObj);
+      } finally { ctx = saved; }
+    },
+    drawPeople: function () {
+      var k = Z * DPR; ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k);
+      var ents = []; for (var id in players) ents.push(players[id]); ents.push(me); ents.sort(function (a, b) { return a.y - b.y; });
+      ents.forEach(function (e) { drawPlayer(e); }); ents.forEach(function (e) { drawOverlay(e); });
+    }
+  };
   function frame(now) {
     // Draw at ~60fps no matter the screen's real refresh rate. Without this gate, a 120Hz
     // (ProMotion) iPad runs this whole loop twice as often as a normal screen for an identical
@@ -1160,6 +1181,7 @@
     if (now - lastFrame < 15.5) { requestAnimationFrame(frame); return; }
     var dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now; tnow += dt;
     update(dt); syncObjects(dt);
+    if (SC.reveal && SC.reveal.on) { try { SC.reveal.frame(REV, dt); } catch (e) { console.error(e); } requestAnimationFrame(frame); return; }
     var k = Z * DPR;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0c0a22'; ctx.fillRect(0, 0, cv.width, cv.height);
     var shx = 0, shy = 0; if (tnow < shakeEnd) { var sa = shakeAmt * (shakeEnd - tnow) / 0.7; shx = (Math.random() - 0.5) * sa * 2; shy = (Math.random() - 0.5) * sa * 2; }

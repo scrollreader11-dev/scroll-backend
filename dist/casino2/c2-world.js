@@ -102,6 +102,7 @@
     W.t += dt;
     if (!W.paused) move(dt);
     if (C2.events) C2.events.update(dt);
+    if (C2.reveal && C2.reveal.active) C2.reveal.update(dt);
     if (localNpcs) { var ev = localNpcs.step(dt, [{ id: 'me', x: W.me.x, y: W.me.y, vip: W.me.vip, staff: W.me.staff, debt: W.me.overdue, win: W.me.recentWin }]); W.npcs = localNpcs.list; ev.forEach(npcEvent); }
     else if (C2.net) W.npcs = C2.net.npcs;
     camera(dt);
@@ -156,8 +157,9 @@
     c.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, -cam.x * dpr * cam.z, -cam.y * dpr * cam.z);
     c.imageSmoothingEnabled = true;
     var vx0 = cam.x - 60, vy0 = cam.y - 60, vx1 = cam.x + VW / cam.z + 60, vy1 = cam.y + VH / cam.z + 260;
-    R.drawGround(c, vx0, vy0, vx1, vy1);
-    R.drawDoors(c, t, false);
+    var RV = C2.reveal && C2.reveal.active ? C2.reveal : null;
+    if (RV) RV.drawGround(c, vx0, vy0, vx1, vy1); else R.drawGround(c, vx0, vy0, vx1, vy1);
+    if (!RV || RV.doorsOn()) R.drawDoors(c, t, false);
     if (C2.events) C2.events.drawGround(c, t);
     if (W.near && W.near.prop) { var p0 = W.near.prop; c.strokeStyle = 'rgba(255,209,102,' + (0.5 + 0.4 * Math.sin(t * 6)) + ')'; c.lineWidth = 3; R.ell(c, p0.x, p0.y + 6, p0.k === 'table' ? 110 : p0.k === 'pokertable' ? 130 : 34, p0.k === 'table' ? 62 : p0.k === 'pokertable' ? 64 : 12); c.stroke(); }
     // things that stand up: props and people, drawn from back to front
@@ -168,11 +170,12 @@
     list.push({ y: W.me.y, e: W.me, me: true });
     if (C2.events) C2.events.entities().forEach(function (en) { list.push({ y: en.y, fn: en.draw }); });
     list.sort(function (a, b) { return a.y - b.y; });
-    for (var j = 0; j < list.length; j++) { var it = list[j]; if (it.fn) it.fn(c, t); else if (it.p) R.drawProp(c, it.p, t, W.propState[it.p.id || (it.p.x + ',' + it.p.y)]); else drawPerson(it.e, t, it.npc); }
+    for (var j = 0; j < list.length; j++) { var it = list[j]; if (it.fn) it.fn(c, t); else if (it.p) { var po = RV ? RV.propOff(it.p) : { dy: 0 }; if (!po) continue; if (po.dy) { c.save(); c.translate(0, po.dy); } R.drawProp(c, it.p, t, W.propState[it.p.id || (it.p.x + ',' + it.p.y)]); if (po.dy) c.restore(); } else drawPerson(it.e, t, it.npc); }
     drawFx(dt);
     R.lightPass(c, cam, VW, VH, t, lightsFromPeople().concat(C2.events ? C2.events.lights() : []), W.event && W.event.night != null ? W.event.night : W.night);
     // labels sit above the lighting so they stay readable
     c.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, -cam.x * dpr * cam.z, -cam.y * dpr * cam.z);
+    if (RV) RV.drawAfter(c, cam, VW, VH, dpr);
     if (C2.events) { C2.events.drawAfterLight(c, t, cam, VW, VH); c.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, -cam.x * dpr * cam.z, -cam.y * dpr * cam.z); }
     for (var k2 = 0; k2 < list.length; k2++) { var e = list[k2].e; if (e) tag(e, list[k2].npc, list[k2].me); }
     drawText(); drawWeather(dt);

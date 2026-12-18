@@ -10,8 +10,9 @@
   K.TABS.push(['appeals', 'Appeals and AutoMod', 'shield', 1, 'People', 'appeal appeals automod flagged slur banned muted bad word punishment']);
   K.TABS.push(['anticheat', 'Anti-cheat', 'shield', 0, 'People', 'anticheat anti cheat hack hacker speed hack teleport invisible lag switch kick game ban evader alt alts new account evasion']);
   K.TABS.push(['words', 'Word filter and spam', 'message-square', 0, 'People', 'bad words swear slur filter blocked allow list chat words automod spam spamming flood slow mode mute']);
+  K.TABS.push(['reveal', 'New Casino Reveal', 'sparkles', 1, 'Economy', 'new casino reveal launch switch timed event countdown v2 release unveil']);
   K.TABS.push(['errors', 'Browser errors', 'triangle-alert', 0, 'Monitor', 'errors bugs crashes javascript exceptions broken report']);
-  if (K.ACT) { K.ACT.news = ['news']; K.ACT.apps = ['apps']; K.ACT.errors = ['errors']; K.ACT.appeals = ['flags']; K.ACT.anticheat = ['ac', 'evade']; K.ACT.words = ['words', 'spam']; }
+  if (K.ACT) { K.ACT.news = ['news']; K.ACT.apps = ['apps']; K.ACT.errors = ['errors']; K.ACT.appeals = ['flags']; K.ACT.anticheat = ['ac', 'evade']; K.ACT.words = ['words', 'spam']; K.ACT.reveal = ['reveal']; }
 
   // ---------- News ----------
   P.news = function (host) {
@@ -237,6 +238,54 @@
       });
     }
     function load() { post({ action: 'errors.list' }).then(function (r) { if (alive(host)) paint(r); }); }
+    body.appendChild(loading()); load();
+  };
+
+  // ---------- New Casino Reveal ----------
+  // One switch. Arm it for a time and, at that moment, everyone in the old casino watches it tear
+  // apart while the new one falls into place around them. Then /casino serves the new casino.
+  P.reveal = function (host) {
+    var body = h('div'); host.appendChild(body); var st = null, timer = null;
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function localInput(ms) { var d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+    function left(ms) { if (ms <= 0) return 'now'; var s = Math.floor(ms / 1000), d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60; return (d ? d + 'd ' : '') + (d || hh ? hh + 'h ' : '') + m + 'm ' + pad(sec) + 's'; }
+    function paint() {
+      Hub.clear(body); if (timer) { clearInterval(timer); timer = null; }
+      if (!st || !st.ok) { body.appendChild(empty('Could not load the reveal switch.')); return; }
+      var owner = Hub.me.role === 'owner' || Hub.me.role === 'coowner', skew = st.now - Date.now();
+      var status = h('div', { class: 'hint', style: 'font-size:15px' });
+      function tick() { var now = Date.now() + skew; status.textContent = st.live ? 'The new casino is live. /casino now opens it for everyone.' : st.armed ? (now < st.at ? 'Armed. The reveal starts in ' + left(st.at - now) + ' (' + when(st.at) + ').' : 'The reveal is happening right now.') : 'Off. The old casino is what players see.'; }
+      tick(); timer = setInterval(function () { if (!alive(host)) { clearInterval(timer); return; } tick(); }, 1000);
+      var at = h('input', { class: 'input', type: 'datetime-local', 'aria-label': 'Reveal time', value: localInput(st.armed && st.at ? st.at : Date.now() + 10 * 60000) });
+      var sw = Hub.toggle('New casino reveal', 'On: the reveal plays at the time below for everyone in the casino. Off: nothing happens.', !!st.armed, function (on) {
+        if (!owner) { toastErr({ message: 'Only the owner can flip this.' }); paint(); return; }
+        if (on) {
+          var ms = at.value ? new Date(at.value).getTime() : 0, soon = !ms || ms < Date.now() + 5000;
+          confirmBox(soon ? 'Start the reveal right now?' : 'Arm the reveal for ' + when(ms) + '?', 'Everyone in the casino will see the old casino torn apart and the new one built around them. After it ends, /casino opens the new casino for everyone.', soon ? 'Start now' : 'Arm it').then(function (ok) {
+            if (!ok) { paint(); return; }
+            post({ action: 'reveal.arm', at: soon ? 0 : ms }).then(function (r) { if (r && r.ok) { st = r; Hub.toast && Hub.toast(soon ? 'The reveal starts in 3 seconds.' : 'Armed for ' + when(r.at) + '.'); } else toastErr(r); paint(); });
+          });
+        } else post({ action: 'reveal.disarm' }).then(function (r) { if (r && r.ok) st = r; else toastErr(r); paint(); });
+      });
+      if (st.live) sw.disabled = true;
+      body.appendChild(card('New Casino Reveal', 'Pick a time, then flip the switch. Players in the old casino see a countdown, then the casino rips apart, the new one falls into place with them still inside, a flash of white, and the new casino is open.', h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, [
+        status,
+        h('label', { class: 'field' }, [h('span', { text: 'When it happens (your time). Leave it in the past to start right away.' }), at]),
+        sw,
+        h('div', { class: 'adm-row wrap' }, [
+          btn('Preview the reveal', function () { window.open('/casino/?revealPreview=1', '_blank'); }, { ghost: true, icon: 'play' }),
+          btn('Open the new casino', function () { window.open('/casino2/', '_blank'); }, { ghost: true, icon: 'external-link' }),
+          owner ? btn('Reset to the old casino', function () { confirmBox('Bring the old casino back?', 'The switch turns off and /casino opens the old casino again.', 'Reset').then(function (ok) { if (ok) post({ action: 'reveal.reset' }).then(function (r) { if (r && r.ok) st = r; paint(); }); }); }, { danger: true, icon: 'rotate-ccw' }) : null
+        ])
+      ])));
+      body.appendChild(card('What players see', null, h('ol', { style: 'margin:0;padding-left:20px;line-height:1.7' }, [
+        h('li', { text: 'Up to an hour before: a glass countdown pill in the old casino.' }),
+        h('li', { text: 'At the time: the building shakes, alarms flicker and dust falls.' }),
+        h('li', { text: 'The floor rips out piece by piece and flies away while everyone is still standing there.' }),
+        h('li', { text: 'A white light floods the screen, the new casino falls into place piece by piece, then the camera dives into the light and back out: boom, the new casino is open.' })
+      ])));
+    }
+    function load() { post({ action: 'reveal.state' }).then(function (r) { if (alive(host)) { st = r; paint(); } }); }
     body.appendChild(loading()); load();
   };
 })();
