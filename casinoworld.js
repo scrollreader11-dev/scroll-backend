@@ -6,7 +6,7 @@ import { acMove, acMsg, acPendingKick, gameBanned } from './anticheat.js';
 // server.js routes /world-ws here.
 // ============================================================
 import { WebSocketServer } from 'ws';
-import { worldIdentity, worldProfile, worldLook, worldOwnsEmote, getCosmetics, setPlayHook, setJackpotHook, setTipHook, vipPassUntil, setVipRoomCheck } from './casino.js';
+import { worldIdentity, worldProfile, worldLook, worldOwnsEmote, getCosmetics, setPlayHook, setJackpotHook, setTipHook, vipPassUntil, setVipRoomCheck, grantCoins } from './casino.js';
 import { chatSay, ipOf } from './chatguard.js';
 import { initTables, tablesSnapshot, tablesJoin, tablesLeave, handleTableMsg } from './casinotables.js';
 
@@ -165,6 +165,29 @@ function setVault(me, inside, quiet) {   // quiet: the vent hop already told eve
   else { me.hidden = false; bcastPublic({ t: 'join', p: pub(me) }); if (!quiet) bcastPublic({ t: 'vfx', k: 'hatch', id: me.id }); }
 }
 function teleport(p, x, y) { p.x = clamp(x, 0, WORLD_W); p.y = clamp(y, 0, WORLD_H); p.tpUntil = Date.now() + 450; dirty.add(p.id); send(p.ws, { t: 'pos', x: p.x, y: p.y }); }
+
+// ---------------------------------------------------------------- ADMIN ABUSE: the owner's 5-minute show
+// One show at a time. The server picks the start moment (a few seconds ahead so every screen starts
+// together), tells everyone in the casino, tells late joiners in their welcome, and pays the prize
+// pot to everyone who is in the casino when each act ends: 10% + 20% + 30% + 40%.
+const SHOW_LEN = 300000, SHOW_PAYS = [[95000, 0.1, 'Gim Uprising'], [180000, 0.2, 'Scroll Storm & Disco'], [260000, 0.3, 'Golden Hour'], [292000, 0.4, 'The Finale']];
+let SHOW = null;
+const SHOW_SPEED = Math.max(1, Number(process.env.SHOW_SPEED) || 1);   // tests only: run the timeline faster
+function showPub() { return SHOW ? { id: SHOW.id, at: SHOW.at, by: SHOW.by, look: SHOW.look, pot: SHOW.pot } : null; }
+function showStop(quiet) { if (!SHOW) return; SHOW.timers.forEach(clearTimeout); SHOW = null; if (!quiet) broadcast({ t: 'showstop' }); }
+function showStart(me, pot) {
+  showStop(true);
+  pot = Math.max(0, Math.min(1e9, Math.floor(Number(pot) || 0)));
+  const at = Date.now() + 4000;
+  SHOW = { id: Math.random().toString(36).slice(2, 9), at, by: me.nick, look: me.look, pot, timers: [] };
+  SHOW_PAYS.forEach(([ms, share, act]) => SHOW.timers.push(setTimeout(() => {
+    const amt = Math.floor(pot * share); if (!SHOW || amt < 1) return;
+    const paid = new Set();
+    for (const p of players.values()) { if (!p.cid) continue; if (!paid.has(p.cid)) { paid.add(p.cid); try { grantCoins(p.cid, amt); } catch (e) {} } send(p.ws, { t: 'showpay', amt, act }); }
+  }, at - Date.now() + ms / SHOW_SPEED)));
+  SHOW.timers.push(setTimeout(() => { SHOW = null; }, at - Date.now() + SHOW_LEN / SHOW_SPEED + 2000));
+  broadcast({ t: 'show', s: showPub(), now: Date.now() });
+}
 function vaultOp(me, m, now) {
   if (!me.own) { send(me.ws, { t: 'vdeny' }); return; }
   me.vTok = Math.min(12, me.vTok + (now - me.vAt) / 1000 * 4); me.vAt = now;
@@ -258,6 +281,8 @@ function vaultOp(me, m, now) {
       return;
     }
     case 'fx': { const k = String(m.k || ''); if (VFX.has(k)) broadcast({ t: 'vfx', k, by: me.nick }); return; }
+    case 'show': { if (me.role !== 'owner') { send(me.ws, { t: 'vdeny' }); return; } showStart(me, m.pot); return; }
+    case 'showstop': { if (me.role !== 'owner') { send(me.ws, { t: 'vdeny' }); return; } showStop(); return; }
   }
 }
 
@@ -293,7 +318,7 @@ export function handleWorldUpgrade(req, socket, head) {
     players.set(me.id, me);
     lastPos.delete(cid);
     ws.on('pong', () => { me.alive = true; });
-    send(ws, { t: 'welcome', now: Date.now(), you: Object.assign(pub(me), { role: me.role }), vault: me.own ? 1 : 0, npcs: [...npcs.values()].filter((n) => !n.dying).map(npcPub), players: [...players.values()].filter((p) => p !== me && p.cid !== cid && (!p.hidden || me.own)).map(pub), world: { w: WORLD_W, h: WORLD_H }, qc: QUICKCHAT, games: tablesSnapshot() });
+    send(ws, { t: 'welcome', now: Date.now(), you: Object.assign(pub(me), { role: me.role }), vault: me.own ? 1 : 0, npcs: [...npcs.values()].filter((n) => !n.dying).map(npcPub), players: [...players.values()].filter((p) => p !== me && p.cid !== cid && (!p.hidden || me.own)).map(pub), world: { w: WORLD_W, h: WORLD_H }, qc: QUICKCHAT, games: tablesSnapshot(), show: showPub() });
     broadcast({ t: 'join', p: pub(me) }, ws);
     tablesJoin(me);
 

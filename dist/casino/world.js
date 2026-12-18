@@ -1155,6 +1155,8 @@
   }
   // New Casino Reveal (reveal.js) draws the world itself while it plays: it needs the floor and
   // furniture without the players (to tear apart) and the players on their own (still standing).
+  // ADMIN ABUSE (show.js) gets the player and the camera shake
+  var SHOWAPI = { me: function () { return me; }, shake: function (amt, dur) { if (amt >= shakeAmt || tnow > shakeEnd) { shakeAmt = amt; } shakeEnd = Math.max(shakeEnd, tnow + (dur || .5)); } };
   var REV = {
     canvas: function () { return cv; }, ctx: function () { return ctx; }, dpr: function () { return DPR; }, zoom: function () { return Z; }, cam: function () { return cam; }, size: function () { return [VW, VH]; }, t: function () { return tnow; }, me: function () { return me; },
     drawStatic: function (c) {
@@ -1182,6 +1184,8 @@
     var dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now; tnow += dt;
     update(dt); syncObjects(dt);
     if (SC.reveal && SC.reveal.on) { try { SC.reveal.frame(REV, dt); } catch (e) { console.error(e); } requestAnimationFrame(frame); return; }
+    var SHOW = SC.show && SC.show.on ? SC.show : null;
+    if (SHOW) { try { SHOW.update(SHOWAPI, dt); } catch (e) { console.error(e); SHOW = null; } }
     var k = Z * DPR;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0c0a22'; ctx.fillRect(0, 0, cv.width, cv.height);
     var shx = 0, shy = 0; if (tnow < shakeEnd) { var sa = shakeAmt * (shakeEnd - tnow) / 0.7; shx = (Math.random() - 0.5) * sa * 2; shy = (Math.random() - 0.5) * sa * 2; }
@@ -1191,26 +1195,30 @@
     var i, o, vm = me.y > PUBH;
     for (i = 0; i < OBJ.length; i++) { o = OBJ[i]; if ((vm ? o.y >= PUBH : o.y < PUBH) && o.layer === 'decal' && o.x > vx0 && o.x < vx1 && o.y > vy0 - o.ext && o.y < vy1 + o.ext) drawObj(o); }
     for (i = 0; i < OBJ.length; i++) { o = OBJ[i]; if ((vm ? o.y >= PUBH : o.y < PUBH) && o.layer === 'wall' && o.x > vx0 && o.x < vx1 && o.y > vy0 && o.y < vy1) drawObj(o); }
+    if (SHOW) { try { SHOW.ground(ctx); } catch (e) { console.error(e); } }
     if (marker && tnow - marker.at < 0.8) { var mp = (tnow - marker.at) / 0.8; ctx.strokeStyle = 'rgba(255,255,255,' + (1 - mp) + ')'; ctx.lineWidth = 3; A.ell(ctx, marker.x, marker.y, 10 + mp * 14, 5 + mp * 6); ctx.stroke(); }
     A.drawParticles(ctx, parts, dt);
     var ents = [];
     for (i = 0; i < OBJ.length; i++) { o = OBJ[i]; if ((vm ? o.y >= PUBH : o.y < PUBH) && o.layer === 'ent' && o.x > vx0 && o.x < vx1 && o.y > vy0 && o.y < vy1) ents.push(o); }
     for (var id in players) ents.push(players[id]);
     ents.push(me);
+    if (SHOW) { try { SHOW.ents(ents); } catch (e) { console.error(e); } }
     ents.sort(function (a, b) { return a.y - b.y; });
-    for (i = 0; i < ents.length; i++) { var e = ents[i]; if (e.type) drawObj(e); else drawPlayer(e); }
+    for (i = 0; i < ents.length; i++) { var e = ents[i]; if (e.__show) { try { e.draw(ctx); } catch (er) {} } else if (e.type) drawObj(e); else drawPlayer(e); }
     if (SC.vfx) SC.vfx.draw(ctx, function (id) { return id === me.id ? me : players[id]; }, dt);
     // soft additive glow on neon / machines
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.16;
     for (i = 0; i < GLOWS.length; i++) { o = GLOWS[i]; if (o.x < vx0 || o.x > vx1 || o.y < vy0 || o.y > vy1) continue; var gy = o.type === 'sign' ? o.y : o.y - 70, gr = o.type === 'sign' ? 120 : 80; ctx.drawImage(glowImg, o.x - gr, gy - gr * 0.7, gr * 2, gr * 1.4); }
     ctx.restore();
     drawAtmos(vx0, vx1, vy0, vy1, dt); runTalkers(dt);
-    for (i = 0; i < ents.length; i++) { var p = ents[i]; if (!p.type) drawOverlay(p); }
+    if (SHOW) { try { SHOW.world(ctx); } catch (e) { console.error(e); } }
+    for (i = 0; i < ents.length; i++) { var p = ents[i]; if (!p.type && !p.__show) drawOverlay(p); }
     drawTalkers(vx0, vx1, vy0, vy1);
     drawPops(dt);
     drawPrompt();
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.fillStyle = vign; ctx.fillRect(0, 0, VW, VH);
+    if (SHOW) { try { SHOW.screen(ctx, VW, VH); } catch (e) { console.error(e); } }
     if (SC.gfx) SC.gfx.draw(ctx, VW, VH, dt);
     drawFinder();
     animPreviews(tnow);
@@ -1577,6 +1585,7 @@
       case 'vcstate': if (window.BWV && m.range) BWV.range = m.range; return;
       case 'welcome':
         wsOk = true; fatal = false; $('netState').style.display = 'none'; syncClock(m.now);
+        if (m.show && SC.show) SC.show.sync(m.show);
         me.id = m.you.id; me.cid = m.you.cid; me.nick = m.you.nick;
         if (!me._placed) { me.x = m.you.x; me.y = m.you.y; me._placed = true; }
         me.look = m.you.look || me.look; me.cos = m.you.cos || me.cos;
@@ -1630,6 +1639,9 @@
       case 'vdeny': toast('Only owners can use that.'); break;
       case 'vipdeny': if (SC.vipDoor) SC.vipDoor(true); else toast('🎩 The VIP Lounge needs a day pass.'); break;
       case 'vannounce': announce(m.text, m.by); break;
+      case 'show': if (m.now) syncClock(m.now); if (SC.show) SC.show.sync(m.s); break;
+      case 'showstop': if (SC.show) SC.show.stop(); break;
+      case 'showpay': if (SC.show) SC.show.pay(m.amt, m.act); break;
       case 'vfx': {
         if (m.k === 'vent') { var vw0 = m.id === me.id ? me : players[m.id]; if (vw0) startVent(vw0, m.d === 'out' ? 'out' : 'in'); break; }
         if (m.k === 'hatch') { if (me.y < PUBH) { SC.vfx.add('warp', 0, hatchObj.x, hatchObj.y + 10); if (Math.hypot(me.x - hatchObj.x, me.y - hatchObj.y) < 900) sfx('warp'); } break; }
