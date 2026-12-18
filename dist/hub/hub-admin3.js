@@ -268,6 +268,7 @@
         } else post({ action: 'reveal.disarm' }).then(function (r) { if (r && r.ok) st = r; else toastErr(r); paint(); });
       });
       if (st.live) sw.disabled = true;
+      body.appendChild(h('div', { class: 'hint', style: 'padding:12px 14px;border-radius:14px;background:rgba(255,180,40,.12);border:1px solid rgba(255,180,40,.4);margin-bottom:12px', text: 'Heads up: the new casino\'s own game panels are still being built. Until they are, players in the new casino use the Classic button to play the old games. You can bring the old casino back any time with Reset.' }));
       body.appendChild(card('New Casino Reveal', 'Pick a time, then flip the switch. Players in the old casino see a countdown, then the casino rips apart, the new one falls into place with them still inside, a flash of white, and the new casino is open.', h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, [
         status,
         h('label', { class: 'field' }, [h('span', { text: 'When it happens (your time). Leave it in the past to start right away.' }), at]),
@@ -278,12 +279,36 @@
           owner ? btn('Reset to the old casino', function () { confirmBox('Bring the old casino back?', 'The switch turns off and /casino opens the old casino again.', 'Reset').then(function (ok) { if (ok) post({ action: 'reveal.reset' }).then(function (r) { if (r && r.ok) st = r; paint(); }); }); }, { danger: true, icon: 'rotate-ccw' }) : null
         ])
       ])));
+      if (owner) body.appendChild(countdownCard());
       body.appendChild(card('What players see', null, h('ol', { style: 'margin:0;padding-left:20px;line-height:1.7' }, [
         h('li', { text: 'Up to an hour before: a glass countdown pill in the old casino.' }),
         h('li', { text: 'At the time: the building shakes, alarms flicker and dust falls.' }),
         h('li', { text: 'The floor rips out piece by piece and flies away while everyone is still standing there.' }),
         h('li', { text: 'A white light floods the screen, the new casino falls into place piece by piece, then the camera dives into the light and back out: boom, the new casino is open.' })
       ])));
+    }
+
+    // the big "time till the event" countdown shown across the whole site
+    function countdownCard() {
+      var box = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, [loading()]);
+      post({ action: 'countdown.state' }).then(function (r) {
+        Hub.clear(box); if (!r || !r.raw) { box.appendChild(empty('Could not load the countdown.')); return; }
+        var raw = r.raw;
+        var title = h('input', { class: 'input', maxlength: '60', value: raw.title || 'The New Casino', 'aria-label': 'Countdown title' });
+        var sub = h('input', { class: 'input', maxlength: '140', value: raw.sub || '', placeholder: 'One line under the title', 'aria-label': 'Countdown subtitle' });
+        var useR = h('input', { type: 'checkbox' }); useR.checked = raw.useReveal !== false;
+        var at = h('input', { class: 'input', type: 'datetime-local', 'aria-label': 'Countdown time', value: localInput(raw.at || Date.now() + 86400000) });
+        function sync() { at.disabled = useR.checked; } useR.addEventListener('change', sync); sync();
+        var on = !!raw.on;
+        var sw = Hub.toggle('Show the big countdown', 'On: Home gets a big countdown card and every page shows a small timer pill.', on, function (v) { on = v; });
+        var save = btn('Save countdown', function () {
+          post({ action: 'countdown.set', on: on, title: title.value, sub: sub.value, useReveal: useR.checked, at: at.value ? new Date(at.value).getTime() : 0 }).then(function (x) { if (x && x.ok) { Hub.toast && Hub.toast(x.on ? 'The countdown is live on the site.' : 'Countdown saved (hidden).'); } else toastErr(x); });
+        }, { icon: 'timer' });
+        [h('label', { class: 'field' }, [h('span', { text: 'Title' }), title]), h('label', { class: 'field' }, [h('span', { text: 'Line under it' }), sub]),
+          h('label', { class: 'field', style: 'flex-direction:row;align-items:center;gap:8px' }, [useR, h('span', { text: 'Count down to the reveal time (when the switch is armed)' })]),
+          h('label', { class: 'field' }, [h('span', { text: 'Or count down to this time (your time)' }), at]), sw, h('div', { class: 'adm-row wrap' }, [save, btn('See it on Home', function () { window.open('/#/home', '_blank'); }, { ghost: true, icon: 'external-link' })])].forEach(function (n) { box.appendChild(n); });
+      });
+      return card('Time till the event', 'A big countdown for the whole site. Use it to build hype before the reveal.', box);
     }
     function load() { post({ action: 'reveal.state' }).then(function (r) { if (alive(host)) { st = r; paint(); } }); }
     body.appendChild(loading()); load();

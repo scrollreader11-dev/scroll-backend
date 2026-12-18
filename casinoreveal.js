@@ -32,3 +32,21 @@ export function revealAdmin(action, body, who, look) {
   if (action === 'reveal.reset') { st = { armed: false, at: 0, live: false, by: '' }; save(); return { ok: true, ...st, now: Date.now() }; }
   return { error: 'unknown' };
 }
+
+// ---------------------------------------------------------------- site countdown
+// A big "time till the event" countdown the owner can show across the whole site.
+const CKEY = 'sh:countdown';
+let cd = { on: false, title: 'The New Casino', sub: 'Something big is coming to the casino.', at: 0, useReveal: true };
+export async function initCountdown() { try { const v = await kvGet(CKEY); if (v && typeof v === 'object') cd = { ...cd, ...v }; } catch (e) {} }
+function cdAt() { return cd.useReveal && st.armed && st.at ? st.at : cd.at; }
+export function countdownPublic() { tickLive(); const at = cdAt(); return { ok: true, on: !!(cd.on && at), title: cd.title, sub: cd.sub, at: at || 0, live: !!st.live, now: Date.now() }; }
+export function countdownAdmin(action, body) {
+  if (action === 'countdown.state') return { ...countdownPublic(), raw: cd };
+  if (action === 'countdown.set') {
+    const title = String(body.title || '').trim().slice(0, 60), sub = String(body.sub || '').trim().slice(0, 140);
+    cd = { on: !!body.on, title: title || 'The New Casino', sub, at: Number(body.at) || 0, useReveal: !!body.useReveal };
+    if (cd.on && !cdAt()) return { error: 'no-time', message: 'Pick a time, or arm the reveal and use its time.' };
+    kvSet(CKEY, cd).catch(() => {}); return { ...countdownPublic(), raw: cd };
+  }
+  return { error: 'unknown' };
+}

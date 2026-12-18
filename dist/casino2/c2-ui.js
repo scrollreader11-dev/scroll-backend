@@ -13,10 +13,10 @@
     root = el('div', 'c2ui', null, document.body);
     hud = el('div', 'hud', '<div class="wallet lg"><svg class="scrollico" viewBox="0 0 40 32" aria-hidden="true"><path d="M8 6h24a4 4 0 0 1 0 8h-2v10a4 4 0 0 1-4 4H8a4 4 0 0 1 0-8h2V10" fill="#f6e3b4" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M8 6a4 4 0 0 0 0 8h2" fill="#e8c983" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M26 28a4 4 0 0 0 0-8H8" fill="none" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M14 12h12M14 16h10" stroke="#c49a4a" stroke-width="2" stroke-linecap="round"/><circle cx="30" cy="10" r="2.4" fill="#e63946" stroke="#1b1636" stroke-width="1.6"/></svg><b id="c2bal">0</b><small>Scrolls</small></div><div class="zone lg" id="c2zone"></div><div class="loanpill" id="c2loan" hidden></div>', root);
     var bar = el('div', 'bar', null, root);
-    [['map', 'Map', 'M'], ['wardrobe', 'Wardrobe', ''], ['loans', 'Loans', ''], ['events', 'Events', '']].forEach(function (b) {
+    [['map', 'Map', 'M'], ['wardrobe', 'Wardrobe', ''], ['loans', 'Loans', ''], ['classic', 'Classic', ''], ['events', 'Events', '']].forEach(function (b) {
       var x = el('button', 'barbtn lg', '<i class="ic ic-' + b[0] + '"></i><span>' + b[1] + '</span>', bar); x.dataset.k = b[0];
       if (b[0] === 'events') { x.id = 'c2evbtn'; x.hidden = !(W().me && W().me.owner); }
-      x.onclick = function () { if (b[0] === 'map') U.toggleMap(); else if (b[0] === 'wardrobe') U.openAct('wardrobe'); else if (b[0] === 'loans') U.openAct('loans'); else U.openAct('events'); };
+      x.onclick = function () { if (b[0] === 'classic') { location.href = '/casino/?classic=1'; return; } if (b[0] === 'map') U.toggleMap(); else if (b[0] === 'wardrobe') U.openAct('wardrobe'); else if (b[0] === 'loans') U.openAct('loans'); else U.openAct('events'); };
     });
     toastBox = el('div', 'toasts', null, root);
     prompt = el('button', 'prompt', '', root); prompt.hidden = true; prompt.onclick = function () { W().interact(); };
@@ -183,7 +183,7 @@
     return api;
   };
   U.closeTop = function () { if (bigmap && !bigmap.hidden) return U.toggleMap(); var p = stack[stack.length - 1]; if (p) p.close(); };
-  U.openGame = function (id, prop) { if (C2.play && C2.play.open) return C2.play.open(id, prop); U.toast('This game is not ready yet.'); };
+  U.openGame = function (id, prop) { if (C2.play && C2.play.open) return C2.play.open(id, prop); U.toast('This game opens soon. Tap Classic (top right) to play in the classic casino.'); };
   U.openAct = function (act, prop) {
     var h = U.acts[act]; if (h) return h(prop);
     if (act === 'crash') return U.openGame('rocket', prop);

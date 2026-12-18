@@ -18,7 +18,7 @@
     fetch('/api/casino-reveal', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
       if (!s || !s.ok) return;
       skew = s.now - Date.now();
-      if (s.live) { location.replace('/casino2/'); return; }
+      if (s.live) { if (!/[?&]classic=1/.test(location.search)) location.replace('/casino2/'); return; }
       armedAt = s.armed ? s.at : 0;
       if (armedAt && !started) {
         var off = (now() - armedAt) / 1000;

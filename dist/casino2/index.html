@@ -24,10 +24,21 @@
 <script src="/casino2/c2-ui.js?v=1"></script>
 <script src="/casino2/c2-reveal.js?v=1"></script>
 <script>
-  C2.world.start(document.getElementById('c2'), { owner: true, nick: 'ScrollReader11' });
-  C2.ui.init();
-  if (C2.reveal && C2.reveal.begin && /[?&]reveal=1/.test(location.search)) { var sp = C2.map.SPOTS.spawn[3]; C2.world.me.x = sp[0] * 48 + 24; C2.world.me.y = sp[1] * 48 + 24; C2.reveal.begin(); history.replaceState(null, '', '/casino2/'); }
-  C2.ui.setBalance(200000000);
+  // Who is playing: their Scrolls, look and name come from the casino; the owner (and only the
+  // owner) gets the Events button. The offline preview falls back to a guest.
+  (function () {
+    var me = { owner: false, nick: 'Guest' };
+    function go(prof, rv) {
+      if (prof && prof.profile) { me.nick = prof.nick || me.nick; var pv = prof.profile; if (pv.lookValues) me.look = pv.lookValues; me.coins = pv.coins; me.vip = !!(pv.vipUntil && pv.vipUntil > Date.now()); }
+      if (rv && rv.canPreview) me.owner = true;
+      C2.world.start(document.getElementById('c2'), me);
+      C2.ui.init();
+      if (me.coins != null) C2.ui.setBalance(me.coins);
+      if (C2.reveal && C2.reveal.begin && /[?&]reveal=1/.test(location.search)) { var sp = C2.map.SPOTS.spawn[3]; C2.world.me.x = sp[0] * 48 + 24; C2.world.me.y = sp[1] * 48 + 24; C2.reveal.begin(); history.replaceState(null, '', '/casino2/'); }
+    }
+    function j(u) { return fetch(u, { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+    Promise.all([j('/api/casino/me'), j('/api/casino-reveal')]).then(function (r) { go(r[0], r[1]); });
+  })();
 </script>
 </body>
 </html>

@@ -271,7 +271,7 @@
   // a clear patch of floor near the owner for the double to stand on
   function spot(ev, dist) {
     if (ev.cspot) return ev.cspot;
-    var tries = [[0, -dist], [0, dist], [-dist * 1.3, 0], [dist * 1.3, 0], [-dist, -dist], [dist, -dist], [-dist, dist], [dist, dist], [0, -dist * 1.6], [0, dist * 1.6]];
+    var tries = [[dist * 1.5, -40], [-dist * 1.5, -40], [dist * 1.3, 60], [-dist * 1.3, 60], [0, -dist], [0, dist], [-dist, -dist], [dist, -dist], [-dist, dist], [dist, dist], [0, -dist * 1.6], [0, dist * 1.6]];
     for (var i = 0; i < tries.length; i++) { var x = ev.x + tries[i][0], y = ev.y + tries[i][1], ok = true; for (var a = 0; a < 8 && ok; a++) { var px = x + Math.cos(a / 8 * TAU) * 70, py = y + Math.sin(a / 8 * TAU) * 40; if (!walk(px, py)) ok = false; } if (ok && walk(x, y - 100)) return (ev.cspot = { x: x, y: y }); }
     return (ev.cspot = { x: ev.x, y: ev.y - dist });
   }
