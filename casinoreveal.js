@@ -16,16 +16,16 @@ function tickLive() { if (st.armed && !st.live && st.at && Date.now() >= st.at +
 export function revealLive() { tickLive(); return !!st.live; }
 // /casino2 is hidden until the reveal is about to start, so nobody finds the new casino early.
 export function revealOpen() { tickLive(); return st.live || (st.armed && st.at && Date.now() >= st.at - 5000); }
-export function revealPublic() { tickLive(); return { ok: true, armed: !!st.armed, at: st.armed ? st.at : 0, live: !!st.live, now: Date.now() }; }
+export function revealPublic() { tickLive(); return { ok: true, armed: !!st.armed, at: st.armed ? st.at : 0, live: !!st.live, now: Date.now(), by: st.armed ? st.by : '', look: st.armed ? st.look || null : null }; }
 
-export function revealAdmin(action, body, who) {
+export function revealAdmin(action, body, who, look) {
   tickLive();
   if (action === 'reveal.state') return { ok: true, ...st, now: Date.now() };
   if (action === 'reveal.arm') {
     let at = Number(body.at) || 0;
     if (!at || at < Date.now() + 3000) at = Date.now() + 3000;          // "now" means in 3 seconds, so every screen starts together
     if (at > Date.now() + 1000 * 3600 * 24 * 60) return { error: 'too-far', message: 'Pick a time in the next 60 days.' };
-    st = { armed: true, at, live: false, by: who || '' }; save();
+    st = { armed: true, at, live: false, by: who || '', look: look || null }; save();
     return { ok: true, ...st, now: Date.now() };
   }
   if (action === 'reveal.disarm') { if (st.live) return { error: 'live', message: 'The new casino is already live. Use Reset to bring the old one back.' }; st = { ...st, armed: false }; save(); return { ok: true, ...st, now: Date.now() }; }

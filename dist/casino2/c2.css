@@ -142,3 +142,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .c2ui > * { transition: opacity .8s; }
 .c2ui.rv-hide > *:not(.revealcard) { opacity: 0 !important; pointer-events: none; }
+
+/* event prize card */
+.prizecard { position: absolute; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 16px 26px 16px 16px; border-radius: 28px; color: #fff; animation: pzin .6s cubic-bezier(.2, 1.6, .4, 1); pointer-events: none; }
+.prizecard.out { opacity: 0; transform: translate(-50%, 14px); transition: .5s; }
+@keyframes pzin { from { opacity: 0; transform: translate(-50%, 30px) scale(.7); } }
+.pz-ic { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; font-size: 36px; background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .7), var(--acc) 65%); box-shadow: 0 0 30px var(--acc); }
+.pz-tx { display: flex; flex-direction: column; }
+.pz-tx small { font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, .85); }
+.pz-tx b { font-size: 38px; line-height: 1.05; color: #ffd166; text-shadow: 0 0 18px rgba(255, 209, 102, .6), 0 2px 0 #1b1636; font-variant-numeric: tabular-nums; }
+.pz-tx span { font-size: 13px; color: rgba(255, 255, 255, .8); }

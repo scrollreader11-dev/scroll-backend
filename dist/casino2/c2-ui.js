@@ -52,6 +52,18 @@
     while (chatLog.children.length > 40) chatLog.firstChild.remove();
     chatLog.scrollTop = chatLog.scrollHeight; row.dataset.t = Date.now();
   };
+  // Event prize: a glass card that counts the prize up, then the wallet catches it
+  U.prize = function (K, amt) {
+    if (!amt) return;
+    var cardEl = el('div', 'prizecard lg', '<div class="pz-ic">' + K.icon + '</div><div class="pz-tx"><small>Event prize · ' + U.esc(K.name) + '</small><b>+0</b><span>Scrolls for everyone who was here</span></div>', root);
+    cardEl.style.setProperty('--acc', K.color);
+    var b = cardEl.querySelector('b'), t0 = performance.now();
+    (function run() { var k = Math.min(1, (performance.now() - t0) / 1400), e = 1 - Math.pow(1 - k, 3); b.textContent = '+' + U.fmt(Math.round(amt * e)); if (k < 1) requestAnimationFrame(run); })();
+    var bal = document.getElementById('c2bal'); U.setBalance((+(bal && bal.dataset.v) || 0) + amt);
+    var w = W(); if (w && w.me) { w.burst(w.me.x, w.me.y, 'coin', 40); w.float(w.me.x, w.me.y, '+' + U.fmt(amt), '#ffd166'); }
+    U.chat('PRIZE', K.name + ' paid everyone ' + U.fmt(amt) + ' Scrolls.', K.color, true);
+    setTimeout(function () { cardEl.classList.add('out'); setTimeout(function () { cardEl.remove(); }, 600); }, 4200);
+  };
   U.setBalance = function (n) { var b = document.getElementById('c2bal'); if (!b) return; var cur = +b.dataset.v || 0; b.dataset.v = n; if (cur && n !== cur) { b.classList.remove('up', 'down'); void b.offsetWidth; b.classList.add(n > cur ? 'up' : 'down'); } b.textContent = U.fmt(n); };
   U.setLoan = function (loan) { var p = document.getElementById('c2loan'); if (!loan || !loan.owed) { p.hidden = true; return; } p.hidden = false; var late = loan.due < Date.now(); p.className = 'loanpill' + (late ? ' late' : ''); p.textContent = (late ? 'OVERDUE · ' : 'Owe Sal ') + U.fmt(loan.owed); };
   U.toast = function (msg, kind) { var t = el('div', 'toast lg ' + (kind || ''), U.esc(msg), toastBox); setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 400); }, 3200); while (toastBox.children.length > 4) toastBox.firstChild.remove(); };

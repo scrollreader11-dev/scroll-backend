@@ -48,6 +48,7 @@ import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './
 import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost, dcUnmute } from './discord.js';
 await initCasino();
 import { initReveal, revealLive, revealOpen, revealPublic, revealAdmin } from './casinoreveal.js';
+import { worldLook } from './casino.js';
 await initReveal();
 
 // Keep the server (and the Wisp proxy tunnels) alive no matter what: a single
@@ -1503,9 +1504,10 @@ async function handleStaff(req, res) {
     if (!owner) return needOwner();
     const r = await evasionAdmin(action, body); if (action !== 'evade.state') audit(who, action, String(body.user || body.mode || ''), ''); return sendJson(res, 200, r);
   }
-  if (action.startsWith('reveal.')) {   // New Casino Reveal switch: the owner and co-owners only
-    if (!owner) return needOwner();
-    const r = revealAdmin(action, body, who.username); if (action !== 'reveal.state') audit(who, action, String(body.at || ''), ''); return sendJson(res, 200, r);
+  if (action.startsWith('reveal.')) {   // New Casino Reveal switch: the owner only (not co-owners)
+    if (!trueOwner) return needOwner();
+    let ownerLook = null; try { ownerLook = worldLook(who.id || who.cid); } catch (e) {}
+    const r = revealAdmin(action, body, who.username, ownerLook); if (action !== 'reveal.state') audit(who, action, String(body.at || ''), ''); return sendJson(res, 200, r);
   }
   if (action.startsWith('spam.')) {   // anti-spam: staff can see and unmute; co-owners and the owner change settings
     if (action === 'spam.settings' && !owner) return needOwner();
@@ -2941,7 +2943,7 @@ const httpServer = createServer(async (req, res) => {
   // Auth endpoints (signup/login/logout/me).
   if (url.startsWith('/api/auth/')) { if (await handleAuth(url, req, res)) return; }
   // Watch: videos that live on ScrollHub (/api/videos/*) and their files (/v/<id>.mp4).
-  if (url.split('?')[0] === '/api/casino-reveal') { res.setHeader('Cache-Control', 'no-store'); return sendJson(res, 200, revealPublic()); }
+  if (url.split('?')[0] === '/api/casino-reveal') { res.setHeader('Cache-Control', 'no-store'); const rw = await resolveSession(req).catch(() => null); return sendJson(res, 200, { ...revealPublic(), canPreview: !!(rw && rw.role === 'owner') }); }
   if (url.startsWith('/casino2')) {   // the new casino stays hidden until the reveal (staff can preview it)
     if (!revealOpen()) { const sw = await resolveSession(req).catch(() => null); if (!sw || !sw.role) { res.writeHead(404); res.end('Not found'); return; } }
   }

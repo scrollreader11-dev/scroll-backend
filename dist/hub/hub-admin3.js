@@ -252,13 +252,13 @@
     function paint() {
       Hub.clear(body); if (timer) { clearInterval(timer); timer = null; }
       if (!st || !st.ok) { body.appendChild(empty('Could not load the reveal switch.')); return; }
-      var owner = Hub.me.role === 'owner' || Hub.me.role === 'coowner', skew = st.now - Date.now();
+      var owner = Hub.me.role === 'owner', skew = st.now - Date.now();
       var status = h('div', { class: 'hint', style: 'font-size:15px' });
       function tick() { var now = Date.now() + skew; status.textContent = st.live ? 'The new casino is live. /casino now opens it for everyone.' : st.armed ? (now < st.at ? 'Armed. The reveal starts in ' + left(st.at - now) + ' (' + when(st.at) + ').' : 'The reveal is happening right now.') : 'Off. The old casino is what players see.'; }
       tick(); timer = setInterval(function () { if (!alive(host)) { clearInterval(timer); return; } tick(); }, 1000);
       var at = h('input', { class: 'input', type: 'datetime-local', 'aria-label': 'Reveal time', value: localInput(st.armed && st.at ? st.at : Date.now() + 10 * 60000) });
       var sw = Hub.toggle('New casino reveal', 'On: the reveal plays at the time below for everyone in the casino. Off: nothing happens.', !!st.armed, function (on) {
-        if (!owner) { toastErr({ message: 'Only the owner can flip this.' }); paint(); return; }
+        if (!owner) { toastErr({ message: 'Only the owner can flip this switch.' }); paint(); return; }
         if (on) {
           var ms = at.value ? new Date(at.value).getTime() : 0, soon = !ms || ms < Date.now() + 5000;
           confirmBox(soon ? 'Start the reveal right now?' : 'Arm the reveal for ' + when(ms) + '?', 'Everyone in the casino will see the old casino torn apart and the new one built around them. After it ends, /casino opens the new casino for everyone.', soon ? 'Start now' : 'Arm it').then(function (ok) {
@@ -273,7 +273,7 @@
         h('label', { class: 'field' }, [h('span', { text: 'When it happens (your time). Leave it in the past to start right away.' }), at]),
         sw,
         h('div', { class: 'adm-row wrap' }, [
-          btn('Preview the reveal', function () { window.open('/casino/?revealPreview=1', '_blank'); }, { ghost: true, icon: 'play' }),
+          owner ? btn('Preview the reveal', function () { window.open('/casino/?revealPreview=1', '_blank'); }, { ghost: true, icon: 'play' }) : null,
           btn('Open the new casino', function () { window.open('/casino2/', '_blank'); }, { ghost: true, icon: 'external-link' }),
           owner ? btn('Reset to the old casino', function () { confirmBox('Bring the old casino back?', 'The switch turns off and /casino opens the old casino again.', 'Reset').then(function (ok) { if (ok) post({ action: 'reveal.reset' }).then(function (r) { if (r && r.ok) st = r; paint(); }); }); }, { danger: true, icon: 'rotate-ccw' }) : null
         ])
