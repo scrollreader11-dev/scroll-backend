@@ -27,7 +27,7 @@
   var TAU = Math.PI * 2, skew = 0, armedAt = 0, started = false, LEN = 300, OWNER = { by: '', look: null };
   var BASE = '/casino/switch/', EC = { x: 1440, y: 1060 };   // the fountain in the middle of the main hall
   var A = { SIGNAL: 0, CORE: 20, ORBS: 55, CHARGED: 93, ARCH: 95, LAND: 99, ADMIN: 115, CURSOR: 121, MENU: 128, CONFIRM: 134, DELETE: 139.5, GLITCH: 146, BSOD: 150, RESTART: 166, BOOM: 170, FREEZE: 172.5, PULL: 177, VOID: 207, SING: 237, EDITOR: 250, PUBLISH: 283.3, LIGHT: 288, GO: 296 };
-  var LINES = [[1.5, 'Attention. Everyone in the Scrolls Casino.'], [5.2, 'Stay where you are. Something is happening under the floor.'], [24, 'That is the Casino Core. It has powered this place since day one.'], [44, 'And right now, it is running out of power.'], [50, 'It needs every one of you.'], [56.5, 'Catch the orbs! Walk right into them. Charge the core!'], [74, 'Keep going. Every orb counts.'], [87, 'Almost there!'], [95.5, 'Something is coming down the beam.'], [102.5, 'The Architect.'], [108.5, 'And it wants to show us something.'], [119.5, 'Admin mode.'], [131.5, 'Wait. Is it deleting the casino?'], [141, 'It is actually doing it.'], [152, 'That was not supposed to happen.'], [162.5, 'The core is overloading. Brace yourselves.'], [173.6, 'Wait. It is going backwards.'], [180, 'It is pulling everything in!'], [186.5, 'Even the buttons!'], [194, 'Hold on!'], [209.5, 'Where are we going?'], [222, 'Stay together.'], [241, 'Everything you knew, is gone.'], [246.5, 'But the Architect is not finished.'], [252, 'Time to build something new.'], [281.5, 'Ready?'], [286.5, 'Welcome, to the new Scrolls Casino.']];
+  var LINES = [[1.4, "Attention, everyone in the Scrolls Casino!", 3.9], [5.4, "Stay where you are. Something is moving under the floor.", 5.16], [23.5, "That is the Casino Core. It has powered this place since day one.", 6.52], [43.5, "And right now? It is running out of power.", 3.98], [49.6, "It needs every single one of you.", 2.89], [56.2, "Catch the orbs! Run right into them! Charge the core!", 4.79], [73.5, "Keep going! Every orb counts!", 2.97], [86.5, "Almost there. Almost there!", 2.68], [95.2, "Wait. Something is coming down that beam.", 3.94], [101.8, "It is the Architect.", 2.85], [107.8, "The one who built this casino. And it wants to show us something.", 5.14], [119.2, "Admin mode.", 1.9], [131.2, "Hold on. Is it deleting the casino?!", 4.45], [140.8, "It is actually doing it!", 1.62], [146.6, "Uh oh.", 1.0], [151.6, "That was NOT supposed to happen.", 3.57], [157.6, "The casino is gone. But the core is still running, with nowhere to go.", 6.99], [165.4, "It is overloading! Brace yourselves!", 2.97], [173.4, "Wait. It is going backwards!", 2.84], [179.8, "It is pulling everything in!", 1.98], [186.3, "Even the buttons!", 1.51], [193.8, "Hold on to something!", 1.72], [209.2, "Follow the Architect!", 1.67], [221.8, "Stay together!", 1.15], [232.6, "Here it comes!", 1.4], [240.6, "Everything you knew is gone.", 3.5], [245.6, "But the Architect saved one thing. The spark.", 4.43], [251.8, "And from that spark, we build something new.", 4.21], [281.2, "Ready?", 0.91], [286.2, "Welcome to the NEW Scrolls Casino!", 3.76]];   // [time, subtitle, seconds]
 
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -268,7 +268,7 @@
       '.sw-title .k{font:600 clamp(15px,1.9vw,22px) Fredoka,system-ui;letter-spacing:4px;color:#7ff3ff;text-shadow:0 0 18px rgba(79,216,255,.9)}',
       '.sw-title .h{font:700 clamp(84px,16vw,240px)/.88 Fredoka,system-ui;letter-spacing:3px;background:linear-gradient(180deg,#fff 15%,#cdf7ff 50%,#4fd8ff 85%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 40px rgba(79,216,255,.85)) drop-shadow(0 8px 0 rgba(10,20,60,.9))}',
       '.sw-title .s{font:500 clamp(17px,2.2vw,26px) Fredoka,system-ui;margin-top:14px;opacity:.92;text-shadow:0 2px 12px #000}',
-      '.sw-cap{position:fixed;left:50%;bottom:calc(12vh + 14px + env(safe-area-inset-bottom,0px));transform:translate(-50%,14px);z-index:9420;max-width:min(92vw,980px);text-align:center;color:#fff;font:600 clamp(22px,3vw,36px)/1.25 Fredoka,system-ui;text-shadow:0 3px 14px #000,0 0 3px #000;opacity:0;transition:opacity .35s,transform .45s cubic-bezier(.2,1.3,.4,1);pointer-events:none}',
+      '.sw-cap{position:fixed;left:50%;bottom:calc(12vh + 14px + env(safe-area-inset-bottom,0px));transform:translate(-50%,14px);z-index:9420;max-width:min(92vw,980px);text-align:center;color:#fff;padding:12px 24px 14px;border-radius:22px;background:rgba(10,6,30,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:600 clamp(22px,3vw,36px)/1.25 Fredoka,system-ui;text-shadow:0 3px 14px #000,0 0 3px #000;opacity:0;transition:opacity .35s,transform .45s cubic-bezier(.2,1.3,.4,1);pointer-events:none}',
       '.sw-cap.on{opacity:1;transform:translate(-50%,0)}',
       '.sw-cap b{display:inline-block;font-size:.5em;letter-spacing:3px;color:#062033;background:#ffd166;border-radius:10px;padding:3px 10px 2px;margin-bottom:8px;box-shadow:0 0 18px rgba(255,209,102,.7)}',
       '.sw-alert{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top,0px));transform:translate(-50%,-170%);z-index:9404;display:flex;align-items:center;gap:16px;padding:14px 24px 14px 14px;border-radius:24px;transition:transform .6s cubic-bezier(.2,1.4,.4,1);pointer-events:none}',
@@ -362,7 +362,7 @@
   function title(kk, h, s) { ui.title.innerHTML = (kk ? '<div class="k">' + esc(kk) + '</div>' : '') + '<div class="h">' + esc(h) + '</div>' + (s ? '<div class="s">' + esc(s) + '</div>' : ''); ui.title.classList.add('on'); }
   var capKey = -1, capT = 0;
   function captions() {
-    var cur = -1; for (var i = 0; i < LINES.length; i++) { var a = LINES[i][0], len = Math.max(2.6, LINES[i][1].length * .075); if (t >= a - .1 && t < a + len) cur = i; }
+    var cur = -1; for (var i = 0; i < LINES.length; i++) { var a = LINES[i][0], len = LINES[i][2] + .4; if (t >= a - .1 && t < a + len) cur = i; }
     if (cur === capKey) return; capKey = cur; ui.cap.classList.remove('on'); clearTimeout(capT);
     if (cur < 0) return; capT = setTimeout(function () { ui.cap.innerHTML = '<b>NARRATOR</b><br>' + esc(LINES[cur][1]); ui.cap.classList.add('on'); }, 120);
   }
@@ -445,7 +445,8 @@
   }
   // pose for this moment: offset, squash and stretch, facing, what the hands do
   function archPose() {
-    var o = { dy: 0, sx: 1, sy: 1, dir: 0, hands: 'idle', alpha: 1, dance: false, fall: 0 };
+    var o = { dx: 0, dy: 0, sx: 1, sy: 1, dir: 0, hands: 'idle', alpha: 1, dance: false, fall: 0, spin: 0 };
+    if (t > A.RESTART) { o.hands = 'hold'; o.dir = 1; o.dx = Math.sin(t * 40) * 4; o.sy = 1 + .03 * Math.sin(t * 30); if (t > A.BOOM) { var f = t - A.BOOM; o.dx = 700 * f + 900 * f * f; o.dy = -1100 * f; o.spin = f * 9; o.alpha = Math.max(0, 1 - f / .7); } return o; }
     if (t < A.LAND) { var q = phase(A.ARCH, A.LAND); o.fall = 1 - easeIn(q); o.dy = -o.fall * 1400; o.sx = .82; o.sy = 1.35; o.hands = 'up'; return o; }
     var lt = t - A.LAND;
     if (lt < 1.2) { var sq = 1 - spring(lt / 1.2); o.sx = 1 + .4 * sq; o.sy = 1 - .38 * sq; o.hands = 'down'; }
@@ -458,7 +459,8 @@
   }
   function architect(c, x, y, s) {
     var A2 = SC.art; if (!A2) return; var o = archPose(), look = OWNER.look || { skin: 'gim', body: '#4fd8ff', hat: 'crown' }, m = s / 3.2;
-    var gx = x, gy = y + o.dy * m;
+    if (o.alpha <= 0) return; var gx = x + o.dx * m, gy = y + o.dy * m;
+    c.save(); if (o.alpha < 1) c.globalAlpha = o.alpha; if (o.spin) { c.translate(gx, gy - 30 * s); c.rotate(o.spin); c.translate(-gx, -(gy - 30 * s)); }
     if (o.fall > .02) { sprite(c, 'trace_02', ICE, gx, gy - 220 * m, 260 * m, .75 * o.fall, 0, 'lighter', .5, 2.6); sprite(c, 'light_01', CYAN, gx, gy - 60 * m, 200 * m, .6); }
     c.fillStyle = 'rgba(8,4,24,' + .35 * (1 - o.fall * .8) + ')'; c.beginPath(); c.ellipse(x, y + 4 * s, 19 * s * (1 - o.fall * .5), 6 * s * (1 - o.fall * .5), 0, 0, TAU); c.fill();
     sprite(c, 'light_01', CYAN, gx, gy - 30 * s, 80 * s, .45);
@@ -473,7 +475,9 @@
     else if (o.hands === 'cross') { glove(c, gx - 12 * s, hy + 8 * s, gs, .9, 'fist'); glove(c, gx + 12 * s, hy + 8 * s, gs, -.9, 'fist', true); }
     else if (o.hands === 'summon') { var sp = (t - A.LAND - 12); glove(c, gx - 30 * s, hy - 22 * s - Math.sin(t * 4) * 4 * s, gs, -.4, 'open'); glove(c, gx + 30 * s, hy - 22 * s + Math.sin(t * 4) * 4 * s, gs, .4, 'open', true); sprite(c, 'twirl_03', VIO, gx, hy - 46 * s, 34 * s * ease(sp / 2), .8, t * 3); sprite(c, 'magic_05', PINK, gx, hy - 46 * s, 24 * s * ease(sp / 2), .8, -t * 2); }
     else if (o.hands === 'point') { glove(c, gx - 28 * s, hy + 6 * s, gs, -.1, 'fist'); glove(c, gx + 32 * s, hy - 10 * s, gs, -.5, 'point'); }
+    else if (o.hands === 'hold') { var h1 = [gx - 44 * s, hy - 4 * s], h2 = [gx - 40 * s, hy + 16 * s]; glove(c, h1[0], h1[1], gs, -.15, 'open', true); glove(c, h2[0], h2[1], gs, .1, 'open', true); if (t < A.BOOM) { var cy2 = flags.coreY || CY; if (Math.random() < .7) bolt(h1[0] - 10 * s, h1[1], CX + rnd(-20, 20) * u, cy2 + rnd(-20, 20) * u, CYAN, .12, 1.1); if (Math.random() < .7) bolt(h2[0] - 10 * s, h2[1], CX + rnd(-20, 20) * u, cy2 + rnd(-20, 20) * u, ICE, .12, .9); sprite(c, 'light_01', CYAN, h1[0], h1[1], 60 * s, .6); } }
     else { glove(c, gx - 29 * s, hy + 8 * s + Math.sin(t * 3) * s, gs, -.2, 'open'); glove(c, gx + 29 * s, hy + 8 * s - Math.sin(t * 3) * s, gs, .2, 'open', true); }
+    c.restore();
     var nm = 'THE ARCHITECT · ' + (OWNER.by || 'the owner'); c.save(); c.font = '700 ' + Math.round(18 * m * 1.2) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 6 * m; c.strokeStyle = 'rgba(6,16,40,.92)'; var ny = gy - 64 * s * o.sy; c.strokeText(nm, gx, ny); c.fillStyle = '#9ff6ff'; c.fillText(nm, gx, ny); c.restore();
   }
 
@@ -517,7 +521,7 @@
       if (charged && t < A.LAND + 2) beam(c, CX, coreY, ease(phase(A.CHARGED, A.CHARGED + .6)) * (t > A.LAND ? 1 - phase(A.LAND, A.LAND + 2) : 1));
       flags.coreY = coreY;
     }
-    if (t > A.ARCH && t < A.BSOD) { var ap = toScreen(EC.x + 230, EC.y + 40); architect(c, ap[0], ap[1], 3.2 * u); }
+    if ((t > A.ARCH && t < A.BSOD) || win(A.RESTART + .9, A.BOOM + .8)) { var ap = toScreen(EC.x + 230, EC.y + 40); architect(c, ap[0], ap[1], 3.2 * u); }
     if (t >= A.BOOM) crowdLaunched(c);
     if (win(A.CURSOR, A.BSOD)) selection(c);
     drawBolts(c, dt); stepParts(c, dt); drawPops(c);
@@ -542,7 +546,7 @@
     if (t > 2 && t < A.CORE) hole(W * (.5 + .4 * Math.cos(t * 2.2)), H * .15, W * .35, .35 * (.5 + .5 * Math.sin(t * 4)));
     if (orbs && win(A.ORBS, A.CHARGED + 1)) orbs.forEach(function (o) { var age = t - o.t; if (age < .8 || o.taken || age > ORB.LIFE) return; var s = toScreen(o.x, o.y); hole(s[0], s[1] - 26 * u, 130 * u, .8); });
     var me = api.me(), ms = toScreen(me.x, me.y - 20); hole(ms[0], ms[1], 170 * u, .55);
-    if (t > A.ARCH && t < A.BSOD) { var ap = toScreen(EC.x + 230, EC.y + 40); hole(ap[0], ap[1] - 90 * u, 360 * u, .9); }
+    if ((t > A.ARCH && t < A.BSOD) || win(A.RESTART + .9, A.BOOM)) { var ap = toScreen(EC.x + 230, EC.y + 40); hole(ap[0], ap[1] - 90 * u, 360 * u, .9); }
     c.drawImage(lightCv, 0, 0);
     if (t > A.CORE + 8 && t < A.BOOM) sprite(c, 'light_01', heat > .4 ? RED : CYAN, CX, coreY, 520 * u, .18 + .15 * heat);
     if (t < A.CORE) sprite(c, 'light_01', RED, W * (.5 + .45 * Math.cos(t * 2.2)), H * .08, W * .5, .25 * (.5 + .5 * Math.sin(t * 5)));
@@ -673,6 +677,7 @@
     c.restore();
     relics.sort(function (a, b) { return b.z - a.z; });
     relics.forEach(function (r) { r.z -= dt * speed * .6; r.rot += r.vr * dt; if (r.z <= .06) { var n = newRelic(1); for (var key in n) r[key] = n[key]; return; } var x = vx + Math.cos(r.a) * r.r / r.z * F * .35, y = vy + Math.sin(r.a) * r.r / r.z * F * .35, s = u * .9 / r.z * .35; c.globalAlpha = cl((1 - r.z) * 2, 0, 1); drawRelic(c, r, x, y, s); c.globalAlpha = 1; });
+    leader(c, vx, vy - 120 * u, 2.4 * u, hc);
     var list = everyone(), n = list.length, me = api.me();
     list.forEach(function (p, i) {
       var isMe = p === me, ring = isMe ? 0 : 1 + Math.floor((i - 1) / 10), idx = isMe ? 0 : (i - 1) % 10, cnt = Math.min(10, n - 1 - (ring - 1) * 10);
@@ -686,18 +691,39 @@
     if (lt < 1) { c.fillStyle = 'rgba(0,0,0,' + (1 - lt) + ')'; c.fillRect(0, 0, W, H); }
     if (t > A.SING - 1.5) { c.fillStyle = 'rgba(0,0,0,' + ease(phase(A.SING - 1.5, A.SING)) + ')'; c.fillRect(0, 0, W, H); }
   }
-  function singScene(c) {
-    u = Math.min(W / 1280, H / 720) * 1.05; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); var lt = t - A.SING, y0 = H / 2, cx = W / 2;
-    var beat = lt > 1 && lt < 10 ? Math.pow(Math.max(0, Math.sin(lt * Math.PI)), 12) : 0, rad = (3 + 6 * beat + 10 * phase(A.EDITOR - 3, A.EDITOR)) * u;
-    sprite(c, 'flare_01', WHITE, cx, y0, rad * 6, .95); sprite(c, 'light_01', VIO, cx, y0, rad * 40, .15 + .2 * beat); sprite(c, 'star_07', WHITE, cx, y0, rad * 10, .5 * (.4 + beat), t * .2);
+  // the Architect leading everyone through the void, hands forward, light streaming behind
+  function leader(c, x, y, s, hc) {
+    var A2 = SC.art; if (!A2) return; var look = OWNER.look || { skin: 'gim', body: '#4fd8ff', hat: 'crown' }, b = Math.sin(t * 2) * 6 * s / 3, lt = t - A.VOID, e = easeOut(phase(A.VOID + .5, A.VOID + 3)), yy = lerp(y - 300 * u, y, e) + b;
+    sprite(c, 'trace_02', hc, x, yy + 40 * s, 120 * s, .7, 0, 'lighter', .6, 2.2); sprite(c, 'light_01', CYAN, x, yy - 30 * s, 90 * s, .6);
+    A2.drawGim(c, x, yy, look, { t: t, dir: 3, scale: s, moving: true, walk: t * 4, noSeason: true });
+    glove(c, x - 24 * s, yy - 40 * s, s, -.6, 'point', false); glove(c, x + 24 * s, yy - 40 * s, s, .6, 'point', true);
+    c.save(); c.font = '700 ' + Math.round(16 * u) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 5 * u; c.strokeStyle = 'rgba(6,16,40,.9)'; c.strokeText('THE ARCHITECT', x, yy - 66 * s); c.fillStyle = '#9ff6ff'; c.fillText('THE ARCHITECT', x, yy - 66 * s); c.restore();
+  }
+  function singScene(c, dt) {
+    u = Math.min(W / 1280, H / 720) * 1.05; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); var lt = t - A.SING, y0 = H / 2, cx = W / 2, dp = api.dpr();
+    var grab = phase(247.8, 248.3), pull = easeIO(phase(248.8, 249.6)), unroll = easeOut(phase(249.5, 250.2)), P = paperRect();
+    var beat = lt > 1 && lt < 10 ? Math.pow(Math.max(0, Math.sin(lt * Math.PI)), 12) : 0, rad = (3 + 6 * beat + 8 * phase(244, 248)) * u;
     var nums = flags.nums || (flags.nums = [String(everyone().length), 'SCROLLS', '2.0', '7', '777', 'CASINO', 'DELETE', 'EDIT', 'NEW', '1M', 'THE SWITCH', '∞']);
     c.save(); c.font = '600 ' + Math.round(17 * u) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    nums.forEach(function (n, i) { var a = i / nums.length * TAU + lt * .05, appear = cl((lt - 2 - i * .4) / 1.5, 0, 1); if (appear <= 0) return; c.globalAlpha = appear * .55 * (1 - phase(A.EDITOR - 3, A.EDITOR - 1)); c.fillStyle = '#b9a8ff'; c.fillText(n, cx + Math.cos(a) * 230 * u, y0 + Math.sin(a) * 230 * u); });
+    nums.forEach(function (n, i) { var a = i / nums.length * TAU + lt * .05, appear = cl((lt - 2 - i * .4) / 1.5, 0, 1); if (appear <= 0) return; c.globalAlpha = appear * .55 * (1 - phase(245, 247)); c.fillStyle = '#b9a8ff'; c.fillText(n, cx + Math.cos(a) * 230 * u, y0 + Math.sin(a) * 230 * u); });
     c.restore();
-    if (t > A.EDITOR - .8) { c.fillStyle = 'rgba(255,255,255,' + ease(phase(A.EDITOR - .8, A.EDITOR)) + ')'; c.fillRect(0, 0, W, H); }
+    // the spark; then a giant glove reaches in, closes round it, and pulls it out into a line, then a page
+    var gx = lerp(W * 1.2, cx + 46 * u, easeOut(phase(246, 247.8))), gy = lerp(y0 + 220 * u, y0 + 18 * u, easeOut(phase(246, 247.8)));
+    var sx = cx, sy = y0;
+    if (pull > 0) { gx = lerp(cx + 46 * u, P.x + P.w + 30 * dp, pull); gy = lerp(y0 + 18 * u, P.y + P.h / 2, pull); sx = gx - 46 * u; sy = gy - 18 * u; }
+    if (unroll <= 0) {
+      if (pull > 0) { c.save(); c.globalCompositeOperation = 'lighter'; var lg = c.createLinearGradient(P.x, 0, sx, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(255,255,255,1)'); c.strokeStyle = lg; c.lineWidth = 6 * dp; c.beginPath(); c.moveTo(lerp(sx, P.x, pull), lerp(sy, P.y + P.h / 2, pull)); c.lineTo(sx, sy); c.stroke(); c.restore(); }
+      sprite(c, 'flare_01', WHITE, sx, sy, rad * 6 * (1 + grab), .95); sprite(c, 'light_01', VIO, sx, sy, rad * 40, .15 + .2 * beat + .3 * grab); sprite(c, 'star_07', WHITE, sx, sy, rad * 10, .5 * (.4 + beat), t * .2);
+    } else {
+      var h = P.h * unroll; c.save(); c.shadowColor = 'rgba(180,200,255,.8)'; c.shadowBlur = 40 * dp; c.fillStyle = '#fff'; c.fillRect(P.x, P.y + P.h / 2 - h / 2, P.w, h); c.restore();
+      c.fillStyle = 'rgba(233,230,247,' + unroll + ')'; c.fillRect(0, 0, W, P.y + P.h / 2 - h / 2); c.fillRect(0, P.y + P.h / 2 + h / 2, W, H); c.fillRect(0, 0, P.x, H); c.fillRect(P.x + P.w, 0, W, H);
+    }
+    if (t > 246) glove(c, gx, gy, 3.4 * u, -.25, grab > .5 ? 'fist' : 'open', true);
+    if (grab > 0 && grab < 1) sprite(c, 'flare_01', WHITE, sx, sy, 300 * u * grab, 1 - grab);
   }
 
-  // ---------------------------------------------------------------- the editor: the cursor draws the new casino
+  // ---------------------------------------------------------------- the editor: the Architect draws the new casino
+
   // the floor plan in paper coordinates (0 to 1): outer walls, inner walls, rooms (colour, name), stamps (real casino objects)
   var PLAN = {
     outer: [[.06, .1], [.94, .1], [.94, .92], [.06, .92], [.06, .1]],
@@ -707,42 +733,84 @@
   };
   var STROKES = null;
   function strokes() {
-    if (STROKES) return STROKES; var list = [PLAN.outer].concat(PLAN.walls), out = [], t0 = 253.2, total = 0;
+    if (STROKES) return STROKES; var list = [PLAN.outer].concat(PLAN.walls), out = [], total = 0;
     list.forEach(function (pts) { var L = 0; for (var i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); out.push({ pts: pts, len: L }); total += L; });
-    var span = 261.6 - t0, cur = t0; out.forEach(function (s) { s.t0 = cur; s.t1 = cur + span * s.len / total; cur = s.t1; });
+    var ink0 = 256.4, ink1 = 262.2, sk0 = 253.2, sk1 = 256.3, c1 = ink0, c2 = sk0;
+    out.forEach(function (s) { s.t0 = c1; s.t1 = c1 + (ink1 - ink0) * s.len / total; c1 = s.t1; s.s0 = c2; s.s1 = c2 + (sk1 - sk0) * s.len / total; c2 = s.s1; });
     return (STROKES = out);
   }
   function strokePoint(s, p) { var d = s.len * p; for (var i = 1; i < s.pts.length; i++) { var a = s.pts[i - 1], b = s.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= l) { var q = l ? d / l : 0; return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, i]; } d -= l; } var e = s.pts[s.pts.length - 1]; return [e[0], e[1], s.pts.length]; }
   function paperRect() { var dp = api.dpr(), narrow = W / dp < 900, x0 = (narrow ? 94 : 114) * dp, y0 = 86 * dp, x1 = W - (narrow ? 10 : 280) * dp, y1 = H - 26 * dp; return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; }
+  // after Publish the flat plan tilts into 3D and its walls rise
+  function edView() { var q = easeIO(phase(285.8, 287.6)); return { a: -.6 * q, sy: 1 - .46 * q, z: 1 - .14 * q, h: easeOut(phase(286.3, 288.3)) }; }
+  function makeProj(P, V) { var cx = P.x + P.w / 2, cy = P.y + P.h / 2 + V.h * P.h * .06, ca = Math.cos(V.a), sa = Math.sin(V.a); return function (p) { var x = (p[0] - .5) * P.w * V.z, y = (p[1] - .5) * P.h * V.z; return [cx + x * ca - y * sa, cy + (x * sa + y * ca) * V.sy]; }; }
+  function poly(c, pts) { c.beginPath(); pts.forEach(function (p, i) { c[i ? 'lineTo' : 'moveTo'](p[0], p[1]); }); c.closePath(); }
   function editorScene(c, dt) {
-    u = Math.min(W / 1280, H / 720) * 1.05; var P = paperRect(), dp = api.dpr();
-    function px(p) { return [P.x + p[0] * P.w, P.y + p[1] * P.h]; }
+    u = Math.min(W / 1280, H / 720) * 1.05; var P = paperRect(), dp = api.dpr(), V = edView(), pr = makeProj(P, V), WHt = V.h * P.h * .14;
+    function rc(r) { return [pr([r[0], r[1]]), pr([r[0] + r[2], r[1]]), pr([r[0] + r[2], r[1] + r[3]]), pr([r[0], r[1] + r[3]])]; }
     c.fillStyle = '#e9e6f7'; c.fillRect(0, 0, W, H);
-    c.save(); c.shadowColor = 'rgba(40,20,90,.25)'; c.shadowBlur = 30 * dp; c.shadowOffsetY = 10 * dp; c.fillStyle = '#ffffff'; c.fillRect(P.x, P.y, P.w, P.h); c.restore();
-    c.strokeStyle = 'rgba(123,92,255,.12)'; c.lineWidth = 1 * dp; var gs = 24 * dp; for (var gx = P.x; gx <= P.x + P.w; gx += gs) { c.beginPath(); c.moveTo(gx, P.y); c.lineTo(gx, P.y + P.h); c.stroke(); } for (var gy = P.y; gy <= P.y + P.h; gy += gs) { c.beginPath(); c.moveTo(P.x, gy); c.lineTo(P.x + P.w, gy); c.stroke(); }
-    // the rooms fill from where the bucket clicks
-    PLAN.rooms.forEach(function (r, i) { var tf = 262.5 + i * .95, q = easeOut(phase(tf, tf + .9)); if (q <= 0) return; var a = px([r[0], r[1]]), w = r[2] * P.w, h = r[3] * P.h, cxr = a[0] + w / 2, cyr = a[1] + h / 2; c.save(); c.beginPath(); c.rect(a[0], a[1], w, h); c.clip(); c.globalAlpha = .9; c.fillStyle = r[4]; c.beginPath(); c.arc(cxr, cyr, Math.hypot(w, h) * .6 * q, 0, TAU); c.fill(); c.globalAlpha = .16 * q; c.fillStyle = '#fff'; var cs = 22 * dp; for (var yy = a[1], row = 0; yy < a[1] + h; yy += cs, row++) for (var xx = a[0] + (row % 2) * cs / 2; xx < a[0] + w; xx += cs) c.fillRect(xx, yy, cs / 2, cs / 2); c.restore(); if (q > .6) { c.save(); c.globalAlpha = cl((q - .6) * 3, 0, 1); c.font = '700 ' + Math.round(17 * dp) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 4 * dp; c.strokeStyle = 'rgba(27,22,54,.55)'; c.strokeText(r[5], cxr, a[1] + 26 * dp); c.fillStyle = '#fff'; c.fillText(r[5], cxr, a[1] + 26 * dp); c.restore(); } });
-    // the walls, drawn stroke by stroke like a marker
-    var tip = null;
-    strokes().forEach(function (s) { var p = phase(s.t0, s.t1); if (p <= 0) return; var e = strokePoint(s, p); c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#1b1636'; c.lineWidth = 9 * dp; c.beginPath(); var a0 = px(s.pts[0]); c.moveTo(a0[0], a0[1]); for (var i = 1; i < e[2]; i++) { var b = px(s.pts[i]); c.lineTo(b[0], b[1]); } var ee = px(e); c.lineTo(ee[0], ee[1]); c.stroke(); c.restore(); if (p < 1) tip = ee; });
-    // the games stamped in: the casino's real art
-    var stepT = 8.4 / PLAN.stamps.length;
-    PLAN.stamps.forEach(function (st, i) { var ts = 267.6 + i * stepT + stepT * .62, q = phase(ts, ts + .5); if (q <= 0) return; var p = px([st[1], st[2]]), s = (P.w / 1500) * (1.45 - .45 * spring(q * 1.2)), tpl = findObj(st[0]); if (!tpl) return; c.save(); c.globalAlpha = cl(q * 3, 0, 1); c.setTransform(s, 0, 0, s, p[0] - tpl.x * s, p[1] - tpl.y * s); api.drawObjAt(c, tpl); c.restore(); if (q < .6) sprite(c, 'star_06', GOLD, p[0], p[1] - 30 * dp, 80 * dp * (1 - q), 1 - q * 1.6, t * 4); });
-    // the name, typed
-    var tq = phase(277.2, 280.2), name = 'SCROLLS CASINO 2.0', shown = name.slice(0, Math.floor(name.length * tq)); if (tq > 0) { var ty = P.y + P.h * .5; c.save(); c.font = '700 ' + Math.round(44 * dp) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 10 * dp; c.strokeStyle = '#ffffff'; c.strokeText(shown, P.x + P.w / 2, ty); c.fillStyle = '#1b1636'; c.fillText(shown + (Math.floor(t * 3) % 2 && tq < 1 ? '|' : ''), P.x + P.w / 2, ty); c.restore(); }
+    // the paper and its grid
+    c.save(); c.shadowColor = 'rgba(40,20,90,.28)'; c.shadowBlur = 30 * dp; c.shadowOffsetY = 12 * dp; c.fillStyle = '#ffffff'; poly(c, rc([0, 0, 1, 1])); c.fill(); c.restore();
+    c.strokeStyle = 'rgba(123,92,255,.12)'; c.lineWidth = 1 * dp; for (var g = 0; g <= 1.0001; g += 1 / 30) { var a1 = pr([g, 0]), b1 = pr([g, 1]); c.beginPath(); c.moveTo(a1[0], a1[1]); c.lineTo(b1[0], b1[1]); c.stroke(); } for (var g2 = 0; g2 <= 1.0001; g2 += 1 / 20) { var a2 = pr([0, g2]), b2 = pr([1, g2]); c.beginPath(); c.moveTo(a2[0], a2[1]); c.lineTo(b2[0], b2[1]); c.stroke(); }
+    // 1. a quick pencil sketch of every wall
+    var sketchA = 1 - phase(260, 263);
+    if (sketchA > 0) strokes().forEach(function (s, si) { var p = phase(s.s0, s.s1); if (p <= 0) return; c.save(); c.globalAlpha = sketchA; c.strokeStyle = 'rgba(70,130,255,.55)'; c.lineWidth = 2.2 * dp; c.lineCap = 'round'; var e = strokePoint(s, p); for (var i = 1; i <= e[2] && i < s.pts.length + 1; i++) { var a = s.pts[i - 1], b = i < e[2] ? s.pts[i] : [e[0], e[1]]; if (!b) break; var dx = b[0] - a[0], dy = b[1] - a[1], j = (seeded(si * 9 + i) - .5) * .006, A0 = pr([a[0] - dx * .04 + j, a[1] - dy * .04 - j]), B0 = pr([b[0] + (i < e[2] ? dx * .04 : 0), b[1] + (i < e[2] ? dy * .04 : 0) + j]); c.beginPath(); c.moveTo(A0[0], A0[1]); c.lineTo(B0[0], B0[1]); c.stroke(); } c.restore(); });
+    // 2. the rooms flood with colour where the bucket lands
+    PLAN.rooms.forEach(function (r, i) {
+      var tf = 262.5 + i * .95, q = easeOut(phase(tf, tf + .9)); if (q <= 0) return; var pts = rc(r), cen = pr([r[0] + r[2] / 2, r[1] + r[3] / 2]), big = Math.hypot(r[2] * P.w, r[3] * P.h);
+      c.save(); poly(c, pts); c.clip(); var gr = c.createLinearGradient(pts[0][0], pts[0][1], pts[2][0], pts[2][1]); gr.addColorStop(0, r[4]); gr.addColorStop(1, '#ffffff'); c.fillStyle = gr; c.globalAlpha = .92; c.beginPath(); c.arc(cen[0], cen[1], big * .7 * q, 0, TAU); c.fill();
+      c.globalAlpha = .12 * q; c.strokeStyle = '#fff'; c.lineWidth = 6 * dp; for (var k2 = -12; k2 < 12; k2++) { var s0 = pr([r[0] + k2 * .03, r[1]]), s1 = pr([r[0] + k2 * .03 + r[3] * .6, r[1] + r[3]]); c.beginPath(); c.moveTo(s0[0], s0[1]); c.lineTo(s1[0], s1[1]); c.stroke(); }
+      c.globalAlpha = .45 * q; c.strokeStyle = '#fff'; c.lineWidth = 8 * dp; poly(c, pts); c.stroke(); c.restore();
+      if (q < 1) { c.save(); c.strokeStyle = 'rgba(255,255,255,' + (1 - q) + ')'; c.lineWidth = 4 * dp; c.beginPath(); c.arc(cen[0], cen[1], big * .5 * q, 0, TAU); c.stroke(); c.restore(); }
+      if (q > .6 && V.h < .5) { var lp = pr([r[0] + r[2] / 2, r[1] + .045]); c.save(); c.globalAlpha = cl((q - .6) * 3, 0, 1) * (1 - V.h * 2); c.font = '700 ' + Math.round(17 * dp) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 4 * dp; c.strokeStyle = 'rgba(27,22,54,.55)'; c.strokeText(r[5], lp[0], lp[1]); c.fillStyle = '#fff'; c.fillText(r[5], lp[0], lp[1]); c.restore(); }
+    });
+    // 3. the ink: bold walls, drawn by the Architect's pen (they rise into 3D after Publish)
+    var tip = null, segs = [];
+    strokes().forEach(function (s) { var p = phase(s.t0, s.t1); if (p <= 0) return; var e = strokePoint(s, p); var pts = s.pts.slice(0, e[2]).concat([[e[0], e[1]]]); for (var i = 1; i < pts.length; i++) segs.push([pts[i - 1], pts[i]]); if (p < 1) tip = pr(e); });
+    if (WHt < 1) {
+      c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+      segs.forEach(function (sg) { var a = pr(sg[0]), b = pr(sg[1]); c.strokeStyle = '#1b1636'; c.lineWidth = 10 * dp; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 2.5 * dp; c.beginPath(); c.moveTo(a[0] - 2 * dp, a[1] - 2 * dp); c.lineTo(b[0] - 2 * dp, b[1] - 2 * dp); c.stroke(); });
+      c.restore();
+    } else {
+      segs.sort(function (x, y) { return (pr(x[0])[1] + pr(x[1])[1]) - (pr(y[0])[1] + pr(y[1])[1]); });
+      segs.forEach(function (sg) { var a = pr(sg[0]), b = pr(sg[1]); var gr2 = c.createLinearGradient(0, a[1] - WHt, 0, a[1]); gr2.addColorStop(0, '#5a46b8'); gr2.addColorStop(1, '#241a55'); c.fillStyle = gr2; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineTo(b[0], b[1] - WHt); c.lineTo(a[0], a[1] - WHt); c.closePath(); c.fill(); c.strokeStyle = '#120c2a'; c.lineWidth = 2 * dp; c.stroke(); c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(127,243,255,' + (.6 + .4 * Math.sin(t * 6)) + ')'; c.lineWidth = 4 * dp; c.beginPath(); c.moveTo(a[0], a[1] - WHt); c.lineTo(b[0], b[1] - WHt); c.stroke(); c.restore(); });
+    }
+    if (tip && Math.random() < .8) emit({ x: tip[0], y: tip[1], vx: rnd(-60, 60) * dp, vy: rnd(-80, 10) * dp, g: 200 * dp, drag: 1, life: .6, l0: .6, r: rnd(5, 9) * dp, grow: 0, tex: 'star_06', col: pick([GOLD, VIO, CYAN]), rot: 0, vr: 3 });
+    // measurements, like a real blueprint
+    var dm = phase(261.4, 262.4) * (1 - V.h * 3); if (dm > 0) { c.save(); c.globalAlpha = dm; c.strokeStyle = '#7b5cff'; c.fillStyle = '#7b5cff'; c.lineWidth = 2 * dp; c.font = '700 ' + Math.round(15 * dp) + 'px Fredoka,system-ui'; c.textAlign = 'center'; var a3 = pr([.06, .05]), b3 = pr([.94, .05]); c.beginPath(); c.moveTo(a3[0], a3[1]); c.lineTo(b3[0], b3[1]); c.moveTo(a3[0], a3[1] - 6 * dp); c.lineTo(a3[0], a3[1] + 6 * dp); c.moveTo(b3[0], b3[1] - 6 * dp); c.lineTo(b3[0], b3[1] + 6 * dp); c.stroke(); c.fillText('96 tiles', (a3[0] + b3[0]) / 2, a3[1] - 6 * dp); var a4 = pr([.025, .1]), b4 = pr([.025, .92]); c.beginPath(); c.moveTo(a4[0], a4[1]); c.lineTo(b4[0], b4[1]); c.stroke(); c.save(); c.translate(a4[0] - 8 * dp, (a4[1] + b4[1]) / 2); c.rotate(-Math.PI / 2); c.fillText('70 tiles', 0, 0); c.restore(); c.restore(); }
+    // 4. the games drop in: the casino's real art, with a shadow, a bounce and a puff of dust
+    var stepT = 8.4 / PLAN.stamps.length, drops = [];
+    PLAN.stamps.forEach(function (st, i) {
+      var ts = 267.6 + i * stepT + stepT * .62, q = phase(ts, ts + .55); if (q <= 0) return; var tpl = findObj(st[0]); if (!tpl) return;
+      var p = pr([st[1], st[2]]), fall = 1 - easeIn(cl(q / .4, 0, 1)), sq = q > .4 ? 1 - spring((q - .4) / .6) : 0, s = (P.w / 1500) * V.z;
+      drops.push({ y: p[1], draw: function () { c.save(); c.fillStyle = 'rgba(27,22,54,' + (.25 * (1 - fall)) + ')'; c.beginPath(); c.ellipse(p[0], p[1] + 4 * dp, 34 * s * 1.6 * (1 - fall * .5), 10 * s * 1.6 * (1 - fall * .5), 0, 0, TAU); c.fill(); c.restore(); c.save(); c.translate(p[0], p[1] - fall * 160 * dp); c.scale(s * (1 + .25 * sq), s * (1 - .2 * sq)); c.translate(-tpl.x, -tpl.y); api.drawObjAt(c, tpl); c.restore(); } });
+      if (!flags['dust' + i] && q > .4) { flags['dust' + i] = 1; smoke(p[0], p[1], 6, '#cfc6ee', 26 * dp / u, 160 * dp / u, 1); burst(p[0], p[1] - 30 * dp, 8, { tex: 'star_06', col: GOLD, size: 14 * dp / u, speed: 260 * dp / u, life: .7 }); }
+    });
+    drops.sort(function (a, b) { return a.y - b.y; }).forEach(function (d) { d.draw(); });
+    // little lights switch on in every room
+    if (t > 276) PLAN.rooms.forEach(function (r, i) { var p = pr([r[0] + r[2] * (.3 + .4 * seeded(i)), r[1] + r[3] * .5]); sprite(c, 'light_01', r[4], p[0], p[1] - WHt * .5, 90 * dp * phase(276 + i * .3, 277 + i * .3), .4 + .15 * Math.sin(t * 3 + i)); });
+    // 5. the name, typed
+    var tq = phase(277.2, 280.2), name = 'SCROLLS CASINO 2.0', shown = name.slice(0, Math.floor(name.length * tq)); if (tq > 0) { var tp = pr([.5, .5]); c.save(); c.font = '700 ' + Math.round(46 * dp * V.z) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 12 * dp; c.strokeStyle = '#ffffff'; c.strokeText(shown, tp[0], tp[1] - WHt * 1.2); c.shadowColor = 'rgba(123,92,255,.6)'; c.shadowBlur = 16 * dp; c.fillStyle = '#1b1636'; c.fillText(shown + (Math.floor(t * 3) % 2 && tq < 1 ? '|' : ''), tp[0], tp[1] - WHt * 1.2); c.restore(); }
     stepParts(c, dt);
-    if (t > 285.6 && !flags.conf) { flags.conf = 1; for (var j = 0; j < 160; j++) emit({ x: P.x + P.w / 2, y: P.y + P.h / 2, vx: rnd(-1, 1) * 900 * dp, vy: rnd(-1.2, .2) * 700 * dp, g: 900 * dp, drag: .8, life: rnd(1.4, 2.4), l0: 2.4, r: rnd(6, 12) * dp, grow: 0, tex: 'spark_05', col: pick([PINK, GOLD, CYAN, '#2bd576', VIO]), rot: 0, vr: 0 }); }
-    if (t > A.LIGHT) { var lp = phase(A.LIGHT, A.GO - 2); for (var r2 = 0; r2 < 18; r2++) { var an = r2 / 18 * TAU + t * .2; sprite(c, 'light_03', [CYAN, GOLD, VIO][r2 % 3], P.x + P.w / 2, P.y + P.h / 2, Math.hypot(W, H) * .6 * lp, .25 * lp, an); } c.fillStyle = 'rgba(255,255,255,' + easeIn(lp) + ')'; c.fillRect(0, 0, W, H); }
-    // where the cursor is in the editor
-    var cpos = null, kind = 'arrow', press = false, PW = 1 / dp;
-    if (t < 252.6) { var p0 = easeIO(phase(250.8, 252.6)); cpos = [lerp(W * 1.05, P.x + P.w * .06, p0) * PW, lerp(H * .9, P.y + P.h * .1, p0) * PW]; }
-    else if (tip) { cpos = [tip[0] * PW, tip[1] * PW]; kind = 'pen'; }
-    else if (t < 262.5) { var ls = strokes()[strokes().length - 1], e2 = px(ls.pts[ls.pts.length - 1]); cpos = [e2[0] * PW, e2[1] * PW]; kind = 'pen'; }
-    else if (t < 268.2) { var ri = Math.min(PLAN.rooms.length - 1, Math.floor((t - 262.5) / .95)), rm = PLAN.rooms[ri], fr = ((t - 262.5) % .95) / .95, rc = px([rm[0] + rm[2] / 2, rm[1] + rm[3] / 2]); cpos = [rc[0] * PW, rc[1] * PW]; kind = 'fill'; press = fr < .14; if (!flags['fc' + ri]) { flags['fc' + ri] = 1; click(cpos[0], cpos[1]); } }
-    else if (t < 276.6) { var si = Math.min(PLAN.stamps.length - 1, Math.floor((t - 267.6) / stepT)), sp = PLAN.stamps[si], fr2 = ((t - 267.6) - si * stepT) / stepT, dst = px([sp[1], sp[2]]), src = [W - 160 * dp, 420 * dp], mvp = easeIO(cl(fr2 / .62, 0, 1)); if (W * PW < 900) src = [W - 40 * dp, H * .5]; cpos = [lerp(src[0], dst[0], mvp) * PW, lerp(src[1], dst[1], mvp) * PW]; kind = 'hand'; press = fr2 < .64; }
-    else if (t < 281.5) { cpos = [(P.x + P.w / 2 + 240 * dp) * PW, (P.y + P.h * .47) * PW]; kind = 'beam'; }
-    else if (t < 285.8) { var pb = ui.ed.querySelector('.pub').getBoundingClientRect(), mp = easeIO(phase(281.5, 283.1)); cpos = [lerp((P.x + P.w / 2 + 240 * dp) * PW, pb.left + pb.width / 2, mp), lerp((P.y + P.h * .47) * PW, pb.top + pb.height / 2, mp)]; kind = mp > .9 ? 'hand' : 'arrow'; press = win(A.PUBLISH, A.PUBLISH + .18); }
-    if (cpos && t < A.LIGHT + 2) setCursor(cpos[0], cpos[1], kind, press); else ui.cur.style.display = 'none';
+    if (t > 285.6 && !flags.conf) { flags.conf = 1; for (var j = 0; j < 180; j++) emit({ x: P.x + P.w / 2, y: P.y + P.h / 2, vx: rnd(-1, 1) * 900 * dp, vy: rnd(-1.2, .2) * 700 * dp, g: 900 * dp, drag: .8, life: rnd(1.4, 2.4), l0: 2.4, r: rnd(6, 12) * dp, grow: 0, tex: 'spark_05', col: pick([PINK, GOLD, CYAN, '#2bd576', VIO]), rot: 0, vr: 0 }); }
+    if (t > A.LIGHT + .4) { var lp2 = phase(A.LIGHT + .4, A.GO - 2), ctr = pr([.5, .55]); for (var r2 = 0; r2 < 18; r2++) { var an = r2 / 18 * TAU + t * .2; sprite(c, 'light_03', [CYAN, GOLD, VIO][r2 % 3], ctr[0], ctr[1], Math.hypot(W, H) * .6 * lp2, .25 * lp2, an); } c.fillStyle = 'rgba(255,255,255,' + easeIn(lp2) + ')'; c.fillRect(0, 0, W, H); }
+    // the Architect's glove: holding the pen, the bucket, the games, then pressing Publish
+    ui.cur.style.display = 'none'; if (t > A.LIGHT + 1.5) return;
+    var gp = null, pose = 'fist', carry = null, tool = null, GS = 2.1 * dp;
+    if (t < 253.2) { var p0 = easeIO(phase(250.6, 253.2)); gp = [lerp(W * 1.1, P.x + P.w * .06, p0), lerp(H * .95, P.y + P.h * .1, p0)]; tool = 'pen'; }
+    else if (t < 256.4) { var sk = null; strokes().forEach(function (s) { var p = phase(s.s0, s.s1); if (p > 0 && p < 1) sk = pr(strokePoint(s, p)); }); gp = sk || pr(PLAN.outer[0]); tool = 'pencil'; }
+    else if (tip) { gp = tip; tool = 'pen'; }
+    else if (t < 262.5) { var ls = strokes()[strokes().length - 1]; gp = pr(ls.pts[ls.pts.length - 1]); tool = 'pen'; }
+    else if (t < 268.2) { var ri = Math.min(PLAN.rooms.length - 1, Math.floor((t - 262.5) / .95)), rm = PLAN.rooms[ri], fr = ((t - 262.5) % .95) / .95; gp = pr([rm[0] + rm[2] / 2, rm[1] + rm[3] / 2]); gp[1] -= (fr < .15 ? 0 : 14 * dp); tool = 'bucket'; if (!flags['fc' + ri]) { flags['fc' + ri] = 1; click(gp[0] / dp, gp[1] / dp); } }
+    else if (t < 276.6) { var si = Math.min(PLAN.stamps.length - 1, Math.floor((t - 267.6) / stepT)), sp = PLAN.stamps[si], fr2 = ((t - 267.6) - si * stepT) / stepT, dst = pr([sp[1], sp[2]]), src = W / dp < 900 ? [W - 40 * dp, H * .5] : [W - 160 * dp, 420 * dp], mvp = easeIO(cl(fr2 / .62, 0, 1)); gp = [lerp(src[0], dst[0], mvp), lerp(src[1], dst[1], mvp) - (1 - mvp) * 0 - 150 * dp * (mvp > .99 ? 0 : 1) * Math.sin(mvp * Math.PI) * .3]; if (fr2 < .62) carry = findObj(sp[0]); pose = fr2 < .62 ? 'fist' : 'open'; }
+    else if (t < 281.5) { var tp2 = pr([.5, .5]); gp = [tp2[0] + 260 * dp * V.z, tp2[1] - 20 * dp + Math.sin(t * 18) * 4 * dp]; pose = 'point'; }
+    else if (t < 286) { var pb = ui.ed.querySelector('.pub').getBoundingClientRect(), mp = easeIO(phase(281.5, 283.1)), from = pr([.5, .5]); gp = [lerp(from[0] + 260 * dp, (pb.left + pb.width / 2) * dp, mp), lerp(from[1], (pb.top + pb.height * .8) * dp, mp) + (win(A.PUBLISH, A.PUBLISH + .2) ? 6 * dp : 0)]; pose = 'point'; }
+    else { var pb2 = ui.ed.querySelector('.pub').getBoundingClientRect(), up2 = easeIn(phase(286, 288)); gp = [(pb2.left + pb2.width / 2) * dp + up2 * 200 * dp, (pb2.top + pb2.height * .8) * dp - up2 * 300 * dp]; pose = 'open'; }
+    if (!gp) return;
+    if (carry) { c.save(); c.globalAlpha = .9; var s3 = (P.w / 1500) * .8; c.translate(gp[0], gp[1] + 30 * dp); c.scale(s3, s3); c.translate(-carry.x, -carry.y); api.drawObjAt(c, carry); c.restore(); }
+    if (tool === 'pen' || tool === 'pencil') { c.save(); c.translate(gp[0], gp[1]); c.rotate(-.75); c.fillStyle = tool === 'pen' ? '#1b1636' : '#ffd166'; c.strokeStyle = '#1b1636'; c.lineWidth = 2.5 * dp; rrect(c, 0, -7 * dp, 88 * dp, 14 * dp, 5 * dp); c.fill(); c.stroke(); c.fillStyle = tool === 'pen' ? '#7b5cff' : '#f7c9a0'; c.beginPath(); c.moveTo(0, -7 * dp); c.lineTo(-18 * dp, 0); c.lineTo(0, 7 * dp); c.closePath(); c.fill(); c.stroke(); c.restore(); glove(c, gp[0] + 34 * dp, gp[1] - 30 * dp, GS, .3, 'fist', true); sprite(c, 'flare_01', tool === 'pen' ? VIO : CYAN, gp[0], gp[1], 22 * dp, .8); }
+    else if (tool === 'bucket') { c.save(); c.translate(gp[0] + 26 * dp, gp[1] - 30 * dp); c.rotate(.5); c.fillStyle = '#7ff3ff'; c.strokeStyle = '#1b1636'; c.lineWidth = 3 * dp; c.beginPath(); c.moveTo(-20 * dp, -18 * dp); c.lineTo(20 * dp, -18 * dp); c.lineTo(14 * dp, 20 * dp); c.lineTo(-14 * dp, 20 * dp); c.closePath(); c.fill(); c.stroke(); c.restore(); glove(c, gp[0] + 44 * dp, gp[1] - 54 * dp, GS, .4, 'fist', true); }
+    else glove(c, gp[0] + (pose === 'point' ? -10 * dp : 0), gp[1], GS, pose === 'point' ? -2.2 : .2, pose, pose !== 'point');
   }
   var objCache = {};
   function findObj(type) { if (objCache[type] !== undefined) return objCache[type]; var objs = api.objs(); for (var i = 0; i < objs.length; i++) if (objs[i].type === type && objs[i].y < 2112) return (objCache[type] = objs[i]); return (objCache[type] = null); }
