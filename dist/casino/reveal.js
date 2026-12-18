@@ -156,7 +156,7 @@
   var capTimer = 0;
   function caption(text, who) { clearTimeout(capTimer); ui.cap.classList.remove('on'); capTimer = setTimeout(function () { if (!text) return; ui.cap.innerHTML = (who ? '<b>' + esc(who) + '</b>' : '') + esc(text); ui.cap.classList.add('on'); }, 380); }
   // the casino's own buttons and panels: they stay usable until the vortex swallows them
-  function hudEls() { var keep = document.getElementById('world'); return Array.prototype.filter.call(document.body.children, function (e) { if (ui.mine.indexOf(e) >= 0 || e.tagName === 'SCRIPT' || e.tagName === 'STYLE' || e.tagName === 'CANVAS' || (keep && e.contains(keep))) return false; var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }); }
+  function hudEls() { var keep = document.getElementById('world'); return Array.prototype.filter.call(document.body.children, function (e) { if (ui.mine.indexOf(e) >= 0 || e.tagName === 'SCRIPT' || e.tagName === 'STYLE' || (keep && (e === keep || e.contains(keep))) || (e.tagName === 'CANVAS' && api && e === api.canvas())) return false; var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }); }
   function swallowHud(instant) {
     var tx = CX / (api ? api.dpr() : 1), ty = CY / (api ? api.dpr() : 1);
     hudEls().concat(Array.prototype.slice.call(document.querySelectorAll('.sw-meter,.sw-alert,.sw-stab'))).forEach(function (e, i) {
