@@ -14,6 +14,16 @@
   var C2 = window.C2, M = C2.map, T = M.T, TAU = Math.PI * 2;
   var RV = C2.reveal = { active: false, t: 0 };
   if (!/[?&]reveal=1/.test(location.search)) return;
+  // The Grand Opening prize is paid by the server, once per account (POST /api/casino/reveal-claim).
+  var PREVIEW = /[?&]preview=1/.test(location.search);   // read now: the page drops its query string once the reveal starts
+  function claimPrize() {
+    if (PREVIEW) { if (C2.ui && C2.ui.toast) C2.ui.toast('Preview: the Grand Opening prize is paid to players during the real event.'); return; }
+    fetch('/api/casino/reveal-claim', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok && d.won) { if (C2.ui && C2.ui.prize) C2.ui.prize({ name: 'The Grand Opening', icon: '🎉', color: '#ffd166' }, d.won); if (C2.ui && C2.ui.setBalance) C2.ui.setBalance(d.coins); }
+      else if (d && d.already) { if (C2.ui && C2.ui.toast) C2.ui.toast('You already got your Grand Opening prize.'); }
+      else if (d && d.message && C2.ui && C2.ui.toast) C2.ui.toast(d.message);
+    }).catch(function () {});
+  }
   var P = 4, pieces = [], byTile = {}, sparks = [], conf = [], rings = [], rockets = [], stars = [], ui = {}, booms = false, look = null, ownerNick = 'The owner', ac = null, master = null;
   var BUILD0 = 3.4, BUILD_END = 13.6, CLAP = 14, DIVE = 15.4, WHITE = 17.2, OUT = 18, END = 32;
   function ease(p) { p = Math.max(0, Math.min(1, p)); return p * p * (3 - 2 * p); }
@@ -83,7 +93,7 @@
     else w.camZoom = 1;
     if (t >= OUT && !booms) boom();
     if (ui.card && t > OUT + 6.2 && !ui.cardOut) { ui.cardOut = true; ui.card.classList.add('out'); setTimeout(function () { ui.card.remove(); }, 900); }
-    if (booms && t > OUT + 6.8 && !ui.prized) { ui.prized = true; if (C2.ui && C2.ui.prize) C2.ui.prize({ name: 'The Grand Opening', icon: '🎉', color: '#ffd166' }, 1000000); }
+    if (booms && t > OUT + 6.8 && !ui.prized) { ui.prized = true; claimPrize(); }
     if (booms && t < OUT + 7 && Math.random() < dt * 4.5) launch();
     for (var i = sparks.length - 1; i >= 0; i--) { var s = sparks[i]; s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= .94; s.vy *= .94; if (s.life <= 0) sparks.splice(i, 1); }
     for (var j = conf.length - 1; j >= 0; j--) { var f = conf[j]; f.life -= dt; f.vz -= 900 * dt; f.z += f.vz * dt; f.x += f.vx * dt; f.y += f.vy * dt; if (f.z < 0) { f.z = 0; f.vz *= -.3; f.vx *= .6; f.vy *= .6; } f.r += f.vr * dt; if (f.life <= 0) conf.splice(j, 1); }

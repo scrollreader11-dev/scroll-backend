@@ -1,3 +1,4 @@
+import { revealRunning, revealClaim } from './casinoreveal.js';
 import { acMove, acMsg, acPendingKick, gameBanned } from './anticheat.js';
 // ============================================================
 // Scrolls Casino — shared 2D world (one floor everyone walks around in).
@@ -111,7 +112,7 @@ setInterval(() => {
 setInterval(() => {
   const now = Date.now();
   // Nobody is removed for standing still while the ADMIN ABUSE show is on: watching it is the point.
-  if (SHOW) { for (const p of players.values()) p.lastAct = now; return; }
+  if (SHOW || revealRunning()) { for (const p of players.values()) p.lastAct = now; return; }
   for (const p of [...players.values()]) {
     if (p.own || now - (p.lastAct || 0) < IDLE_MS) continue;
     send(p.ws, { t: 'error', code: 'idle', msg: 'You were away for a couple of minutes, so you were taken out of the casino. Walk back in whenever you like.' });
@@ -189,6 +190,17 @@ function showStart(me, pot) {
   }, at - Date.now() + ms / SHOW_SPEED)));
   SHOW.timers.push(setTimeout(() => { SHOW = null; }, at - Date.now() + SHOW_LEN / SHOW_SPEED + 2000));
   broadcast({ t: 'show', s: showPub(), now: Date.now() });
+}
+// THE SWITCH: everyone taps to charge the core. The server counts the taps and tells every
+// screen the total (and who tapped, so sparks fly from their avatars) five times a second.
+const SW = { n: 0, at: 0, who: new Set(), timer: null };
+function switchTap(me, now) {
+  if (!revealRunning()) return;
+  const ra = revealClaim().at; if (SW.at !== ra) { SW.at = ra; SW.n = 0; }
+  me.swT = Math.min(8, (me.swT == null ? 8 : me.swT) + (now - (me.swA || now)) / 1000 * 8); me.swA = now;
+  if (me.swT < 1) return; me.swT--;
+  SW.n++; SW.who.add(me.id);
+  if (!SW.timer) SW.timer = setTimeout(() => { SW.timer = null; broadcast({ t: 'rvtaps', n: SW.n, who: [...SW.who].slice(0, 40), on: players.size }); SW.who.clear(); }, 200);
 }
 function vaultOp(me, m, now) {
   if (!me.own) { send(me.ws, { t: 'vdeny' }); return; }
@@ -403,6 +415,7 @@ export function handleWorldUpgrade(req, socket, head) {
         setTimeout(() => { if (players.get(who.id) === who) broadcast({ t: 'emote', id: who.id, e: DRINKS[di], k: 'drink' }); }, wait + DRINK_MS);
         return;
       }
+      if (m.t === 'rvtap') { switchTap(me, now); return; }
       if (m.t === 'v') { vaultOp(me, m, now); return; }
       if (m.t === 'piano') {
         if (now - me.lastEmote < 600) return; me.lastEmote = now;

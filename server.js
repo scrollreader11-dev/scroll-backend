@@ -47,9 +47,9 @@ import { handleAuth, resolveSession, accountByName, roleForName, setRole, revoke
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
 import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost, dcUnmute } from './discord.js';
 await initCasino();
-import { initReveal, revealLive, revealOpen, revealPublic, revealAdmin, initCountdown, countdownPublic, countdownAdmin } from './casinoreveal.js';
-import { worldLook } from './casino.js';
-await initReveal(); await initCountdown();
+import { initReveal, revealLive, revealOpen, revealPublic, revealAdmin, initCountdown, countdownPublic, countdownAdmin, revealClaim } from './casinoreveal.js';
+import { worldLook, setRevealClaim } from './casino.js';
+await initReveal(); await initCountdown(); setRevealClaim(revealClaim);
 
 // Keep the server (and the Wisp proxy tunnels) alive no matter what: a single
 // unhandled error in any request/handler must NOT take the whole process down,

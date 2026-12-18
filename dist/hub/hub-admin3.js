@@ -269,7 +269,7 @@
       });
       if (st.live) sw.disabled = true;
       body.appendChild(h('div', { class: 'hint', style: 'padding:12px 14px;border-radius:14px;background:rgba(255,180,40,.12);border:1px solid rgba(255,180,40,.4);margin-bottom:12px', text: 'Heads up: the new casino\'s own game panels are still being built. Until they are, players in the new casino use the Classic button to play the old games. You can bring the old casino back any time with Reset.' }));
-      body.appendChild(card('New Casino Reveal', 'Pick a time, then flip the switch. Players in the old casino see a countdown, then the casino rips apart, the new one falls into place with them still inside, a flash of white, and the new casino is open.', h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, [
+      body.appendChild(card('New Casino Reveal', 'Pick a time, then flip the switch. Everyone in the old casino watches THE SWITCH together: a five minute live event that ends with the new casino open.', h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, [
         status,
         h('label', { class: 'field' }, [h('span', { text: 'When it happens (your time). Leave it in the past to start right away.' }), at]),
         sw,
@@ -281,10 +281,18 @@
       ])));
       if (owner) body.appendChild(countdownCard());
       body.appendChild(card('What players see', null, h('ol', { style: 'margin:0;padding-left:20px;line-height:1.7' }, [
-        h('li', { text: 'Up to an hour before: a glass countdown pill in the old casino.' }),
-        h('li', { text: 'At the time: the building shakes, alarms flicker and dust falls.' }),
-        h('li', { text: 'The floor rips out piece by piece and flies away while everyone is still standing there.' }),
-        h('li', { text: 'A white light floods the screen, the new casino falls into place piece by piece, then the camera dives into the light and back out: boom, the new casino is open.' })
+        h('li', { text: 'Up to an hour before: a glass countdown pill in the old casino. Tell people to be in the casino on time; anyone who joins late drops in wherever the show has got to.' }),
+        h('li', { text: '0:00 Signal: the power fails, alarms, the title THE SWITCH.' }),
+        h('li', { text: '0:25 The Core: the floor cracks open and the Casino Core rises out of it.' }),
+        h('li', { text: '1:10 Charge it: everyone taps, clicks or presses Space to charge the core together. The server counts every player\'s taps live.' }),
+        h('li', { text: '1:50 The Architect: a giant copy of you comes down a beam of light and projects the new casino\'s blueprints.' }),
+        h('li', { text: '2:20 Overload: the core cracks, stability drops to 0%, 3, 2, 1.' }),
+        h('li', { text: '2:40 Detonation: the blast throws everyone into the air, time freezes, and the explosion runs backwards into a vortex.' }),
+        h('li', { text: '2:55 The Pull: the vortex eats the casino piece by piece, then the buttons on screen, then the players.' }),
+        h('li', { text: '3:35 The Void: everyone flies together through hyperspace past pieces of the old casino.' }),
+        h('li', { text: '4:15 Singularity: black, one point of light, silence.' }),
+        h('li', { text: '4:40 The Switch: it opens into white light, then the new casino builds itself around everyone, and each player gets 1,000,000 Scrolls (once per account).' }),
+        h('li', { text: 'The whole thing has its own soundtrack, and nobody is removed for standing still while it plays.' })
       ])));
     }
 

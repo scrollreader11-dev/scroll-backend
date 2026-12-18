@@ -6,17 +6,23 @@
 import { kvGet, kvSet } from './casino.js';
 
 const KEY = 'sh:creveal';
-const REVEAL_MS = 30000;   // the reveal takes about this long on the old casino + new casino pages
+const REVEAL_MS = 320000;  // THE SWITCH: 5 minutes in the old casino, then about 20 seconds landing in the new one
+export const SWITCH_LEN = 300000;   // the part that plays in the old casino
+export const GRAND_PRIZE = 1000000; // paid once per account by /api/casino/reveal-claim
 let st = { armed: false, at: 0, live: false, by: '' };
 
 export async function initReveal() { try { const v = await kvGet(KEY); if (v && typeof v === 'object') st = { ...st, ...v }; } catch (e) {} }
 function save() { kvSet(KEY, st).catch(() => {}); }
 function tickLive() { if (st.armed && !st.live && st.at && Date.now() >= st.at + REVEAL_MS) { st.live = true; save(); } }
 
+// True while the switch event is playing in the old casino (a little either side).
+export function revealRunning() { return !!(st.armed && !st.live && st.at && Date.now() >= st.at - 10000 && Date.now() <= st.at + REVEAL_MS + 5000); }
+// The Grand Opening prize can be claimed from the end of the event until 30 minutes after it.
+export function revealClaim() { tickLive(); const open = !!(st.armed && st.at && Date.now() >= st.at + SWITCH_LEN - 30000 && Date.now() <= st.at + REVEAL_MS + 1800000); return { open, at: st.at, amount: GRAND_PRIZE }; }
 export function revealLive() { tickLive(); return !!st.live; }
 // /casino2 is hidden until the reveal is about to start, so nobody finds the new casino early.
 export function revealOpen() { tickLive(); return st.live || (st.armed && st.at && Date.now() >= st.at - 5000); }
-export function revealPublic() { tickLive(); return { ok: true, armed: !!st.armed, at: st.armed ? st.at : 0, live: !!st.live, now: Date.now(), by: st.armed ? st.by : '', look: st.armed ? st.look || null : null }; }
+export function revealPublic() { tickLive(); return { ok: true, armed: !!st.armed, at: st.armed ? st.at : 0, live: !!st.live, len: SWITCH_LEN, now: Date.now(), by: st.armed ? st.by : '', look: st.armed ? st.look || null : null }; }
 
 export function revealAdmin(action, body, who, look) {
   tickLive();

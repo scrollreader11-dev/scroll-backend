@@ -375,6 +375,9 @@ export function grantBoss(cid, boss) {
   return { ok: true, first, won, coins: p.coins };
 }
 export function bossQuests(cid) { const p = cid && profileOf(cid); const q = (p && p.quests) || {}; return { pyramid: !!q.pyramid, glacia: !!q.boss_glacia, gearlord: !!q.boss_gearlord, nulla: !!q.boss_nulla }; }
+// THE SWITCH grand opening prize: server.js tells us whether the claim window is open.
+let revealClaimInfo = null;
+export function setRevealClaim(fn) { revealClaimInfo = fn; }
 export function grantCoins(cid, amount) {
   if (!cid) return null;
   const p = profileOf(cid);
@@ -1573,6 +1576,16 @@ export async function handleCasino(url, req, res) {
   try { checkTournamentRollover(); } catch (e) {} // pay out last week if the week just rolled over
   ensureWeek(p);
 
+  if (path === '/api/casino/reveal-claim') {
+    if (req.method !== 'POST') { sendJson(res, 405, { error: 'method' }); return true; }
+    if (!req._auth) { sendJson(res, 200, { error: 'login', message: 'Log in to ScrollHub to get the Grand Opening prize.' }); return true; }
+    const r = revealClaimInfo ? revealClaimInfo() : null;
+    if (!r || !r.open) { sendJson(res, 200, { error: 'closed', message: 'The Grand Opening prize is not open right now.' }); return true; }
+    p.quests = p.quests || {}; const key = 'reveal_' + r.at;
+    if (p.quests[key]) { sendJson(res, 200, { ok: true, already: true, won: 0, coins: p.coins }); return true; }
+    p.quests[key] = Date.now(); p.coins = Math.floor(p.coins + r.amount); if (p.coins > (p.stats.peak || 0)) p.stats.peak = p.coins; save(); flush();
+    sendJson(res, 200, { ok: true, won: r.amount, coins: p.coins }); return true;
+  }
   // Owner rigging (see the Rigging section): re-rolls this round until it fits an active rule.
   if (!req._rigSkip && casino.rigs.length) { const rk = rigKind(path, req.method); if (rk && await rigGate(url, req, res, cid, p, rk)) return true; }
 

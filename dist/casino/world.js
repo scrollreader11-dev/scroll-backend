@@ -1642,6 +1642,7 @@
       case 'show': if (m.now) syncClock(m.now); if (SC.show) SC.show.sync(m.s); break;
       case 'showstop': if (SC.show) SC.show.stop(); break;
       case 'showpay': if (SC.show) SC.show.pay(m.amt, m.act); break;
+      case 'rvtaps': if (SC.reveal && SC.reveal.taps) SC.reveal.taps(m); break;
       case 'vfx': {
         if (m.k === 'vent') { var vw0 = m.id === me.id ? me : players[m.id]; if (vw0) startVent(vw0, m.d === 'out' ? 'out' : 'in'); break; }
         if (m.k === 'hatch') { if (me.y < PUBH) { SC.vfx.add('warp', 0, hatchObj.x, hatchObj.y + 10); if (Math.hypot(me.x - hatchObj.x, me.y - hatchObj.y) < 900) sfx('warp'); } break; }
