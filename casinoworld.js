@@ -110,6 +110,8 @@ setInterval(() => {
 // Away too long (tab hidden, walked off, left it open): remove the avatar so nobody stands there forever.
 setInterval(() => {
   const now = Date.now();
+  // Nobody is removed for standing still while the ADMIN ABUSE show is on: watching it is the point.
+  if (SHOW) { for (const p of players.values()) p.lastAct = now; return; }
   for (const p of [...players.values()]) {
     if (p.own || now - (p.lastAct || 0) < IDLE_MS) continue;
     send(p.ws, { t: 'error', code: 'idle', msg: 'You were away for a couple of minutes, so you were taken out of the casino. Walk back in whenever you like.' });
