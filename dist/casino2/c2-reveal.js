@@ -56,7 +56,13 @@
   function caption(text) { if (!ui.cap) return; ui.cap.style.opacity = '0'; setTimeout(function () { ui.cap.textContent = text; ui.cap.style.opacity = text ? '1' : '0'; }, 300); }
 
   // ---------------------------------------------------------------- soundtrack (made here, no files)
+  // the landing part of THE SWITCH soundtrack (music, narrator, effects), mixed to match this timeline;
+  // if the browser will not play it, the old synthesised score below plays instead
   function music() {
+    var mute = false; try { mute = localStorage.getItem('sh_switch_mute') === '1'; } catch (e) {}
+    try { var a = new Audio('/casino/switch/switch-B.mp3'); a.muted = mute; a.play().then(function () { RV.track = a; }).catch(function () { synth(); }); } catch (e) { synth(); }
+  }
+  function synth() {
     try {
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = new AC(); if (ac.resume) ac.resume();
       var n0 = ac.currentTime; master = ac.createGain(); master.gain.value = .5; master.connect(ac.destination);

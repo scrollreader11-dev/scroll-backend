@@ -1,0 +1,14 @@
+THE SWITCH: what the event uses that was made by other people
+
+Narrator voice
+  Piper text-to-speech (https://github.com/rhasspy/piper), voice "en-us-libritts-high", speaker 90.
+  Voice trained on LibriTTS (http://www.openslr.org/60/), licensed CC BY 4.0.
+
+Sound effects
+  SFX Kit by Wyzowl, from the npm package @fastmotion/sfx. Dedicated to the public domain (CC0 1.0).
+
+Visual effects textures (fx.webp)
+  Particle Pack by Kenney (www.kenney.nl), via https://github.com/calinou/kenney-particle-pack.
+  Public domain (CC0 1.0).
+
+Music: composed and synthesised for ScrollHub.

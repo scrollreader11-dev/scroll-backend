@@ -1,4 +1,5 @@
 import { revealRunning, revealClaim } from './casinoreveal.js';
+import { readFileSync } from 'fs';
 import { acMove, acMsg, acPendingKick, gameBanned } from './anticheat.js';
 // ============================================================
 // Scrolls Casino — shared 2D world (one floor everyone walks around in).
@@ -193,7 +194,7 @@ function showStart(me, pot) {
 }
 // THE SWITCH: everyone taps to charge the core. The server counts the taps and tells every
 // screen the total (and who tapped, so sparks fly from their avatars) five times a second.
-const SW = { n: 0, at: 0, who: new Set(), timer: null };
+const SW = { n: 0, at: 0, who: new Set(), timer: null, planAt: 0, plan: [], taken: new Map(), orbs: 0 };
 function switchTap(me, now) {
   if (!revealRunning()) return;
   const ra = revealClaim().at; if (SW.at !== ra) { SW.at = ra; SW.n = 0; }
@@ -202,6 +203,29 @@ function switchTap(me, now) {
   SW.n++; SW.who.add(me.id);
   if (!SW.timer) SW.timer = setTimeout(() => { SW.timer = null; broadcast({ t: 'rvtaps', n: SW.n, who: [...SW.who].slice(0, 40), on: players.size }); SW.who.clear(); }, 200);
 }
+// THE SWITCH orb hunt. Orbs burst out of the core around the fountain; whoever walks into one first
+// catches it. Every screen builds the same orb schedule from the switch's start time (same seed, same
+// spots), and the server decides who caught each one by checking where that player really is.
+let ORB_SPOTS = [];
+try { ORB_SPOTS = JSON.parse(readFileSync(new URL('./dist/casino/switch-orbs.json', import.meta.url), 'utf8')).spots || []; } catch (e) {}
+export const ORB = { T0: 55.5, T1: 92, N: 150, LIFE: 14, R: 95 };
+function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function orbPlan(at) {
+  if (SW.planAt === at) return SW.plan;
+  const r = mulberry(at % 2147483647), plan = [];
+  for (let i = 0; i < ORB.N && ORB_SPOTS.length; i++) { const sp = ORB_SPOTS[Math.floor(r() * ORB_SPOTS.length)]; plan.push({ t: ORB.T0 + i * (ORB.T1 - ORB.T0) / ORB.N, x: sp[0] + (r() - .5) * 20, y: sp[1] + (r() - .5) * 20 }); }
+  SW.planAt = at; SW.plan = plan; SW.taken = new Map(); SW.orbs = 0; return plan;
+}
+function switchOrb(me, i, now) {
+  if (!revealRunning()) return;
+  const at = revealClaim().at, plan = orbPlan(at), o = plan[i]; if (!o) return;
+  const t = (now - at) / 1000; if (t < o.t - .5 || t > o.t + ORB.LIFE + 1) return;
+  if (SW.taken.has(i)) return;
+  if (Math.hypot((me.x || 0) - o.x, (me.y || 0) - o.y) > ORB.R) return;
+  SW.taken.set(i, me.id); SW.orbs++;
+  broadcast({ t: 'rvorbt', i, by: me.id, n: SW.orbs, on: players.size });
+}
+function switchState() { if (!revealRunning()) return null; orbPlan(revealClaim().at); return { n: SW.orbs, taken: [...SW.taken.keys()], on: players.size }; }
 function vaultOp(me, m, now) {
   if (!me.own) { send(me.ws, { t: 'vdeny' }); return; }
   me.vTok = Math.min(12, me.vTok + (now - me.vAt) / 1000 * 4); me.vAt = now;
@@ -332,7 +356,7 @@ export function handleWorldUpgrade(req, socket, head) {
     players.set(me.id, me);
     lastPos.delete(cid);
     ws.on('pong', () => { me.alive = true; });
-    send(ws, { t: 'welcome', now: Date.now(), you: Object.assign(pub(me), { role: me.role }), vault: me.own ? 1 : 0, npcs: [...npcs.values()].filter((n) => !n.dying).map(npcPub), players: [...players.values()].filter((p) => p !== me && p.cid !== cid && (!p.hidden || me.own)).map(pub), world: { w: WORLD_W, h: WORLD_H }, qc: QUICKCHAT, games: tablesSnapshot(), show: showPub() });
+    send(ws, { t: 'welcome', now: Date.now(), you: Object.assign(pub(me), { role: me.role }), vault: me.own ? 1 : 0, npcs: [...npcs.values()].filter((n) => !n.dying).map(npcPub), players: [...players.values()].filter((p) => p !== me && p.cid !== cid && (!p.hidden || me.own)).map(pub), world: { w: WORLD_W, h: WORLD_H }, qc: QUICKCHAT, games: tablesSnapshot(), show: showPub(), rv: switchState() });
     broadcast({ t: 'join', p: pub(me) }, ws);
     tablesJoin(me);
 
@@ -416,6 +440,7 @@ export function handleWorldUpgrade(req, socket, head) {
         return;
       }
       if (m.t === 'rvtap') { switchTap(me, now); return; }
+      if (m.t === 'rvorb') { switchOrb(me, m.i | 0, now); return; }
       if (m.t === 'v') { vaultOp(me, m, now); return; }
       if (m.t === 'piano') {
         if (now - me.lastEmote < 600) return; me.lastEmote = now;

@@ -1158,12 +1158,15 @@
   // ADMIN ABUSE (show.js) gets the player and the camera shake
   var SHOWAPI = { me: function () { return me; }, shake: function (amt, dur) { if (amt >= shakeAmt || tnow > shakeEnd) { shakeAmt = amt; } shakeEnd = Math.max(shakeEnd, tnow + (dur || .5)); } };
   var REV = {
-    canvas: function () { return cv; }, ctx: function () { return ctx; }, dpr: function () { return DPR; }, zoom: function () { return Z; }, cam: function () { return cam; }, size: function () { return [VW, VH]; }, t: function () { return tnow; }, me: function () { return me; },
-    drawStatic: function (c) {
+    canvas: function () { return cv; }, ctx: function () { return ctx; }, dpr: function () { return DPR; }, zoom: function () { return Z; }, setZoom: function (z) { Z = z; },
+    // THE SWITCH draws real casino props in its editor: any object, at any spot, under the caller's transform
+    drawObjAt: function (c, o) { var saved = ctx; ctx = c; try { drawObj(o); } catch (e) {} finally { ctx = saved; } },
+    objs: function () { return OBJ; }, cam: function () { return cam; }, size: function () { return [VW, VH]; }, t: function () { return tnow; }, me: function () { return me; },
+    drawStatic: function (c, main) {
       var saved = ctx; ctx = c;
       try {
         var k = Z * DPR; ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k); drawTiles();
-        var vx0 = cam.x - 240, vx1 = cam.x + VW / Z + 240, vy0 = cam.y - 60, vy1 = cam.y + VH / Z + 300, i, o, vm = me.y > PUBH, list = [];
+        var vx0 = cam.x - 240, vx1 = cam.x + VW / Z + 240, vy0 = cam.y - 60, vy1 = cam.y + VH / Z + 300, i, o, vm = main ? false : me.y > PUBH, list = [];
         for (i = 0; i < OBJ.length; i++) { o = OBJ[i]; if ((vm ? o.y >= PUBH : o.y < PUBH) && o.layer === 'decal' && o.x > vx0 && o.x < vx1 && o.y > vy0 - o.ext && o.y < vy1 + o.ext) drawObj(o); }
         for (i = 0; i < OBJ.length; i++) { o = OBJ[i]; if ((vm ? o.y >= PUBH : o.y < PUBH) && o.layer === 'wall' && o.x > vx0 && o.x < vx1 && o.y > vy0 && o.y < vy1) drawObj(o); }
         for (i = 0; i < OBJ.length; i++) { o = OBJ[i]; if ((vm ? o.y >= PUBH : o.y < PUBH) && o.layer === 'ent' && o.x > vx0 && o.x < vx1 && o.y > vy0 && o.y < vy1) list.push(o); }
@@ -1586,6 +1589,7 @@
       case 'welcome':
         wsOk = true; fatal = false; $('netState').style.display = 'none'; syncClock(m.now);
         if (m.show && SC.show) SC.show.sync(m.show);
+        if (m.rv && SC.reveal && SC.reveal.welcome) SC.reveal.welcome(m.rv);
         me.id = m.you.id; me.cid = m.you.cid; me.nick = m.you.nick;
         if (!me._placed) { me.x = m.you.x; me.y = m.you.y; me._placed = true; }
         me.look = m.you.look || me.look; me.cos = m.you.cos || me.cos;
@@ -1642,7 +1646,7 @@
       case 'show': if (m.now) syncClock(m.now); if (SC.show) SC.show.sync(m.s); break;
       case 'showstop': if (SC.show) SC.show.stop(); break;
       case 'showpay': if (SC.show) SC.show.pay(m.amt, m.act); break;
-      case 'rvtaps': if (SC.reveal && SC.reveal.taps) SC.reveal.taps(m); break;
+      case 'rvorbt': if (SC.reveal && SC.reveal.orbTaken) SC.reveal.orbTaken(m); break;
       case 'vfx': {
         if (m.k === 'vent') { var vw0 = m.id === me.id ? me : players[m.id]; if (vw0) startVent(vw0, m.d === 'out' ? 'out' : 'in'); break; }
         if (m.k === 'hatch') { if (me.y < PUBH) { SC.vfx.add('warp', 0, hatchObj.x, hatchObj.y + 10); if (Math.hypot(me.x - hatchObj.x, me.y - hatchObj.y) < 900) sfx('warp'); } break; }
