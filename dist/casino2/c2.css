@@ -166,3 +166,75 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .c2emo-list button { width: 44px; height: 44px; border-radius: 12px; background: transparent; }
 .c2emo-list button:hover, .c2emo-list button:focus-visible { background: rgba(255, 255, 255, .16); outline: none; }
 @media (max-width: 700px) { .c2online { top: calc(64px + env(safe-area-inset-top, 0px)); } }
+
+/* the game panel: every machine, on the real server games */
+.playpanel { --acc: #ffd166; width: min(720px, 100%); }
+.playpanel header h2 { color: var(--acc); }
+.pdesc { margin: 0 0 12px; color: var(--dim); font-size: 15px; }
+.pstage { min-height: 200px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; padding: 18px; border-radius: 22px; background: radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, var(--acc) 22%, #1b1036), #0f0820); border: 1px solid color-mix(in srgb, var(--acc) 40%, transparent); box-shadow: inset 0 0 40px rgba(0,0,0,.45); }
+.pctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.pctl .btn.big { min-width: 130px; font-size: 18px; }
+.pmsg { min-height: 28px; margin-top: 12px; font-size: 17px; }
+.pmsg.good { color: #8ff0b6; } .pmsg.bad { color: #ff9aa5; }
+.betrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.betrow label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.betin, .optnum input, .mcount select { width: 120px; height: 44px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--edge); background: rgba(255,255,255,.08); color: #fff; font: 600 17px Fredoka, system-ui, sans-serif; }
+.optnum input { width: 86px; }
+.mcount select { width: 80px; }
+.chip, .opt { height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255,255,255,.07); color: #fff; font: 600 15px Fredoka, system-ui, sans-serif; cursor: pointer; }
+.opt.on { background: var(--acc); color: #1b1036; border-color: transparent; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
+.optnum { display: flex; align-items: center; gap: 8px; color: var(--dim); }
+.reels { display: flex; gap: 14px; }
+.reels span { width: 110px; height: 130px; display: grid; place-items: center; font-size: 64px; border-radius: 20px; background: linear-gradient(#fff, #e6e0ff); box-shadow: inset 0 -8px 0 rgba(0,0,0,.12), 0 0 26px color-mix(in srgb, var(--acc) 60%, transparent); }
+.reels span.spin { filter: blur(1.5px); transform: translateY(4px); }
+.reels span.land { animation: pland .35s cubic-bezier(.2,1.6,.4,1); }
+@keyframes pland { from { transform: translateY(-14px) scale(1.08); } }
+.rball { width: 130px; height: 130px; border-radius: 50%; display: grid; place-items: center; font: 700 54px Fredoka, system-ui; background: #333; border: 6px solid #ffd166; }
+.rball.red { background: #d62839; } .rball.black { background: #1b1b24; } .rball.green { background: #1f9e5a; } .rball.land { animation: pland .4s; }
+.wstrip { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; width: 100%; }
+.wstrip span { height: 54px; display: grid; place-items: center; border-radius: 12px; background: rgba(255,255,255,.08); font-weight: 700; }
+.wstrip span.on { background: var(--acc); color: #1b1036; transform: scale(1.08); box-shadow: 0 0 18px var(--acc); }
+.pcanvas { width: 100%; max-width: 640px; height: auto; }
+.dbig { font: 700 84px Fredoka, system-ui; letter-spacing: .02em; }
+.dbig.good { color: #8ff0b6; } .dbig.bad { color: #ff9aa5; }
+.dctl { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.dctl input[type=range] { width: 100%; accent-color: var(--acc); }
+.dinfo { color: var(--dim); }
+.pcoin { width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; text-align: center; padding: 10px; font: 700 22px Fredoka, system-ui; color: #3a2400; background: radial-gradient(circle at 35% 30%, #fff6c4, #ffc93c 50%, #b8822a); box-shadow: 0 0 30px rgba(255,209,102,.5); }
+.pcoin.flip { animation: pflip .9s linear; } .pcoin.bad { filter: grayscale(.6); }
+@keyframes pflip { 50% { transform: rotateY(900deg) translateY(-40px); } 100% { transform: rotateY(1800deg); } }
+.crash { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.crash .ci { font-size: 74px; transition: transform .1s linear; }
+.crash .cm { font: 700 56px Fredoka, system-ui; color: var(--acc); }
+.mgrid { display: grid; grid-template-columns: repeat(5, 62px); gap: 8px; }
+.mcell { width: 62px; height: 62px; border-radius: 14px; border: 0; background: linear-gradient(#3a2a6a, #261a4a); font-size: 30px; cursor: pointer; box-shadow: inset 0 -4px 0 rgba(0,0,0,.25); }
+.mcell:hover { filter: brightness(1.25); }
+.mcell.safe { background: linear-gradient(#8ff0b6, #2bd576); animation: pland .3s; }
+.mcell.bomb { background: rgba(255,77,109,.25); } .mcell.boom { background: #ff4d6d; animation: pland .3s; }
+.cardtable { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.cardtable .row { display: flex; gap: 8px; min-height: 104px; flex-wrap: wrap; justify-content: center; }
+.cardtable .who { color: var(--dim); font-weight: 600; }
+.cardtable .hm { font: 700 34px Fredoka, system-ui; color: var(--acc); }
+.pcard { width: 70px; height: 100px; border-radius: 12px; background: #fff; color: #1b1636; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(0,0,0,.35); animation: pland .3s; }
+.pcard b { font: 700 28px Fredoka, system-ui; } .pcard i { font-style: normal; font-size: 26px; }
+.pcard.red { color: #d62839; }
+.pcard.back { background: repeating-linear-gradient(45deg, var(--acc), var(--acc) 6px, #2a1a52 6px, #2a1a52 12px); }
+.hold { border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; color: var(--acc); font: 700 12px Fredoka, system-ui; }
+.hold.on .pcard { transform: translateY(-10px); box-shadow: 0 0 0 3px var(--acc), 0 10px 20px rgba(0,0,0,.4); }
+.hold small { height: 14px; }
+.kgrid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; width: 100%; }
+.kcell { height: 42px; border-radius: 10px; border: 0; background: rgba(255,255,255,.08); color: #fff; font: 600 16px Fredoka, system-ui; cursor: pointer; }
+.kcell.pick { background: var(--acc); color: #1b1036; } .kcell.drawn { box-shadow: inset 0 0 0 3px #fff; } .kcell.hit { background: #2bd576; color: #00230f; animation: pland .3s; }
+.sgrid { display: grid; grid-template-columns: repeat(3, 90px); gap: 10px; }
+.scell { height: 90px; border-radius: 16px; display: grid; place-items: center; font-size: 40px; background: linear-gradient(135deg, #c9c4d9, #8d86a6); color: #3a3450; }
+.scell.open { background: #fff; animation: pland .3s; } .scell.win { background: #ffe08a; box-shadow: 0 0 20px var(--acc); }
+.cups { display: flex; gap: 28px; } .cups button { font-size: 70px; background: none; border: 0; cursor: pointer; transition: transform .2s; }
+.cups button:hover { transform: translateY(-8px); } .cups.shuffle button { animation: pshuf .35s infinite alternate; } .cups button.picked { filter: drop-shadow(0 0 12px var(--acc)); }
+@keyframes pshuf { to { transform: translateX(18px); } }
+.goal { position: relative; width: min(460px, 100%); height: 180px; border: 6px solid #fff; border-bottom: 0; border-radius: 8px 8px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); background: repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 10px, transparent 10px 20px); }
+.goal button { background: none; border: 0; font-size: 40px; color: rgba(255,255,255,.6); cursor: pointer; }
+.goal button:hover, .goal button.aim { color: var(--acc); background: rgba(255,255,255,.06); }
+.goal .keeper { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); font-size: 64px; transition: left .4s cubic-bezier(.3,1.4,.5,1); pointer-events: none; }
+@media (max-width: 600px) { .reels span { width: 80px; height: 100px; font-size: 46px; } .mgrid { grid-template-columns: repeat(5, 52px); } .mcell { width: 52px; height: 52px; } .wstrip { grid-template-columns: repeat(5, 1fr); } .kgrid { grid-template-columns: repeat(8, 1fr); } }
+.playpanel [hidden] { display: none !important; }

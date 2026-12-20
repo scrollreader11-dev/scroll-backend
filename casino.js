@@ -1955,6 +1955,19 @@ export async function handleCasino(url, req, res) {
     sendJson(res, 200, { busted: false, mult: effective, crashPoint: g.crashPoint, payout, win: payout - g.bet, profile: publicProfile(cid) }); return true;
   }
   // Reveal the bust point so the client can stop the rocket when a player sits idle.
+  // The browser asks a few times a second whether the rocket has blown up yet (it is never told the crash point).
+  if (path === '/api/casino/crash/state' && req.method === 'POST') {
+    const g = crash[cid];
+    if (!g) return (sendJson(res, 200, { error: 'no-game' }), true);
+    if (g.done) return (sendJson(res, 200, { done: true, crashPoint: g.crashPoint, profile: publicProfile(cid) }), true);
+    const m = crashMultAt(Date.now() - g.startTime), capAt = crashCapAt(g);
+    if (capAt < g.crashPoint && m >= capAt) {   // passed the win cap before it crashed: paid at the cap
+      g.done = true; const payout = capWin(g.bet * capAt); p.coins += payout; recordPlay(p, g.bet, payout); save();
+      return (sendJson(res, 200, { done: true, busted: false, capped: true, mult: capAt, crashPoint: g.crashPoint, payout, win: payout - g.bet, profile: publicProfile(cid) }), true);
+    }
+    if (m >= g.crashPoint) { g.done = true; recordPlay(p, g.bet, 0); save(); return (sendJson(res, 200, { done: true, busted: true, crashPoint: g.crashPoint, profile: publicProfile(cid) }), true); }
+    return (sendJson(res, 200, { done: false, mult: m }), true);
+  }
   if (path === '/api/casino/crash/bust' && req.method === 'POST') {
     const g = crash[cid];
     if (!g) return (sendJson(res, 200, { error: 'no-game' }), true);

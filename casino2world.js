@@ -33,6 +33,10 @@ export function world2Kick(cid, ms) {
   if (!cid) return; kickBlock.set(cid, Date.now() + (ms || 60000));
   for (const p of [...players.values()]) if (p.cid === cid) { send(p.ws, { t: 'error', code: 'kicked', msg: 'You were removed from the casino.' }); try { p.ws.close(4003); } catch (e) {} removePlayer(p); }
 }
+// every finished casino play (from casino.js through casinoworld.js): if that player is on the 2.0 floor, everyone there sees it
+export function world2PlayHook(prof, bet, payout) {
+  for (const p of players.values()) if (worldProfile(p.cid) === prof) { world2Pop(p.cid, payout - bet, p.busy); return; }
+}
 // a finished game in the new casino: show the result over the player for everyone nearby
 export function world2Pop(cid, net, game) {
   for (const p of players.values()) if (p.cid === cid) {

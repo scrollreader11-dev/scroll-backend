@@ -1,6 +1,7 @@
 import { revealRunning, revealClaim } from './casinoreveal.js';
 import { readFileSync } from 'fs';
 import { acMove, acMsg, acPendingKick, gameBanned } from './anticheat.js';
+import { world2PlayHook } from './casino2world.js';
 // ============================================================
 // Scrolls Casino — shared 2D world (one floor everyone walks around in).
 // Positions, character looks, emotes, quick-chat, "playing X" status, win
@@ -77,6 +78,7 @@ initTables({ broadcast, sendTo: (pl, o) => send(pl.ws, o), players });
 
 // Every finished casino play: pop a number over the player, and announce big wins.
 setPlayHook((prof, bet, payout) => {
+  try { world2PlayHook(prof, bet, payout); } catch (e) {}
   let pl = null;
   for (const p of players.values()) if (worldProfile(p.cid) === prof) { pl = p; break; }
   if (!pl) return;
