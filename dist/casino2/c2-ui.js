@@ -13,10 +13,10 @@
     root = el('div', 'c2ui', null, document.body);
     hud = el('div', 'hud', '<div class="wallet lg"><svg class="scrollico" viewBox="0 0 40 32" aria-hidden="true"><path d="M8 6h24a4 4 0 0 1 0 8h-2v10a4 4 0 0 1-4 4H8a4 4 0 0 1 0-8h2V10" fill="#f6e3b4" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M8 6a4 4 0 0 0 0 8h2" fill="#e8c983" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M26 28a4 4 0 0 0 0-8H8" fill="none" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M14 12h12M14 16h10" stroke="#c49a4a" stroke-width="2" stroke-linecap="round"/><circle cx="30" cy="10" r="2.4" fill="#e63946" stroke="#1b1636" stroke-width="1.6"/></svg><b id="c2bal">0</b><small>Scrolls</small></div><div class="zone lg" id="c2zone"></div><div class="loanpill" id="c2loan" hidden></div>', root);
     var bar = el('div', 'bar', null, root);
-    [['map', 'Map', 'M'], ['wardrobe', 'Wardrobe', ''], ['loans', 'Loans', ''], ['classic', 'Classic', ''], ['events', 'Events', '']].forEach(function (b) {
+    [['phone', 'Phone', 'P'], ['map', 'Map', 'M'], ['wardrobe', 'Wardrobe', ''], ['loans', 'Loans', ''], ['events', 'Events', ''], ['classic', 'Classic', '']].forEach(function (b) {
       var x = el('button', 'barbtn lg', '<i class="ic ic-' + b[0] + '"></i><span>' + b[1] + '</span>', bar); x.dataset.k = b[0];
       if (b[0] === 'events') { x.id = 'c2evbtn'; x.hidden = !(W().me && W().me.owner); }
-      x.onclick = function () { if (b[0] === 'classic') { location.href = '/casino/?classic=1'; return; } if (b[0] === 'map') U.toggleMap(); else if (b[0] === 'wardrobe') U.openAct('wardrobe'); else if (b[0] === 'loans') U.openAct('loans'); else U.openAct('events'); };
+      x.onclick = function () { if (b[0] === 'classic') { location.href = '/casino/?classic=1'; return; } if (b[0] === 'events' && !(W().me && W().me.owner)) return; if (C2.phone) C2.phone.toggle(b[0] === 'phone' ? '' : b[0]); };
     });
     toastBox = el('div', 'toasts', null, root);
     prompt = el('button', 'prompt', '', root); prompt.hidden = true; prompt.onclick = function () { W().interact(); };
@@ -82,6 +82,7 @@
     updateInteract(w, n);
     updateBanner(w);
     drawMini();
+    if (C2.phone) C2.phone.tick();
     if (bigmap && !bigmap.hidden) drawBig();
   };
   // ---------------------------------------------------------------- interaction card: a glass card that floats over whatever you can use
@@ -135,6 +136,7 @@
   // ---------------------------------------------------------------- mini-map and big map
   var base = null;
   var ZCOL = { S: '#4b4e5a', R: '#1d1e23', A: '#2b2c32', P: '#6d4527', T: '#3a2a5a', V: '#5b3a85', X: '#8a6a20', H: '#1b3380', M: '#8a1d33', G: '#3a1450', L: '#cfc4ab', C: '#c99a63', Q: '#5b5e66', F: '#7a5232', O: '#3d4a3a' };
+  U.mapBase = function () { return base; }; U.ZCOL = ZCOL;
   function buildMiniBase() {
     base = document.createElement('canvas'); base.width = M.COLS * 4; base.height = M.ROWS * 4; var b = base.getContext('2d');
     for (var y = 0; y < M.ROWS; y++) for (var x = 0; x < M.COLS; x++) { var ch = M.G[y][x]; b.fillStyle = ch === '#' ? '#0d0b14' : ZCOL[ch] || '#333'; b.fillRect(x * 4, y * 4, 4, 4); }
@@ -152,6 +154,7 @@
     mc.restore();
   }
   U.toggleMap = function () {
+    if (C2.phone) return C2.phone.toggle('map');
     if (!bigmap) {
       bigmap = el('div', 'panelwrap mapwrap', '<div class="panel lg mappanel"><header><h2>Casino map</h2><button class="x" aria-label="Close">×</button></header><canvas width="960" height="800"></canvas><div class="legend"></div></div>', root);
       bigmap.querySelector('.x').onclick = function () { U.toggleMap(); };
@@ -182,7 +185,7 @@
     stack.push(api); W().paused = true; W().keys = {};
     return api;
   };
-  U.closeTop = function () { if (bigmap && !bigmap.hidden) return U.toggleMap(); var p = stack[stack.length - 1]; if (p) p.close(); };
+  U.closeTop = function () { if (C2.phone && C2.phone.isOpen && !stack.length) return C2.phone.close(); if (bigmap && !bigmap.hidden) return U.toggleMap(); var p = stack[stack.length - 1]; if (p) p.close(); };
   U.openGame = function (id, prop) { if (C2.play && C2.play.open) return C2.play.open(id, prop); U.toast('This game opens soon. Tap Classic (top right) to play in the classic casino.'); };
   U.openAct = function (act, prop) {
     var h = U.acts[act]; if (h) return h(prop);

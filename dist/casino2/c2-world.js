@@ -53,6 +53,7 @@
       if (e.key === 'e' || e.key === 'E' || (e.key === 'Enter' && W.near)) { if (!W.paused) W.interact(); }
       if (e.key === 'Escape' && C2.ui) C2.ui.closeTop();
       if ((e.key === 'm' || e.key === 'M') && C2.ui && !W.paused) C2.ui.toggleMap();
+      if ((e.key === 'p' || e.key === 'P') && C2.phone && !W.paused) C2.phone.toggle();
     });
     addEventListener('keyup', function (e) { W.keys[e.key.toLowerCase()] = false; });
     addEventListener('blur', function () { W.keys = {}; });

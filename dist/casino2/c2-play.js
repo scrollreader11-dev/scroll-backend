@@ -49,7 +49,7 @@
     var g = C2.GAMES[id], s = SKIN[id]; if (!g || !s) { U().toast('This one is being set up. Try another machine.'); return; }
     var pn = U().panel(g.icon + ' ' + g.name, 'playpanel', { sub: g.where + (g.vip ? ' · VIP' : '') });
     pn.el.style.setProperty('--acc', g.color || '#ffd166');
-    var body = pn.body; h('p', 'pdesc', esc((s[1] && s[1].label) || (NATIVE[id] ? g.desc : EDESC[s[0]] || g.desc)), body);
+    var body = pn.body; h('div', 'psign', '<span>' + esc(g.name) + '</span>', body); h('p', 'pdesc', esc((s[1] && s[1].label) || (NATIVE[id] ? g.desc : EDESC[s[0]] || g.desc)), body);
     var stage = h('div', 'pstage', null, body), ctl = h('div', 'pctl', null, body), msg = h('div', 'pmsg', '&nbsp;', body);
     cur = { id: id, g: g, opt: s[1] || {}, panel: pn, stage: stage, ctl: ctl, msg: msg, busy: false, timers: [] };
     var me = cur; pn.onclose = function () { me.closed = true; me.timers.forEach(clearInterval); if (cur === me) cur = null; if (C2.net) C2.net.busy(''); };
@@ -73,9 +73,16 @@
   function profile(d) { if (d && d.profile && d.profile.coins != null && U()) U().setBalance(d.profile.coins); }
   function result(G, d, extra) {
     profile(d); if (d.bet == null) d.bet = G.stake || 0; var net = d.win != null ? d.win : (d.payout || 0) - (d.bet || 0);
-    if (net > 0) { say(G, (extra ? extra + ' · ' : '') + 'You won <b>+' + fmt(net) + '</b> Scrolls', 'good'); U().win(d.payout || net, d.mult || (d.bet ? d.payout / d.bet : 0)); }
+    if (net > 0) { say(G, (extra ? extra + ' · ' : '') + 'You won <b>+' + fmt(net) + '</b> Scrolls', 'good'); U().win(d.payout || net, d.mult || (d.bet ? d.payout / d.bet : 0)); banner(G, net, d.bet ? (d.payout || 0) / d.bet : 1); }
     else if (net === 0 && d.payout) say(G, (extra ? extra + ' · ' : '') + 'Push. Your bet is back.', '');
     else say(G, (extra ? extra + ' · ' : '') + 'No win this time. <b>−' + fmt(d.bet || 0) + '</b>', 'bad');
+  }
+  // the win banner: WIN, BIG WIN at 5x, MEGA WIN at 20x, with a shower of coins
+  function banner(G, net, mult) {
+    var old = G.stage.querySelector('.pwin'); if (old) old.remove();
+    var tier = mult >= 20 ? 'MEGA WIN' : mult >= 5 ? 'BIG WIN' : 'WIN', b = h('div', 'pwin ' + (mult >= 20 ? 'mega' : mult >= 5 ? 'big' : ''), '<b>' + tier + '</b><span>+' + fmt(net) + '</span>', G.stage), coins = mult >= 5 ? 26 : 12;
+    for (var i = 0; i < coins; i++) { var c = h('i', null, '🪙', b); c.style.left = (5 + Math.random() * 90) + '%'; c.style.animationDelay = (Math.random() * .5) + 's'; c.style.animationDuration = (1 + Math.random() * .8) + 's'; }
+    setTimeout(function () { b.classList.add('out'); setTimeout(function () { b.remove(); }, 400); }, mult >= 5 ? 2600 : 1600);
   }
   function fail(G, d) { profile(d); say(G, esc(errText(d)), 'bad'); G.busy = false; }
   function play(G, path, body, then) {

@@ -1790,6 +1790,41 @@ export async function handleCasino(url, req, res) {
     p.coins -= cost; p.inventory.push(it.id); save(); flush();
     sendJson(res, 200, { ok: true, profile: publicProfile(cid) }); return true;
   }
+  // ---- Sal's loans (casino 2.0). Borrow Scrolls now, pay back more before the timer runs out.
+  // Late: every 10 minutes adds 10% (up to 10 times), and Sal's collectors take what you have when they catch you.
+  if (path === '/api/casino/loan' && req.method === 'POST') {
+    const body = await readBody(req), act = String(body.action || 'state'), now = Date.now();
+    const OFFERS = [{ id: 'small', amount: 10000, rate: 0.2, mins: 20 }, { id: 'mid', amount: 50000, rate: 0.25, mins: 20 }, { id: 'big', amount: 250000, rate: 0.3, mins: 30 }];
+    const day = new Date().toISOString().slice(0, 10);
+    if (!p.loanDay || p.loanDay.d !== day) p.loanDay = { d: day, n: 0 };
+    let L = p.loan && p.loan.owed > 0 ? p.loan : null;
+    if (L && now > L.due) { const steps = Math.min(10, Math.floor((now - L.due) / 600000) + 1); while ((L.feeSteps | 0) < steps) { L.owed = Math.ceil(L.owed * 1.1); L.feeSteps = (L.feeSteps | 0) + 1; } }
+    const view = (extra) => { const l = p.loan && p.loan.owed > 0 ? p.loan : null; return { ok: true, ...(extra || {}), loan: l ? { owed: l.owed, due: l.due, taken: l.taken, principal: l.principal, late: now > l.due } : null, offers: OFFERS, left: Math.max(0, 3 - p.loanDay.n), now, profile: publicProfile(cid) }; };
+    if (act === 'state') return (sendJson(res, 200, view()), true);
+    if (act === 'take') {
+      if (L) return (sendJson(res, 200, { ...view(), error: 'have-loan', message: 'Pay back the loan you have first.' }), true);
+      if (p.loanDay.n >= 3) return (sendJson(res, 200, { ...view(), error: 'limit', message: 'Sal only lends three times a day.' }), true);
+      const o = OFFERS.find((x) => x.id === body.offer); if (!o) return (sendJson(res, 200, { error: 'bad-offer' }), true);
+      p.coins += o.amount; p.loanDay.n++;
+      p.loan = { principal: o.amount, owed: Math.ceil(o.amount * (1 + o.rate)), taken: now, due: now + o.mins * 60000, feeSteps: 0 };
+      save(); return (sendJson(res, 200, view({ took: o.amount })), true);
+    }
+    if (act === 'repay') {
+      if (!L) return (sendJson(res, 200, { ...view(), error: 'no-loan', message: 'You do not owe Sal anything.' }), true);
+      let amt = Math.floor(Number(body.amount) || L.owed); amt = Math.min(amt, L.owed, p.coins);
+      if (amt < 1) return (sendJson(res, 200, { ...view(), error: 'broke' }), true);
+      p.coins -= amt; L.owed -= amt; if (L.owed <= 0) p.loan = null; save();
+      return (sendJson(res, 200, view({ paid: amt })), true);
+    }
+    if (act === 'collect') {   // a collector caught you: only when the loan is late, at most once every 8 seconds
+      if (!L || now <= L.due) return (sendJson(res, 200, view({ took: 0 })), true);
+      if (now - (L.lastCollect || 0) < 8000) return (sendJson(res, 200, view({ took: 0 })), true);
+      const take = Math.min(p.coins, L.owed); L.lastCollect = now;
+      if (take > 0) { p.coins -= take; L.owed -= take; if (L.owed <= 0) p.loan = null; save(); }
+      return (sendJson(res, 200, view({ took: take })), true);
+    }
+    return (sendJson(res, 200, { error: 'bad-action' }), true);
+  }
   if (path === '/api/casino/equip' && req.method === 'POST') {
     const body = await readBody(req); const id = String(body.itemId || '');
     if (id === 'none-tag') { p.tag = ''; save(); return (sendJson(res, 200, { ok: true, profile: publicProfile(cid) }), true); }
