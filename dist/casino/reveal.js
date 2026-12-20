@@ -27,7 +27,7 @@
   var TAU = Math.PI * 2, skew = 0, armedAt = 0, started = false, LEN = 300, OWNER = { by: '', look: null };
   var BASE = '/casino/switch/', EC = { x: 1440, y: 1060 };   // the fountain in the middle of the main hall
   var A = { SIGNAL: 0, CORE: 20, ORBS: 55, CHARGED: 93, ARCH: 95, LAND: 99, ADMIN: 115, CURSOR: 121, MENU: 128, CONFIRM: 134, DELETE: 139.5, GLITCH: 146, BSOD: 150, RESTART: 161.8, BOOM: 170, FREEZE: 172.5, PULL: 177, VOID: 207, SING: 237, EDITOR: 250, PUBLISH: 283.3, LIGHT: 288, GO: 296 };
-  var LINES = [[1.4, "Attention, everyone in the Scrolls Casino!", 3.13], [5.4, "Stay where you are. Something is moving under the floor.", 3.89], [23.5, "That is the Casino Core. It has powered this place since day one.", 5.05], [43.5, "And right now? It is running out of power.", 2.93], [49.6, "It needs every single one of you.", 2.22], [56.2, "Catch the orbs! Run right into them! Charge the core!", 3.71], [73.5, "Keep going! Every orb counts!", 2.23], [86.5, "Almost there. Almost there!", 2.13], [95.2, "Wait. Something is coming down that beam.", 3.04], [101.8, "It is the Architect.", 2.24], [107.8, "The one who built this casino. And it wants to show us something.", 3.94], [119.2, "Admin mode.", 1.33], [131.2, "Hold on. Is it deleting the casino?!", 3.42], [140.8, "It is actually doing it!", 1.37], [146.6, "Uh oh.", 0.79], [151.6, "That was NOT supposed to happen.", 2.76], [162.9, "The delete failed halfway.", 2.4], [165.5, "It is trying to undo it!", 1.21], [167.0, "It is overloading! Brace yourselves!", 2.44], [173.4, "Wait. It is going backwards!", 2.37], [179.8, "It is pulling everything in!", 1.48], [186.3, "Even the buttons!", 1.1], [193.8, "Hold on to something!", 1.3], [209.2, "Follow the Architect!", 1.26], [221.8, "Stay together!", 1.01], [232.6, "Here it comes!", 0.89], [240.6, "Everything you knew is gone.", 2.9], [245.6, "But the Architect saved one thing. The spark.", 3.36], [251.8, "And from that spark, we build something new.", 3.14], [281.2, "Ready?", 0.72], [286.2, "Welcome to the NEW Scrolls Casino!", 2.95]];   // [time, subtitle, seconds]
+  var LINES = [[1.6, "Attention, everyone in the Scrolls Casino!", 2.83], [5.6, "Stay where you are. Something is moving under the floor.", 3.83], [23.5, "That is the Casino Core. It has powered this place since day one.", 4.9], [43.5, "And right now? It is running out of power.", 2.56], [49.6, "It needs every single one of you.", 2.02], [56.2, "Catch the orbs! Run right into them! Charge the core!", 3.31], [73.5, "Keep going! Every orb counts!", 1.98], [86.5, "Almost there. Almost there!", 2.04], [95.2, "Wait. Something is coming down that beam.", 2.91], [101.8, "It is the Architect.", 1.91], [107.8, "The one who built this casino. And it wants to show us something.", 3.77], [119.2, "Admin mode.", 1.08], [131.2, "Hold on. Is it deleting the casino?!", 2.77], [140.8, "It is actually doing it!", 1.22], [146.6, "Uh oh.", 0.76], [151.6, "That was NOT supposed to happen.", 2.64], [162.9, "The delete failed halfway.", 2.12], [165.5, "It is trying to undo it!", 1.08], [167.0, "It is overloading! Brace yourselves!", 2.18], [173.4, "Wait. It is going backwards!", 2.29], [179.8, "It is pulling everything in!", 1.4], [186.3, "Even the buttons!", 0.94], [193.8, "Hold on to something!", 1.19], [209.2, "Follow the Architect!", 1.17], [221.8, "Stay together!", 0.89], [232.6, "Here it comes!", 0.8], [240.6, "Everything you knew is gone.", 2.65], [245.6, "But the Architect saved one thing. The spark.", 3.25], [251.8, "And from that spark, we build something new.", 2.9], [281.2, "Ready?", 0.62], [286.2, "Welcome to the NEW Scrolls Casino!", 2.76]];
 
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -336,7 +336,14 @@
       '@keyframes swblink{50%{filter:brightness(.55)}}@keyframes swup{from{opacity:0;transform:translate(-50%,40px) scale(.9)}}@keyframes swbob{50%{transform:translateY(-6px)}}',
       '@keyframes swrip{to{width:110px;height:110px;margin:-55px 0 0 -55px;opacity:0;border-width:2px}}@keyframes swpop{from{transform:scale(.6);opacity:0}}@keyframes swpop2{from{transform:translate(-50%,-50%) scale(.7);opacity:0}}',
       '@keyframes swgl{0%{transform:translate(-50%,-50%) translate(6px,-3px);filter:hue-rotate(90deg)}100%{transform:translate(-50%,-50%) translate(-5px,4px);filter:hue-rotate(-60deg) saturate(2)}}',
-      '@keyframes swcrt{0%{transform:scale(1,1);filter:brightness(1)}55%{transform:scale(1,.006);filter:brightness(3)}100%{transform:scale(0,.006);filter:brightness(5)}}'
+      '@keyframes swcrt{0%{transform:scale(1,1);filter:brightness(1)}55%{transform:scale(1,.006);filter:brightness(3)}100%{transform:scale(0,.006);filter:brightness(5)}}',
+      '.sw-pw{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%);z-index:9450;display:none;align-items:center;gap:18px;padding:18px 26px;border-radius:24px;font:700 22px Fredoka,system-ui;animation:swpop2 .35s cubic-bezier(.2,1.4,.4,1)}',
+      '.sw-pw .k{width:96px;height:50px;border-radius:30px;background:#2bd576;box-shadow:0 0 22px rgba(43,213,118,.6);position:relative;transition:background .15s,box-shadow .15s}.sw-pw .k i{position:absolute;top:6px;left:52px;width:38px;height:38px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.4);transition:left .18s cubic-bezier(.3,1.6,.5,1)}.sw-pw.off .k{background:#ff4d6d;box-shadow:0 0 22px rgba(255,77,109,.6)}.sw-pw.off .k i{left:6px}.sw-pw .st{min-width:44px}',
+      '@keyframes swpopc{from{opacity:0;transform:scale(.8)}}',
+      '.sw-ctx{position:fixed;z-index:9455;display:none;min-width:260px;padding:8px;border-radius:18px;transform-origin:0 0;animation:swpopc .22s cubic-bezier(.2,1.4,.4,1)}.sw-ctx div{padding:10px 14px;border-radius:12px;font:600 19px Fredoka,system-ui}.sw-ctx div.hi{background:#7b5cff}.sw-ctx hr{border:0;border-top:1px solid rgba(255,255,255,.2);margin:4px 6px}',
+      '.sw-kbd{position:fixed;z-index:9455;display:none;gap:10px;align-items:center;font:700 26px Fredoka,system-ui;color:#fff;text-shadow:0 2px 8px #000;animation:swpopc .3s cubic-bezier(.2,1.4,.4,1)}.sw-kbd b{display:inline-block;min-width:64px;padding:12px 16px;border-radius:14px;background:linear-gradient(#fff,#d8d2f5);color:#1b1636;text-align:center;text-shadow:none;box-shadow:0 7px 0 #8d83c4,0 12px 24px rgba(0,0,0,.4);transition:transform .08s,box-shadow .08s}.sw-kbd.down b{transform:translateY(6px);box-shadow:0 1px 0 #8d83c4,0 4px 10px rgba(0,0,0,.4)}',
+      '.sw-bt{position:fixed;left:14px;top:50%;transform:translateY(-50%);z-index:9450;display:none;padding:12px;border-radius:24px}.sw-bt .h{font:700 13px Fredoka,system-ui;letter-spacing:.1em;opacity:.7;text-align:center;margin-bottom:8px}.sw-bt .tl{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:16px;font:600 18px Fredoka,system-ui;opacity:.5;transition:all .2s}.sw-bt .tl.on{opacity:1;background:rgba(127,243,255,.18);box-shadow:inset 0 0 0 2px #7ff3ff;transform:scale(1.06)}@media(max-width:700px){.sw-bt .tl span,.sw-bt .h{display:none}}',
+      '.sw-dlg button.go{background:#2bd576;box-shadow:0 0 22px rgba(43,213,118,.6)}.sw-dlg .prog.go i{background:linear-gradient(90deg,#2bd576,#9dffc8);box-shadow:0 0 16px #2bd576}',
     ].join('\n'); document.head.appendChild(st);
   }
   var CURSORS = {
@@ -409,6 +416,103 @@
     var tf = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) scale(' + s.toFixed(3) + ')' + (rot ? ' rotate(' + Math.round(rot) + 'deg)' : ''); if (e._tf !== tf) { e._tf = tf; e.style.transform = tf; }
   }
   function click(x, y) { var r = el('div', 'sw-ripple'); r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.appendChild(r); setTimeout(function () { r.remove(); }, 600); }
+
+  // ================================================================ the mouse: a cocky show-off that runs the whole event
+  // hot spots: where each cursor's tip sits inside its 120px box, so a click lands where it points
+  var HOT = { arrow: [12, 6], hand: [51, 12], pen: [18, 102], fill: [96, 93], beam: [60, 60], busy: [60, 60] };
+  function aim(x, y, kind, press, sc, spin) { var s = (window.innerWidth < 700 ? .7 : 1) * (press ? .86 : 1) * (sc == null ? 1 : sc), h = HOT[kind] || HOT.arrow; setCursor(x - h[0] * s, y - h[1] * s, kind, press, sc, spin); }
+  function tipEl() { if (!ui.tip) { ui.tip = el('div', 'sw-tip sw-glass'); document.body.appendChild(ui.tip); ui.mine.push(ui.tip); } return ui.tip; }
+  function say(html, x, y) { var e = tipEl(); if (!html) { if (e.style.display !== 'none') e.style.display = 'none'; return; } if (e._h !== html) { e._h = html; e.innerHTML = html; } e.style.display = 'block'; e.style.left = Math.round(Math.min(x + 60, window.innerWidth - 260)) + 'px'; e.style.top = Math.round(Math.min(y + 56, window.innerHeight - 70)) + 'px'; }
+  function swag(x, y) { return [x + Math.sin(t * 2.3) * 4, y - Math.abs(Math.sin(t * 8)) * 5]; }
+  function seg(keys) {
+    var a = keys[0], b = keys[keys.length - 1]; for (var i = 0; i < keys.length - 1; i++) if (t >= keys[i][0] && t < keys[i + 1][0]) { a = keys[i]; b = keys[i + 1]; break; }
+    if (t >= b[0]) a = b; if (t < keys[0][0]) b = a; var p = a === b ? 1 : easeIO((t - a[0]) / (b[0] - a[0]));
+    return { x: lerp(a[1], b[1], p), y: lerp(a[2], b[2], p), kind: p < .5 ? a[3] : b[3] };
+  }
+  // the power switch, the right-click menu and the Ctrl+V key
+  function ptrUi() {
+    var dp = api.dpr();
+    if (!ui.pw) {
+      ui.pw = el('div', 'sw-pw sw-glass', '<span>⚡ CASINO POWER</span><div class="k"><i></i></div><b class="st">ON</b>'); ui.ctx = el('div', 'sw-ctx sw-glass', '<div>✂️ Cut</div><div>📋 Copy core energy</div><div>📥 Paste</div><hr><div>🧬 Duplicate</div>'); ui.kbd = el('div', 'sw-kbd', '<b>Ctrl</b>+<b>V</b>');
+      [ui.pw, ui.ctx, ui.kbd].forEach(function (e) { document.body.appendChild(e); ui.mine.push(e); });
+    }
+    state('pw', t < 2.8 ? (t >= .9 ? 'off' : 'on') : win(276.1, 278) ? (t >= 277 ? 'on' : 'off') : '', function (v) { ui.pw.style.display = v ? 'flex' : 'none'; ui.pw.classList.toggle('off', v === 'off'); ui.pw.querySelector('.st').textContent = v === 'off' ? 'OFF' : 'ON'; });
+    state('ctx', win(50.8, 52.2) ? 1 : 0, function (v) { ui.ctx.style.display = v ? 'block' : 'none'; if (v) { ui.ctx.style.left = Math.round(CX / dp + 30 * u / dp + 8) + 'px'; ui.ctx.style.top = Math.round((flags.coreY || CY) / dp + 8) + 'px'; } });
+    if (win(50.8, 52.2)) { var its = ui.ctx.querySelectorAll('div'); Array.prototype.forEach.call(its, function (d, i) { d.classList.toggle('hi', i === 1 && t > 51.35); }); }
+    state('kbd', win(54.2, 56.3) ? 1 : 0, function (v) { ui.kbd.style.display = v ? 'flex' : 'none'; if (v) { ui.kbd.style.left = Math.round(W / dp * .63 - 80) + 'px'; ui.kbd.style.top = Math.round(H / dp * .6 + 96) + 'px'; } });
+    if (win(54.2, 56.3)) ui.kbd.classList.toggle('down', win(55.3, 55.5));
+  }
+  // before admin mode: power off, drag the core up, copy and paste the orbs, drag the Architect down
+  function ptrPre(dp) {
+    var Wc = W / dp, Hc = H / dp;
+    if (t < 2.8) {
+      var kb = ui.pw.querySelector('.k').getBoundingClientRect(), kx = kb.left + kb.width * .5, ky = kb.top + kb.height * .55;
+      var m = seg([[0, Wc * 1.05, Hc * .9, 'arrow'], [.78, kx, ky, 'hand'], [1.9, kx, ky, 'hand'], [2.7, -Wc * .12, Hc * .15, 'arrow']]), x = m.x, y = m.y, spin = 0;
+      if (t < .78) spin = -360 * (1 - easeOut(t / .78)); else if (t < 1.9) { var sw = swag(x, y); x = sw[0]; y = sw[1]; spin = t > 1.1 ? Math.sin(t * 13) * 10 : 0; } else spin = -540 * easeIn(phase(1.9, 2.7));
+      aim(x, y, m.kind, win(.9, 1.02), 1, spin); say(win(1.15, 2.2) ? '😎 <b>lights out.</b>' : '', x, y);
+      once('pwc', .9, function () { click(kx, ky); });
+      return true;
+    }
+    if (win(28.8, 43.3)) {
+      var top = ((flags.coreY || CY) - 52 * u) / dp, cxs = CX / dp + 6, hold = win(30, 41.9);
+      var m2 = seg([[28.8, Wc * 1.06, Hc * .2, 'arrow'], [30, cxs, top, 'hand'], [41.9, cxs, top, 'hand'], [43.2, Wc * .9, -Hc * .2, 'arrow']]), x2 = m2.x, y2 = m2.y, sp2 = 0;
+      if (hold) { x2 = cxs + Math.sin(t * 50) * 2; y2 = top + Math.cos(t * 43) * 2; }
+      if (t < 30) sp2 = 360 * (1 - easeOut(phase(28.8, 30))); if (t > 41.9) sp2 = 420 * easeIn(phase(41.9, 43.2));
+      aim(x2, y2, m2.kind, hold, 1, sp2); say(win(30.4, 33.4) ? '↑ dragging <b>Casino Core</b>' : win(37.5, 40.5) ? '😏 <b>too easy.</b>' : '', x2, y2);
+      once('cg', 30, function () { click(x2, y2); });
+      return true;
+    }
+    if (win(49.6, 56.9)) {
+      var cy3 = (flags.coreY || CY) / dp, cx3 = CX / dp + 30 * u / dp, fx3 = Wc * .63, fy3 = Hc * .6, mi = ui.ctx.querySelectorAll('div')[1], ir = ui.ctx.style.display === 'block' ? mi.getBoundingClientRect() : null;
+      var ix = ir ? ir.left + 60 : cx3 + 70, iy = ir ? ir.top + ir.height * .5 : cy3 + 62;
+      var m3 = seg([[49.6, -Wc * .1, Hc * .8, 'arrow'], [50.6, cx3, cy3, 'arrow'], [50.95, cx3, cy3, 'arrow'], [51.5, ix, iy, 'arrow'], [52.25, ix, iy, 'hand'], [53.6, fx3, fy3, 'arrow'], [55.9, fx3, fy3, 'arrow'], [56.85, Wc * 1.1, Hc * .25, 'arrow']]), x3 = m3.x, y3 = m3.y, sp3 = 0;
+      if (t < 50.6) sp3 = 360 * (1 - easeOut(phase(49.6, 50.6))); if (win(53.6, 55.9)) { var s3 = swag(x3, y3); x3 = s3[0]; y3 = s3[1]; } if (t > 55.9) sp3 = -480 * easeIn(phase(55.9, 56.85));
+      aim(x3, y3, m3.kind, win(50.8, 50.92) || win(52.2, 52.32) || win(55.3, 55.45), 1, sp3);
+      say(win(52.3, 53.6) ? '✔ <b>copied:</b> core energy' : win(55.55, 56.7) ? '😎 <b>pasted. go get \'em.</b>' : '', x3, y3);
+      once('cp1', 50.8, function () { click(x3, y3); }); once('cp2', 52.2, function () { click(x3, y3); }); once('cp3', 55.3, function () { click(x3, y3); });
+      return true;
+    }
+    if (win(95, 100.4)) {
+      var ap = toScreen(EC.x + 230, EC.y + 40), o = archPose(), s = 3.2 * u, gy = ap[1] + (t < A.LAND ? o.dy * u : 0), hx = ap[0] / dp + 4, hy = Math.max(70, (gy - 46 * s) / dp), x4, y4, k4 = 'hand', pr4 = false, sp4 = 0;
+      if (t < 95.6) { var q4 = easeOut(phase(95, 95.6)); x4 = lerp(-Wc * .1, hx, q4); y4 = lerp(-Hc * .1, hy, q4); k4 = 'arrow'; sp4 = 360 * (1 - q4); }
+      else if (t < 98.95) { x4 = hx; y4 = hy; pr4 = true; }
+      else { var q5 = easeIn(phase(98.95, 100.3)); x4 = hx + q5 * Wc * .5; y4 = hy - q5 * Hc * .7; k4 = 'arrow'; sp4 = 600 * q5; }
+      aim(x4, y4, k4, pr4, 1, sp4); say(win(96, 98.6) ? '👇 <b>get down here.</b>' : win(99.1, 100.4) ? '😎 <b>nailed it.</b>' : '', x4, y4);
+      return true;
+    }
+    return false;
+  }
+  // the black hole: it clings to the edge of the screen, then gets sucked in
+  function ptrPull(dp) {
+    var Wc = W / dp, Hc = H / dp;
+    if (t < A.PULL + 2.6) { var q = phase(A.PULL, A.PULL + 2.6), x = Wc - 74 - 70 * easeIn(q) + Math.sin(t * 55) * 5, y = Hc * .44 + Math.cos(t * 41) * 5; aim(x, y, 'hand', true, 1, -70 + Math.sin(t * 30) * 8); say(win(A.PULL + .3, A.PULL + 2.4) ? '😰 <b>nope nope nope</b>' : '', x - 330, y); return; }
+    var q5 = phase(A.PULL + 2.6, A.PULL + 6.6), e5 = easeIn(q5), an5 = q5 * 9, r5 = (1 - e5) * Math.max(W, H) / dp * .45;
+    aim(CX / dp + Math.cos(an5) * r5, CY / dp + Math.sin(an5) * r5 * .8, 'arrow', false, 1 - e5 * .95, an5 * 120); say('', 0, 0);
+  }
+  // the void: it rides along beside the Architect, leaving a trail
+  function ptrVoid(dp) {
+    var uu = Math.min(W / 1280, H / 720) * 1.05, lx = W / 2 + Math.sin(t * .4) * 40 * uu, ly = H / 2 + Math.cos(t * .33) * 30 * uu - 120 * uu;
+    var x = (lx + Math.cos(t * .9) * 210 * uu) / dp, y = (ly - 30 * uu + Math.sin(t * 1.7) * 70 * uu) / dp, sc = 1, sp = Math.sin(t * 3) * 12;
+    var qi = easeOut(phase(A.VOID + .5, A.VOID + 2.5)); x = lerp(-80, x, qi); y = lerp(H / dp + 80, y, qi);
+    var fr = (t - A.VOID) % 5.5; if (fr < .8 && t > A.VOID + 3) sp = 360 * easeIO(fr / .8);
+    var qo = easeIn(phase(A.SING - 1.6, A.SING - .1)); x = lerp(x, W / 2 / dp, qo); y = lerp(y, H / 2 / dp, qo); sc = 1 - .8 * qo; sp += qo * 720;
+    aim(x, y, 'arrow', false, sc, sp);
+    var tr = flags.ptrail || (flags.ptrail = []); tr.push([x * dp, y * dp]); if (tr.length > 28) tr.shift();
+    say(win(A.VOID + 7, A.VOID + 9.5) ? '😎 <b>keep up.</b>' : win(A.VOID + 19, A.VOID + 21.5) ? '🛸 <b>wheee</b>' : '', x, y);
+  }
+  // the spark: it circles, grabs it and slams it into the floor, where the new casino starts
+  function sparkAt() {
+    var cx = W / 2, y0 = H / 2, uu = Math.min(W / 1280, H / 720) * 1.05, drag = easeIO(phase(248.4, 249.6)), sx = lerp(cx, W / 2, drag), sy = lerp(y0, H * .72, drag) - Math.sin(drag * Math.PI) * 90 * uu, px, py;
+    function orbit(tt) { var r = (300 - 130 * cl((tt - 237) / 9, 0, 1)) * uu, a = tt * .7; return [cx + Math.cos(a) * r, y0 + Math.sin(a) * r * .6]; }
+    if (t < 246) { var o = orbit(t); px = o[0]; py = o[1]; } else if (t < 247.8) { var o2 = orbit(246), q = easeIO(phase(246, 247.8)); px = lerp(o2[0], sx, q); py = lerp(o2[1], sy, q); } else { px = sx; py = sy; }
+    return { sx: sx, sy: sy, px: px, py: py, drag: drag };
+  }
+  function ptrSing(dp) {
+    var s = sparkAt(), hold = t >= 247.8, sp = t < 246 ? Math.sin(t * 2) * 15 : 0, sc = .2 + .8 * easeOut(phase(237, 237.8));
+    aim(s.px / dp, s.py / dp, hold ? 'hand' : 'arrow', hold && t < 249.65, sc, sp);
+    say(win(240, 243) ? '👀 <b>ooh. shiny.</b>' : win(248.5, 249.5) ? '💪 <b>mine.</b>' : '', s.px / dp, s.py / dp);
+    once('sgc', 247.8, function () { click(s.px / dp, s.py / dp); });
+  }
 
   // ================================================================ the Casino Core
   function core(c, x, y, R0, o) {
@@ -558,7 +662,7 @@
   function holeTex() { if (HOLE) return HOLE; HOLE = document.createElement('canvas'); HOLE.width = HOLE.height = 128; var g = HOLE.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return HOLE; }
   // lighting: the room goes dark; the core, the orbs, the Architect and you light it up
   function lighting(c, coreY, heat) {
-    var dark = t < 3 ? (Math.sin(t * 23) > .2 ? .3 : .08) : t < 6 ? (Math.sin(t * 31) > -.2 ? .7 : .2) : t < A.CORE + 10 ? .74 : t < A.ADMIN ? .6 : t < A.BSOD ? .28 : t < A.BOOM ? .7 : .5 * (1 - phase(A.BOOM, A.BOOM + 1));
+    var dark = t < .9 ? 0 : t < 3 ? (Math.sin(t * 23) > .2 ? .3 : .08) : t < 6 ? (Math.sin(t * 31) > -.2 ? .7 : .2) : t < A.CORE + 10 ? .74 : t < A.ADMIN ? .6 : t < A.BSOD ? .28 : t < A.BOOM ? .7 : .5 * (1 - phase(A.BOOM, A.BOOM + 1));
     if (dark <= 0) return;
     var D = Q.low ? 4 : 2, lw = Math.ceil(W / D), lh = Math.ceil(H / D);
     if (!lightCv) lightCv = document.createElement('canvas'); if (lightCv.width !== lw || lightCv.height !== lh) { lightCv.width = lw; lightCv.height = lh; }
@@ -711,6 +815,7 @@
       drawPerson(c, p, x, y, sc, { shadow: false, rot: Math.sin(t * 1.3 + i) * .15, dance: Math.sin(t + i) > .4 });
     });
     stepParts(c, dt); bloom(c, .7);
+    if (flags.ptrail && t > A.VOID + .5) { c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; var tr = flags.ptrail; for (var ti = 1; ti < tr.length; ti++) { var f = ti / tr.length; c.strokeStyle = 'rgba(127,243,255,' + (.6 * f) + ')'; c.lineWidth = 14 * u * f; c.beginPath(); c.moveTo(tr[ti - 1][0], tr[ti - 1][1]); c.lineTo(tr[ti][0], tr[ti][1]); c.stroke(); } c.restore(); }
     if (beat < .08 && lt > 4) { c.fillStyle = 'rgba(255,255,255,' + (.06 * (1 - beat / .08)) + ')'; c.fillRect(0, 0, W, H); }
     if (lt < 1) { c.fillStyle = 'rgba(0,0,0,' + (1 - lt) + ')'; c.fillRect(0, 0, W, H); }
     if (t > A.SING - 1.5) { c.fillStyle = 'rgba(0,0,0,' + ease(phase(A.SING - 1.5, A.SING)) + ')'; c.fillRect(0, 0, W, H); }
@@ -724,120 +829,201 @@
     c.save(); c.font = '700 ' + Math.round(16 * u) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 5 * u; c.strokeStyle = 'rgba(6,16,40,.9)'; c.strokeText('THE ARCHITECT', x, yy - 66 * s); c.fillStyle = '#9ff6ff'; c.fillText('THE ARCHITECT', x, yy - 66 * s); c.restore();
   }
   function singScene(c, dt) {
-    u = Math.min(W / 1280, H / 720) * 1.05; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); var lt = t - A.SING, y0 = H / 2, cx = W / 2, dp = api.dpr();
-    var grab = phase(247.8, 248.3), pull = easeIO(phase(248.8, 249.6)), unroll = easeOut(phase(249.5, 250.2)), P = paperRect();
+    u = Math.min(W / 1280, H / 720) * 1.05; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); var lt = t - A.SING, y0 = H / 2, cx = W / 2, S = sparkAt(), grab = phase(247.8, 248.3);
     var beat = lt > 1 && lt < 10 ? Math.pow(Math.max(0, Math.sin(lt * Math.PI)), 12) : 0, rad = (3 + 6 * beat + 8 * phase(244, 248)) * u;
     var nums = flags.nums || (flags.nums = [String(everyone().length), 'SCROLLS', '2.0', '7', '777', 'CASINO', 'DELETE', 'EDIT', 'NEW', '1M', 'THE SWITCH', '∞']);
     c.save(); c.font = '600 ' + Math.round(17 * u) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
     nums.forEach(function (n, i) { var a = i / nums.length * TAU + lt * .05, appear = cl((lt - 2 - i * .4) / 1.5, 0, 1); if (appear <= 0) return; c.globalAlpha = appear * .55 * (1 - phase(245, 247)); c.fillStyle = '#b9a8ff'; c.fillText(n, cx + Math.cos(a) * 230 * u, y0 + Math.sin(a) * 230 * u); });
     c.restore();
-    // the spark; then a giant glove reaches in, closes round it, and pulls it out into a line, then a page
-    var gx = lerp(W * 1.2, cx + 46 * u, easeOut(phase(246, 247.8))), gy = lerp(y0 + 220 * u, y0 + 18 * u, easeOut(phase(246, 247.8)));
-    var sx = cx, sy = y0;
-    if (pull > 0) { gx = lerp(cx + 46 * u, P.x + P.w + 30 * dp, pull); gy = lerp(y0 + 18 * u, P.y + P.h / 2, pull); sx = gx - 46 * u; sy = gy - 18 * u; }
-    if (unroll <= 0) {
-      if (pull > 0) { c.save(); c.globalCompositeOperation = 'lighter'; var lg = c.createLinearGradient(P.x, 0, sx, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(255,255,255,1)'); c.strokeStyle = lg; c.lineWidth = 6 * dp; c.beginPath(); c.moveTo(lerp(sx, P.x, pull), lerp(sy, P.y + P.h / 2, pull)); c.lineTo(sx, sy); c.stroke(); c.restore(); }
-      sprite(c, 'flare_01', WHITE, sx, sy, rad * 6 * (1 + grab), .95); sprite(c, 'light_01', VIO, sx, sy, rad * 40, .15 + .2 * beat + .3 * grab); sprite(c, 'star_07', WHITE, sx, sy, rad * 10, .5 * (.4 + beat), t * .2);
-    } else {
-      var h = P.h * unroll; c.fillStyle = '#fff'; c.fillRect(P.x, P.y + P.h / 2 - h / 2, P.w, h);
-      c.fillStyle = 'rgba(233,230,247,' + unroll + ')'; c.fillRect(0, 0, W, P.y + P.h / 2 - h / 2); c.fillRect(0, P.y + P.h / 2 + h / 2, W, H); c.fillRect(0, 0, P.x, H); c.fillRect(P.x + P.w, 0, W, H);
-    }
-    if (t > 246) glove(c, gx, gy, 3.4 * u, -.25, grab > .5 ? 'fist' : 'open', true);
-    if (grab > 0 && grab < 1) sprite(c, 'flare_01', WHITE, sx, sy, 300 * u * grab, 1 - grab);
+    if (t < 249.62) {
+      if (S.drag > 0) { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(200,180,255,.8)'; c.lineCap = 'round'; c.lineWidth = 10 * u * S.drag; c.beginPath(); c.moveTo(lerp(cx, S.sx, .6), lerp(y0, S.sy, .6)); c.lineTo(S.sx, S.sy); c.stroke(); c.restore(); }
+      sprite(c, 'flare_01', WHITE, S.sx, S.sy, rad * 6 * (1 + grab), .95); sprite(c, 'light_01', VIO, S.sx, S.sy, rad * 40, .15 + .2 * beat + .3 * grab); sprite(c, 'star_07', WHITE, S.sx, S.sy, rad * 10, .5 * (.4 + beat), t * .2);
+    } else { var q = phase(249.6, 250); sprite(c, 'light_01', WHITE, S.sx, S.sy, Math.hypot(W, H) * (.3 + 1.4 * q), 1); c.fillStyle = 'rgba(255,255,255,' + easeIn(q) + ')'; c.fillRect(0, 0, W, H); }
+    if (grab > 0 && grab < 1) sprite(c, 'flare_01', WHITE, S.sx, S.sy, 300 * u * grab, 1 - grab);
   }
 
-  // ---------------------------------------------------------------- the editor: the Architect draws the new casino
-
-  // the floor plan in paper coordinates (0 to 1): outer walls, inner walls, rooms (colour, name), stamps (real casino objects)
+  // ---------------------------------------------------------------- the rebuild: back in the world, built by the mouse
+  // floor plan in plan units (0 to 1): the floor rises tile by tile, the mouse drags the walls up out of it,
+  // paints the rooms, drops the real games in, flips the power on, raises the sign, and publishes
   var PLAN = {
     outer: [[.06, .1], [.94, .1], [.94, .92], [.06, .92], [.06, .1]],
-    walls: [[[.06, .42], [.36, .42]], [[.36, .1], [.36, .66]], [[.64, .1], [.64, .66]], [[.64, .42], [.94, .42]], [[.24, .92], [.24, .66], [.76, .66], [.76, .92]]],
     rooms: [[.06, .1, .3, .32, '#ff4fd8', 'SLOT HALL'], [.36, .1, .28, .56, '#ffd166', 'THE FOUNTAIN'], [.64, .1, .3, .32, '#4fd8ff', 'POKER ROOM'], [.06, .42, .3, .5, '#7b5cff', 'ARCADE'], [.64, .42, .3, .5, '#2bd576', 'VIP LOUNGE'], [.24, .66, .52, .26, '#ff8a3d', 'THE STAGE']],
     stamps: [['slot', .14, .33], ['slot', .27, .33], ['fountain', .5, .42], ['roulette', .79, .33], ['blackjack', .19, .78], ['wheel', .84, .8], ['plinko', .5, .88], ['pillar', .41, .6], ['pillar', .59, .6], ['brazier', .1, .58], ['plant', .9, .58]]
   };
-  var STROKES = null;
-  function strokes() {
-    if (STROKES) return STROKES; var list = [PLAN.outer].concat(PLAN.walls), out = [], total = 0;
-    list.forEach(function (pts) { var L = 0; for (var i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); out.push({ pts: pts, len: L }); total += L; });
-    var ink0 = 256.4, ink1 = 262.2, sk0 = 253.2, sk1 = 256.3, c1 = ink0, c2 = sk0;
-    out.forEach(function (s) { s.t0 = c1; s.t1 = c1 + (ink1 - ink0) * s.len / total; c1 = s.t1; s.s0 = c2; s.s1 = c2 + (sk1 - sk0) * s.len / total; c2 = s.s1; });
-    return (STROKES = out);
+  var BT = { WALL0: 253.6, WALLI: 255.9, WSTEP: .78, FLOOD: 261.6, DROP: 267.4, DSTEP: .82, POWER: 277, LIT: 277.3, LSTEP: .42, SIGN: 279.6, DLG: 281.2 };
+  var Bw = null, Btr = 0;
+  function bWalls() {
+    if (Bw) return Bw; var w = [], o = PLAN.outer;
+    for (var i = 0; i < 4; i++) w.push({ a: o[i], b: o[i + 1], t0: BT.WALL0, dur: 1.7, h: .085, outer: true });
+    [[[.06, .42], [.36, .42]], [[.36, .1], [.36, .66]], [[.64, .1], [.64, .66]], [[.64, .42], [.94, .42]], [[.24, .92], [.24, .66]], [[.24, .66], [.76, .66]], [[.76, .66], [.76, .92]]].forEach(function (s, i) { w.push({ a: s[0], b: s[1], t0: BT.WALLI + i * BT.WSTEP, dur: .62, h: .065 }); });
+    return (Bw = w);
   }
-  function strokePoint(s, p) { var d = s.len * p; for (var i = 1; i < s.pts.length; i++) { var a = s.pts[i - 1], b = s.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= l) { var q = l ? d / l : 0; return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, i]; } d -= l; } var e = s.pts[s.pts.length - 1]; return [e[0], e[1], s.pts.length]; }
-  function paperRect() { var dp = api.dpr(), narrow = W / dp < 900, x0 = (narrow ? 94 : 114) * dp, y0 = 86 * dp, x1 = W - (narrow ? 10 : 280) * dp, y1 = H - 26 * dp; return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; }
-  // after Publish the flat plan tilts into 3D and its walls rise
-  function edView() { var q = easeIO(phase(285.8, 287.6)); return { a: -.6 * q, sy: 1 - .46 * q, z: 1 - .14 * q, h: easeOut(phase(286.3, 288.3)) }; }
-  function makeProj(P, V) { var cx = P.x + P.w / 2, cy = P.y + P.h / 2 + V.h * P.h * .06, ca = Math.cos(V.a), sa = Math.sin(V.a); return function (p) { var x = (p[0] - .5) * P.w * V.z, y = (p[1] - .5) * P.h * V.z; return [cx + x * ca - y * sa, cy + (x * sa + y * ca) * V.sy]; }; }
-  function poly(c, pts) { c.beginPath(); pts.forEach(function (p, i) { c[i ? 'lineTo' : 'moveTo'](p[0], p[1]); }); c.closePath(); }
-  function editorScene(c, dt) {
-    u = Math.min(W / 1280, H / 720) * 1.05; var P = paperRect(), dp = api.dpr(), V = edView(), pr = makeProj(P, V), WHt = V.h * P.h * .14;
-    function rc(r) { return [pr([r[0], r[1]]), pr([r[0] + r[2], r[1]]), pr([r[0] + r[2], r[1] + r[3]]), pr([r[0], r[1] + r[3]])]; }
-    c.fillStyle = '#e9e6f7'; c.fillRect(0, 0, W, H);
-    // the paper and its grid
-    c.save(); c.translate(0, 10 * dp); c.fillStyle = 'rgba(40,20,90,.12)'; poly(c, rc([-.006, -.006, 1.012, 1.02])); c.fill(); c.restore(); c.fillStyle = '#ffffff'; poly(c, rc([0, 0, 1, 1])); c.fill();
-    c.strokeStyle = 'rgba(123,92,255,.12)'; c.lineWidth = 1 * dp; for (var g = 0; g <= 1.0001; g += 1 / 30) { var a1 = pr([g, 0]), b1 = pr([g, 1]); c.beginPath(); c.moveTo(a1[0], a1[1]); c.lineTo(b1[0], b1[1]); c.stroke(); } for (var g2 = 0; g2 <= 1.0001; g2 += 1 / 20) { var a2 = pr([0, g2]), b2 = pr([1, g2]); c.beginPath(); c.moveTo(a2[0], a2[1]); c.lineTo(b2[0], b2[1]); c.stroke(); }
-    // 1. a quick pencil sketch of every wall
-    var sketchA = 1 - phase(260, 263);
-    if (sketchA > 0) strokes().forEach(function (s, si) { var p = phase(s.s0, s.s1); if (p <= 0) return; c.save(); c.globalAlpha = sketchA; c.strokeStyle = 'rgba(70,130,255,.55)'; c.lineWidth = 2.2 * dp; c.lineCap = 'round'; var e = strokePoint(s, p); for (var i = 1; i <= e[2] && i < s.pts.length + 1; i++) { var a = s.pts[i - 1], b = i < e[2] ? s.pts[i] : [e[0], e[1]]; if (!b) break; var dx = b[0] - a[0], dy = b[1] - a[1], j = (seeded(si * 9 + i) - .5) * .006, A0 = pr([a[0] - dx * .04 + j, a[1] - dy * .04 - j]), B0 = pr([b[0] + (i < e[2] ? dx * .04 : 0), b[1] + (i < e[2] ? dy * .04 : 0) + j]); c.beginPath(); c.moveTo(A0[0], A0[1]); c.lineTo(B0[0], B0[1]); c.stroke(); } c.restore(); });
-    // 2. the rooms flood with colour where the bucket lands
-    PLAN.rooms.forEach(function (r, i) {
-      var tf = 262.5 + i * .95, q = easeOut(phase(tf, tf + .9)); if (q <= 0) return; var pts = rc(r), cen = pr([r[0] + r[2] / 2, r[1] + r[3] / 2]), big = Math.hypot(r[2] * P.w, r[3] * P.h);
-      c.save(); poly(c, pts); c.clip(); var gr = c.createLinearGradient(pts[0][0], pts[0][1], pts[2][0], pts[2][1]); gr.addColorStop(0, r[4]); gr.addColorStop(1, '#ffffff'); c.fillStyle = gr; c.globalAlpha = .92; c.beginPath(); c.arc(cen[0], cen[1], big * .7 * q, 0, TAU); c.fill();
-      c.globalAlpha = .12 * q; c.strokeStyle = '#fff'; c.lineWidth = 6 * dp; for (var k2 = -12; k2 < 12; k2++) { var s0 = pr([r[0] + k2 * .03, r[1]]), s1 = pr([r[0] + k2 * .03 + r[3] * .6, r[1] + r[3]]); c.beginPath(); c.moveTo(s0[0], s0[1]); c.lineTo(s1[0], s1[1]); c.stroke(); }
-      c.globalAlpha = .45 * q; c.strokeStyle = '#fff'; c.lineWidth = 8 * dp; poly(c, pts); c.stroke(); c.restore();
-      if (q < 1) { c.save(); c.strokeStyle = 'rgba(255,255,255,' + (1 - q) + ')'; c.lineWidth = 4 * dp; c.beginPath(); c.arc(cen[0], cen[1], big * .5 * q, 0, TAU); c.stroke(); c.restore(); }
-      if (q > .6 && V.h < .5) { var lp = pr([r[0] + r[2] / 2, r[1] + .045]); c.save(); c.globalAlpha = cl((q - .6) * 3, 0, 1) * (1 - V.h * 2); c.font = '700 ' + Math.round(17 * dp) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 4 * dp; c.strokeStyle = 'rgba(27,22,54,.55)'; c.strokeText(r[5], lp[0], lp[1]); c.fillStyle = '#fff'; c.fillText(r[5], lp[0], lp[1]); c.restore(); }
-    });
-    // 3. the ink: bold walls, drawn by the Architect's pen (they rise into 3D after Publish)
-    var tip = null, segs = [];
-    strokes().forEach(function (s) { var p = phase(s.t0, s.t1); if (p <= 0) return; var e = strokePoint(s, p); var pts = s.pts.slice(0, e[2]).concat([[e[0], e[1]]]); for (var i = 1; i < pts.length; i++) segs.push([pts[i - 1], pts[i]]); if (p < 1) tip = pr(e); });
-    if (WHt < 1) {
-      c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-      segs.forEach(function (sg) { var a = pr(sg[0]), b = pr(sg[1]); c.strokeStyle = '#1b1636'; c.lineWidth = 10 * dp; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 2.5 * dp; c.beginPath(); c.moveTo(a[0] - 2 * dp, a[1] - 2 * dp); c.lineTo(b[0] - 2 * dp, b[1] - 2 * dp); c.stroke(); });
-      c.restore();
-    } else {
-      segs.sort(function (x, y) { return (pr(x[0])[1] + pr(x[1])[1]) - (pr(y[0])[1] + pr(y[1])[1]); });
-      segs.forEach(function (sg) { var a = pr(sg[0]), b = pr(sg[1]); var gr2 = c.createLinearGradient(0, a[1] - WHt, 0, a[1]); gr2.addColorStop(0, '#5a46b8'); gr2.addColorStop(1, '#241a55'); c.fillStyle = gr2; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineTo(b[0], b[1] - WHt); c.lineTo(a[0], a[1] - WHt); c.closePath(); c.fill(); c.strokeStyle = '#120c2a'; c.lineWidth = 2 * dp; c.stroke(); c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(127,243,255,' + (.6 + .4 * Math.sin(t * 6)) + ')'; c.lineWidth = 4 * dp; c.beginPath(); c.moveTo(a[0], a[1] - WHt); c.lineTo(b[0], b[1] - WHt); c.stroke(); c.restore(); });
+  var BCAM = [[250, .5, .52, .9], [253.2, .5, .52, .9], [254.2, .5, .53, 1.04], [261.3, .5, .53, 1.04], [261.9, .5, .5, 1], [267.2, .5, .5, 1], [268, .5, .5, 1.08], [276.2, .5, .5, 1.08], [277, .5, .4, .9], [281, .5, .4, .9], [285.4, .5, .42, .92], [288.2, .5, .42, .8]];
+  function bView() { var a = BCAM[0], b = BCAM[BCAM.length - 1]; for (var i = 0; i < BCAM.length - 1; i++) if (t >= BCAM[i][0] && t < BCAM[i + 1][0]) { a = BCAM[i]; b = BCAM[i + 1]; break; } if (t >= b[0]) a = b; var p = a === b ? 1 : easeIO((t - a[0]) / (b[0] - a[0])); return { fx: lerp(a[1], b[1], p) + .012 * Math.sin(t * .35), fy: lerp(a[2], b[2], p), z: lerp(a[3], b[3], p) }; }
+  function bProj(V) { var Fw = Math.min(W * .84, H * 1.32) * V.z, ox = W / 2, oy = H * .55, f = function (px, py, h) { return [ox + (px - V.fx) * Fw, oy + (py - V.fy) * Fw * .62 - (h || 0) * Fw]; }; f.Fw = Fw; return f; }
+  function wallMid(pr, w, h) { return pr((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2, h); }
+  function roomC(pr, i) { var r = PLAN.rooms[i]; return pr(r[0] + r[2] / 2, r[1] + r[3] / 2); }
+  function signTop(pr) { return pr(.5, .1, .085)[1] - pr.Fw * .12 * easeOut(phase(BT.SIGN, BT.SIGN + .9)); }
+  function domPt(sel, key) { var e = sel && sel(); if (e) { var r = e.getBoundingClientRect(), dp = api.dpr(); if (r.width) flags[key] = [(r.left + r.width * .5) * dp, (r.top + r.height * .55) * dp]; } return flags[key] || [W / 2, H * .4]; }
+  function knob() { return domPt(function () { return ui.pw && ui.pw.style.display !== 'none' && ui.pw.querySelector('.k'); }, 'kn'); }
+  function pubBtn() { return domPt(function () { return ui.dlg.style.display === 'block' && ui.dlg.querySelector('button.go'); }, 'pb'); }
+  // where the mouse is during the rebuild, in canvas pixels, and what it is doing
+  function bPtr(pr, dp) {
+    var r = { x: W / 2, y: H * .72, kind: 'arrow', press: false, spin: 0, carry: null, tip: '' }, W0 = bWalls(), slam = [W / 2, H * .72];
+    function mv(a, b, q) { r.x = lerp(a[0], b[0], q); r.y = lerp(a[1], b[1], q); }
+    function swg() { r.x += Math.sin(t * 2.3) * 5 * dp; r.y -= Math.abs(Math.sin(t * 8)) * 6 * dp; }
+    if (t < 250.9) { swg(); r.tip = t > 250.2 ? '💥 <b>boom.</b>' : ''; return r; }
+    if (t < BT.WALL0) { var wo = pr(.5, .92, 0); if (t < 252.6) { mv(slam, pr(.66, .8), easeIO(phase(250.9, 251.9))); swg(); } else { mv(pr(.66, .8), wo, easeIO(phase(252.6, 253.5))); r.kind = t > 253.3 ? 'hand' : 'arrow'; } return r; }
+    if (t < BT.WALLI) {
+      if (t < 255.3) { var tp = pr(.5, .92, .085 * easeOut(phase(BT.WALL0, BT.WALL0 + 1.7)) + .004); r.x = tp[0] + Math.sin(t * 50) * 1.5 * dp; r.y = tp[1]; r.kind = 'hand'; r.press = true; r.tip = '↑ <b>walls up.</b>'; }
+      else { mv(pr(.5, .92, .089), wallMid(pr, W0[4], 0), easeIO(phase(255.3, 255.9))); r.spin = 360 * easeIO(phase(255.3, 255.85)); }
+      return r;
     }
-    if (tip && Math.random() < .8) emit({ x: tip[0], y: tip[1], vx: rnd(-60, 60) * dp, vy: rnd(-80, 10) * dp, g: 200 * dp, drag: 1, life: .6, l0: .6, r: rnd(5, 9) * dp, grow: 0, tex: 'star_06', col: pick([GOLD, VIO, CYAN]), rot: 0, vr: 3 });
-    // measurements, like a real blueprint
-    var dm = phase(261.4, 262.4) * (1 - V.h * 3); if (dm > 0) { c.save(); c.globalAlpha = dm; c.strokeStyle = '#7b5cff'; c.fillStyle = '#7b5cff'; c.lineWidth = 2 * dp; c.font = '700 ' + Math.round(15 * dp) + 'px Fredoka,system-ui'; c.textAlign = 'center'; var a3 = pr([.06, .05]), b3 = pr([.94, .05]); c.beginPath(); c.moveTo(a3[0], a3[1]); c.lineTo(b3[0], b3[1]); c.moveTo(a3[0], a3[1] - 6 * dp); c.lineTo(a3[0], a3[1] + 6 * dp); c.moveTo(b3[0], b3[1] - 6 * dp); c.lineTo(b3[0], b3[1] + 6 * dp); c.stroke(); c.fillText('96 tiles', (a3[0] + b3[0]) / 2, a3[1] - 6 * dp); var a4 = pr([.025, .1]), b4 = pr([.025, .92]); c.beginPath(); c.moveTo(a4[0], a4[1]); c.lineTo(b4[0], b4[1]); c.stroke(); c.save(); c.translate(a4[0] - 8 * dp, (a4[1] + b4[1]) / 2); c.rotate(-Math.PI / 2); c.fillText('70 tiles', 0, 0); c.restore(); c.restore(); }
-    // 4. the games drop in: the casino's real art, with a shadow, a bounce and a puff of dust
-    var stepT = 8.4 / PLAN.stamps.length, drops = [];
-    PLAN.stamps.forEach(function (st, i) {
-      var ts = 267.6 + i * stepT + stepT * .62, q = phase(ts, ts + .55); if (q <= 0) return; var tpl = findObj(st[0]); if (!tpl) return;
-      var p = pr([st[1], st[2]]), fall = 1 - easeIn(cl(q / .4, 0, 1)), sq = q > .4 ? 1 - spring((q - .4) / .6) : 0, s = (P.w / 1500) * V.z;
-      drops.push({ y: p[1], draw: function () { c.save(); c.fillStyle = 'rgba(27,22,54,' + (.25 * (1 - fall)) + ')'; c.beginPath(); c.ellipse(p[0], p[1] + 4 * dp, 34 * s * 1.6 * (1 - fall * .5), 10 * s * 1.6 * (1 - fall * .5), 0, 0, TAU); c.fill(); c.restore(); c.save(); c.translate(p[0], p[1] - fall * 160 * dp); c.scale(s * (1 + .25 * sq), s * (1 - .2 * sq)); c.translate(-tpl.x, -tpl.y); api.drawObjAt(c, tpl); c.restore(); } });
-      if (!flags['dust' + i] && q > .4) { flags['dust' + i] = 1; smoke(p[0], p[1], 6, '#cfc6ee', 26 * dp / u, 160 * dp / u, 1); burst(p[0], p[1] - 30 * dp, 8, { tex: 'star_06', col: GOLD, size: 14 * dp / u, speed: 260 * dp / u, life: .7 }); }
+    if (t < BT.FLOOD) {
+      var wi = Math.min(6, Math.floor((t - BT.WALLI) / BT.WSTEP)), w = W0[4 + wi], t0 = BT.WALLI + wi * BT.WSTEP;
+      if (t < t0 + .45) { var tp2 = wallMid(pr, w, w.h * spring(phase(t0, t0 + w.dur)) + .004); r.x = tp2[0]; r.y = tp2[1]; r.kind = 'hand'; r.press = true; }
+      else { mv(wallMid(pr, w, w.h + .004), wi < 6 ? wallMid(pr, W0[5 + wi], 0) : roomC(pr, 0), easeIO(phase(t0 + .45, t0 + .78))); r.kind = wi < 6 ? 'arrow' : 'fill'; if (wi === 3) r.spin = 360 * easeIO(phase(t0 + .45, t0 + .78)); }
+      if (win(257.6, 259.4)) r.tip = '😎 <b>easy.</b>';
+      return r;
+    }
+    if (t < BT.DROP) {
+      var ri = cl(Math.floor(t - BT.FLOOD), 0, 5), tf = BT.FLOOD + ri, cc = roomC(pr, ri); r.kind = 'fill';
+      if (t - tf < .55) { r.x = cc[0]; r.y = cc[1]; r.press = t - tf < .12; if (t - tf > .12) swg(); }
+      else { var st0 = PLAN.stamps[0]; mv(cc, ri < 5 ? roomC(pr, ri + 1) : [pr(st0[1], st0[2])[0], -60 * dp], easeIO(phase(tf + .55, tf + (ri < 5 ? 1 : .8)))); if (ri === 5) r.kind = 'hand'; }
+      if (ri === 2 && t - tf > .15) r.tip = '🎨 <b>pretty.</b>';
+      return r;
+    }
+    if (t < 276.42) {
+      var si = cl(Math.floor((t - BT.DROP) / BT.DSTEP), 0, 10), s0 = BT.DROP + si * BT.DSTEP, st = PLAN.stamps[si], dst = pr(st[1], st[2]), src = [dst[0], -60 * dp], rel = [dst[0], dst[1] - 180 * dp], lt = t - s0;
+      if (lt < .55) { mv(src, rel, easeOut(lt / .55)); r.kind = 'hand'; r.press = true; r.carry = st[0]; }
+      else { var ns = PLAN.stamps[si + 1]; mv(rel, ns ? [pr(ns[1], ns[2])[0], -60 * dp] : knob(), (ns ? easeIn : easeIO)(phase(s0 + .55, s0 + .82))); r.kind = ns ? 'arrow' : 'hand'; r.spin = si % 3 === 1 ? 360 * phase(s0 + .55, s0 + .82) : 0; }
+      if (win(270.7, 272.4)) r.tip = '🎰 <b>more games.</b>';
+      return r;
+    }
+    if (t < 277.8) { var kp = knob(); r.x = kp[0]; r.y = kp[1]; r.kind = 'hand'; r.press = win(BT.POWER, BT.POWER + .12); if (t > BT.POWER + .15) swg(); if (t > BT.POWER + .2) r.tip = '💡 <b>lights.</b>'; return r; }
+    var sg = [W / 2 + pr.Fw * .2, signTop(pr)];
+    if (t < BT.SIGN) { mv(knob(), [sg[0], pr(.5, .1, .085)[1]], easeIO(phase(277.8, 279.2))); if (t > 278.3) r.tip = '✨ <b>you\'re welcome.</b>'; return r; }
+    if (t < BT.DLG + .4) { r.x = sg[0]; r.y = sg[1]; r.kind = 'hand'; r.press = t < BT.SIGN + .9; if (!r.press) swg(); return r; }
+    var pb = pubBtn();
+    if (t < 285.6) {
+      if (t < 282.7) mv(sg, pb, easeIO(phase(BT.DLG + .4, 282.7)));
+      else if (t < A.PUBLISH) { var wa = phase(282.7, 283.25) * TAU; r.x = pb[0] + Math.sin(wa) * 34 * dp; r.y = pb[1] - (1 - Math.cos(wa)) * 22 * dp; }
+      else { r.x = pb[0]; r.y = pb[1]; if (t > A.PUBLISH + .15) swg(); }
+      r.kind = t > 282.3 ? 'hand' : 'arrow'; r.press = win(A.PUBLISH, A.PUBLISH + .12); if (win(283.6, 285.4)) r.tip = '😏 <b>watch this.</b>';
+      return r;
+    }
+    mv(pb, [W / 2, H * .3], easeIO(phase(285.6, 286.6))); r.spin = 720 * easeIO(phase(285.6, 286.6)); if (t > 286.6) { swg(); r.spin = Math.sin(t * 9) * 14; } if (t > 286.4) r.tip = '🏆 <b>GG.</b>';
+    return r;
+  }
+  function bBox(c, pr, x0, y0, x1, y1, h, dp, seed) {
+    var fa = pr(x0, y1, 0), fb = pr(x1, y1, h), ta = pr(x0, y0, h), tb = pr(x1, y1, h), g = c.createLinearGradient(0, fb[1], 0, fa[1]);
+    g.addColorStop(0, '#6a52d6'); g.addColorStop(1, '#22185a'); c.fillStyle = g; c.fillRect(fa[0], fb[1], fb[0] - fa[0], fa[1] - fb[1]);
+    c.fillStyle = 'rgba(255,209,102,.55)'; c.fillRect(fa[0], fa[1] - 4 * dp, fb[0] - fa[0], 4 * dp);
+    c.fillStyle = '#8f7af0'; c.fillRect(ta[0], ta[1], tb[0] - ta[0], tb[1] - ta[1]);
+    c.strokeStyle = '#140c30'; c.lineWidth = 2 * dp; c.strokeRect(fa[0], fb[1], fb[0] - fa[0], fa[1] - fb[1]); c.strokeRect(ta[0], ta[1], tb[0] - ta[0], tb[1] - ta[1]);
+    var lit = .45 + .55 * phase(BT.LIT, BT.SIGN); c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(127,243,255,' + (lit * (.75 + .25 * Math.sin(t * 5 + seed))) + ')'; c.lineWidth = 3 * dp; c.beginPath(); c.moveTo(ta[0], tb[1]); c.lineTo(tb[0], tb[1]); c.stroke(); c.restore();
+  }
+  function bSign(c, pr, dp) {
+    var q = easeOut(phase(BT.SIGN, BT.SIGN + .9)); if (q <= 0) return; var base = pr(.5, .1, .085)[1], pw = pr.Fw * .6, ph = pr.Fw * .12, x = W / 2 - pw / 2, y = base - ph * q - 4 * dp;
+    c.save(); c.beginPath(); c.rect(0, 0, W, base); c.clip();
+    c.fillStyle = '#140b33'; rrect(c, x, y, pw, ph, 18 * dp); c.fill(); c.lineWidth = 4 * dp; c.strokeStyle = '#ffd166'; c.stroke();
+    for (var b = 0; b < 26; b++) { var bx = x + 14 * dp + (pw - 28 * dp) * b / 25, on = (Math.floor(t * 8) + b) % 2; c.fillStyle = on ? '#fff3b0' : '#7a5a20'; c.beginPath(); c.arc(bx, y + 9 * dp, 3.2 * dp, 0, TAU); c.arc(bx, y + ph - 9 * dp, 3.2 * dp, 0, TAU); c.fill(); }
+    var txt = 'SCROLLS CASINO 2.0', fs = Math.round(ph * .46); c.font = '700 ' + fs + 'px Fredoka,system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    var tw = c.measureText(txt).width, tx = W / 2 - tw / 2, ty = y + ph * .53, n = Math.floor(txt.length * phase(BT.SIGN + .9, BT.SIGN + 1.8)), lw = c.measureText(txt.slice(0, n)).width;
+    c.fillStyle = '#3a2a6a'; c.fillText(txt, tx, ty);
+    if (n > 0) { c.save(); c.beginPath(); c.rect(tx - 4, y, lw + 4, ph); c.clip(); c.globalCompositeOperation = 'lighter'; c.lineJoin = 'round'; [[16, .18], [8, .35]].forEach(function (s) { c.lineWidth = s[0] * dp; c.strokeStyle = 'rgba(255,79,216,' + s[1] + ')'; c.strokeText(txt, tx, ty); }); c.globalCompositeOperation = 'source-over'; c.fillStyle = Math.random() < .03 ? '#ffb3f0' : '#ffffff'; c.fillText(txt, tx, ty); c.restore(); }
+    c.restore();
+    if (q > 0 && q < 1) sprite(c, 'light_01', GOLD, W / 2, base, pw * .8, .3 * (1 - q));
+  }
+  function editorScene(c, dt) {
+    u = Math.min(W / 1280, H / 720) * 1.05; var dp = api.dpr(), V = bView(), pr = bProj(V), Fw = pr.Fw, os = Fw / 1050;
+    Btr = Math.max(0, Btr - dt * 1.6); var sh = Btr * Btr * 26 * dp;
+    var bg = c.createRadialGradient(W / 2, H * .55, 0, W / 2, H * .55, Math.hypot(W, H) * .7); bg.addColorStop(0, '#2a1858'); bg.addColorStop(.6, '#0d0726'); bg.addColorStop(1, '#030010'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    c.save(); if (sh > 0) c.translate((Math.sin(t * 71) + Math.sin(t * 43)) * .5 * sh, (Math.cos(t * 67) + Math.sin(t * 39)) * .5 * sh);
+    // 1. the floor rises out of nothing, tile by tile, from where the spark hit
+    var NX = 22, NY = 18;
+    for (var j = 0; j < NY; j++) for (var i = 0; i < NX; i++) {
+      var x0 = .06 + .88 * i / NX, y0 = .1 + .82 * j / NY, x1 = x0 + .88 / NX, y1 = y0 + .82 / NY, d = Math.hypot((x0 + x1) / 2 - .5, ((y0 + y1) / 2 - .62) * .8), ta = 250.05 + d * 4.2, q = phase(ta, ta + .45); if (q <= 0) continue;
+      var lift = (1 - easeOut(q)) * .05, a = pr(x0, y0, -lift), b = pr(x1, y1, -lift);
+      c.fillStyle = (i + j) % 2 ? '#22184a' : '#2b2060'; c.fillRect(a[0], a[1], b[0] - a[0] + .6, b[1] - a[1] + .6);
+      if (q < 1) { c.fillStyle = 'rgba(127,243,255,' + (1 - q) * .7 + ')'; c.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); }
+    }
+    once('bslam', A.EDITOR, function () { Btr = 1; var p0 = pr(.5, .72); burst(p0[0], p0[1], 1, { tex: 'circle_02', col: CYAN, size: 60, speed: 0, life: .9, grow: 9 }); burst(p0[0], p0[1], 70, { tex: 'spark_04', col: pick([CYAN, WHITE]), size: 22, speed: 900, life: 1.1, stretch: 1 }); smoke(p0[0], p0[1], 16, '#8f7fb5', 70, 420, 2); });
+    // 2. the rooms are painted where the bucket lands
+    PLAN.rooms.forEach(function (r, i) {
+      var tf = BT.FLOOD + i, q = easeOut(phase(tf, tf + .8)); if (q <= 0) return;
+      var p0 = pr(r[0], r[1]), p1 = pr(r[0] + r[2], r[1] + r[3]), cen = roomC(pr, i), big = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), rw = p1[0] - p0[0], rh = p1[1] - p0[1], stp = Fw * .035;
+      c.save(); c.beginPath(); c.rect(p0[0], p0[1], rw, rh); c.clip(); c.beginPath(); c.arc(cen[0], cen[1], big * .62 * q, 0, TAU); c.clip();
+      var gr = c.createLinearGradient(p0[0], p0[1], p1[0], p1[1]); gr.addColorStop(0, r[4]); gr.addColorStop(1, '#1d1240'); c.globalAlpha = .9; c.fillStyle = gr; c.fillRect(p0[0], p0[1], rw, rh);
+      c.globalAlpha = .16; c.strokeStyle = '#ffffff'; c.lineWidth = 2 * dp; c.beginPath(); for (var k2 = -Math.ceil(rh / stp); k2 < Math.ceil(rw / stp); k2++) { c.moveTo(p0[0] + k2 * stp, p0[1]); c.lineTo(p0[0] + k2 * stp + rh, p1[1]); c.moveTo(p0[0] + k2 * stp, p1[1]); c.lineTo(p0[0] + k2 * stp + rh, p0[1]); } c.stroke(); c.restore();
+      if (q < 1) { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,255,255,' + (1 - q) + ')'; c.lineWidth = 6 * dp; c.beginPath(); c.arc(cen[0], cen[1], big * .55 * q, 0, TAU); c.stroke(); c.restore(); }
+      once('fl' + i, tf, function () { burst(cen[0], cen[1], 26, { tex: 'star_06', col: r[4], size: 18, speed: 420, life: .9 }); });
     });
-    drops.sort(function (a, b) { return a.y - b.y; }).forEach(function (d) { d.draw(); });
-    // little lights switch on in every room
-    if (t > 276) PLAN.rooms.forEach(function (r, i) { var p = pr([r[0] + r[2] * (.3 + .4 * seeded(i)), r[1] + r[3] * .5]); sprite(c, 'light_01', r[4], p[0], p[1] - WHt * .5, 90 * dp * phase(276 + i * .3, 277 + i * .3), .4 + .15 * Math.sin(t * 3 + i)); });
-    // 5. the name, typed
-    var tq = phase(277.2, 280.2), name = 'SCROLLS CASINO 2.0', shown = name.slice(0, Math.floor(name.length * tq)); if (tq > 0) { var tp = pr([.5, .5]); c.save(); c.font = '700 ' + Math.round(46 * dp * V.z) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 12 * dp; c.strokeStyle = '#ffffff'; c.strokeText(shown, tp[0], tp[1] - WHt * 1.2); c.fillStyle = '#1b1636'; c.fillText(shown + (Math.floor(t * 3) % 2 && tq < 1 ? '|' : ''), tp[0], tp[1] - WHt * 1.2); c.restore(); }
+    // 3. everything that stands on the floor, drawn back to front: walls, games, players
+    var dr = [];
+    bWalls().forEach(function (w, wi) {
+      var q = phase(w.t0, w.t0 + w.dur); if (q <= 0) return; var h = w.h * (w.outer ? easeOut(q) : spring(q)), th = .008, horiz = Math.abs(w.a[1] - w.b[1]) < 1e-6;
+      var x0 = Math.min(w.a[0], w.b[0]), x1 = Math.max(w.a[0], w.b[0]), y0 = Math.min(w.a[1], w.b[1]), y1 = Math.max(w.a[1], w.b[1]); if (horiz) { y0 -= th; y1 += th; } else { x0 -= th; x1 += th; }
+      dr.push({ y: pr(0, y1)[1], f: function () { bBox(c, pr, x0, y0, x1, y1, h, dp, wi); } });
+      once('wr' + wi, w.t0, function () { for (var s = 0; s < (w.outer ? 3 : 2); s++) { var f = (s + .5) / (w.outer ? 3 : 2), p = pr(lerp(w.a[0], w.b[0], f), lerp(w.a[1], w.b[1], f)); smoke(p[0], p[1], 4, '#8f7fb5', 44, 200, 1.5); burst(p[0], p[1], 8, { tex: 'dirt_02', col: '#5a4a7e', size: 9, speed: 380, g: 1100, life: 1, drag: .3, blend: 'source-over', dir: -Math.PI / 2, spread: 1.2 }); } Btr = Math.min(1, Btr + (w.outer ? .12 : .2)); });
+      once('wt' + wi, w.t0 + w.dur * .8, function () { var p = wallMid(pr, w, w.h); burst(p[0], p[1], 14, { tex: 'spark_05', col: CYAN, size: 14, speed: 380, life: .7 }); Btr = Math.min(1, Btr + (w.outer ? .1 : .25)); });
+    });
+    PLAN.stamps.forEach(function (st, i) {
+      var tr = BT.DROP + i * BT.DSTEP + .55; if (t < tr) return; var tpl = findObj(st[0]); if (!tpl) return; var q = phase(tr, tr + .17), p = pr(st[1], st[2]), hgt = (1 - easeIn(q)) * 160 * dp, sq = t > tr + .17 ? 1 - spring(phase(tr + .17, tr + .75)) : 0;
+      dr.push({ y: p[1], f: function () { c.fillStyle = 'rgba(8,4,24,' + (.3 * q) + ')'; c.beginPath(); c.ellipse(p[0], p[1] + 3 * dp, 46 * os * (1.4 - q * .4), 13 * os * (1.4 - q * .4), 0, 0, TAU); c.fill(); c.save(); c.translate(p[0], p[1] - hgt); c.scale(os * (1 + .25 * sq), os * (1 - .2 * sq)); c.translate(-tpl.x, -tpl.y); api.drawObjAt(c, tpl); c.restore(); } });
+      once('bd' + i, tr + .17, function () { Btr = Math.min(1, Btr + .42); smoke(p[0], p[1], 7, '#9a8cc8', 46, 240, 1.4); burst(p[0], p[1] - 20 * dp, 14, { tex: 'star_06', col: GOLD, size: 16, speed: 420, life: .8 }); burst(p[0], p[1], 1, { tex: 'circle_02', col: CYAN, size: 30, speed: 0, life: .5, grow: 5 }); });
+    });
+    var list = everyone(), me = api.me(), np = Math.min(list.length, 60), dance = t > BT.SIGN;
+    for (var pi = 0; pi < np; pi++) (function (p, pi) {
+      var isMe = p === me, ring = Math.floor(pi / 12), an = (pi % 12) / 12 * TAU + ring * .5, rr = .11 + ring * .04, px = isMe ? .5 : .5 + Math.cos(an) * rr * 1.2, py = isMe ? .6 : .42 + Math.sin(an) * rr * .9;
+      var tl = 251 + seeded(pi + 3) * 1.8, q = phase(tl, tl + .4); if (q <= 0) return; var g = pr(px, py), fall = (1 - easeIn(q)) * H * .6;
+      dr.push({ y: g[1], f: function () { drawPerson(c, p, g[0], g[1] - fall, os * 1.15, { shadow: q > .5, dance: dance && !isMe, rot: dance ? Math.sin(t * 6 + pi) * .12 : 0, name: isMe }); } });
+      once('pl' + pi, tl + .4, function () { smoke(g[0], g[1], 2, '#9a8cc8', 26, 120, .9); });
+    })(list[pi], pi);
+    dr.sort(function (a, b) { return a.y - b.y; }).forEach(function (d) { d.f(); });
+    // what the mouse is carrying
+    var P2 = bPtr(pr, dp); if (P2.carry) { var ct = findObj(P2.carry); if (ct) { c.save(); c.translate(P2.x, P2.y + 20 * dp); c.scale(os * .9, os * .9); c.rotate(Math.sin(t * 9) * .06); c.translate(-ct.x, -ct.y); api.drawObjAt(c, ct); c.restore(); } }
+    // room names, in neon, once each room is painted
+    PLAN.rooms.forEach(function (r, i) { var q = phase(BT.FLOOD + i + .3, BT.FLOOD + i + .7); if (q <= 0) return; var lp = pr(r[0] + r[2] / 2, r[1] + .05, .03), s = .6 + .4 * spring(q); c.save(); c.translate(lp[0], lp[1]); c.scale(s, s); c.font = '700 ' + Math.round(Fw * .021) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 6 * dp; c.strokeStyle = 'rgba(10,4,30,.85)'; c.strokeText(r[5], 0, 0); c.fillStyle = '#fff'; c.fillText(r[5], 0, 0); c.restore(); });
+    // 4. power off, then the lights slam on room by room
+    var dk = t < 276.3 ? .22 : t < BT.POWER ? lerp(.22, .82, ease(phase(276.3, 276.9))) : .82 * (1 - phase(BT.SIGN + .3, BT.SIGN + 1));
+    if (dk > 0) { c.fillStyle = 'rgba(4,2,16,' + dk + ')'; c.beginPath(); c.rect(-60, -60, W + 120, H + 120); if (t >= BT.POWER) PLAN.rooms.forEach(function (r, i) { if (t < BT.LIT + i * BT.LSTEP) return; var a = pr(r[0], r[1], .12), b = pr(r[0] + r[2], r[1] + r[3]); c.rect(a[0], a[1], b[0] - a[0], b[1] - a[1]); }); c.fill('evenodd'); }
+    PLAN.rooms.forEach(function (r, i) {
+      var tl = BT.LIT + i * BT.LSTEP; if (t < tl) return; var cen = roomC(pr, i), fl = 1 - phase(tl, tl + .6);
+      sprite(c, 'light_01', r[4], cen[0], cen[1] - Fw * .03, Fw * (.3 + .15 * fl), .2 + .05 * Math.sin(t * 3 + i) + .5 * fl);
+      once('ls' + i, tl, function () { Btr = Math.min(1, Btr + .3); burst(cen[0], cen[1] - Fw * .05, 30, { tex: 'spark_05', col: pick([GOLD, WHITE, r[4]]), size: 16, speed: 520, life: 1 }); });
+    });
+    // 5. the sign rises behind the back wall
+    bSign(c, pr, dp); once('sgn', BT.SIGN + .9, function () { Btr = 1; var sp = [W / 2, pr(.5, .1, .085)[1] - Fw * .06]; burst(sp[0], sp[1], 80, { tex: 'spark_04', col: pick([PINK, GOLD, CYAN]), size: 22, speed: 900, life: 1.3, stretch: 1 }); });
     stepParts(c, dt);
-    if (t > 285.6 && !flags.conf) { flags.conf = 1; for (var j = 0; j < 180; j++) emit({ x: P.x + P.w / 2, y: P.y + P.h / 2, vx: rnd(-1, 1) * 900 * dp, vy: rnd(-1.2, .2) * 700 * dp, g: 900 * dp, drag: .8, life: rnd(1.4, 2.4), l0: 2.4, r: rnd(6, 12) * dp, grow: 0, tex: 'spark_05', col: pick([PINK, GOLD, CYAN, '#2bd576', VIO]), rot: 0, vr: 0 }); }
-    if (t > A.LIGHT + .4) { var lp2 = phase(A.LIGHT + .4, A.GO - 2), ctr = pr([.5, .55]); for (var r2 = 0; r2 < 18; r2++) { var an = r2 / 18 * TAU + t * .2; sprite(c, 'light_03', [CYAN, GOLD, VIO][r2 % 3], ctr[0], ctr[1], Math.hypot(W, H) * .6 * lp2, .25 * lp2, an); } c.fillStyle = 'rgba(255,255,255,' + easeIn(lp2) + ')'; c.fillRect(0, 0, W, H); }
-    // the Architect's glove: holding the pen, the bucket, the games, then pressing Publish
-    ui.cur.style.display = 'none'; if (t > A.LIGHT + 1.5) return;
-    var gp = null, pose = 'fist', carry = null, tool = null, GS = 2.1 * dp;
-    if (t < 253.2) { var p0 = easeIO(phase(250.6, 253.2)); gp = [lerp(W * 1.1, P.x + P.w * .06, p0), lerp(H * .95, P.y + P.h * .1, p0)]; tool = 'pen'; }
-    else if (t < 256.4) { var sk = null; strokes().forEach(function (s) { var p = phase(s.s0, s.s1); if (p > 0 && p < 1) sk = pr(strokePoint(s, p)); }); gp = sk || pr(PLAN.outer[0]); tool = 'pencil'; }
-    else if (tip) { gp = tip; tool = 'pen'; }
-    else if (t < 262.5) { var ls = strokes()[strokes().length - 1]; gp = pr(ls.pts[ls.pts.length - 1]); tool = 'pen'; }
-    else if (t < 268.2) { var ri = Math.min(PLAN.rooms.length - 1, Math.floor((t - 262.5) / .95)), rm = PLAN.rooms[ri], fr = ((t - 262.5) % .95) / .95; gp = pr([rm[0] + rm[2] / 2, rm[1] + rm[3] / 2]); gp[1] -= (fr < .15 ? 0 : 14 * dp); tool = 'bucket'; if (!flags['fc' + ri]) { flags['fc' + ri] = 1; click(gp[0] / dp, gp[1] / dp); } }
-    else if (t < 276.6) { var si = Math.min(PLAN.stamps.length - 1, Math.floor((t - 267.6) / stepT)), sp = PLAN.stamps[si], fr2 = ((t - 267.6) - si * stepT) / stepT, dst = pr([sp[1], sp[2]]), src = W / dp < 900 ? [W - 40 * dp, H * .5] : [W - 160 * dp, 420 * dp], mvp = easeIO(cl(fr2 / .62, 0, 1)); gp = [lerp(src[0], dst[0], mvp), lerp(src[1], dst[1], mvp) - (1 - mvp) * 0 - 150 * dp * (mvp > .99 ? 0 : 1) * Math.sin(mvp * Math.PI) * .3]; if (fr2 < .62) carry = findObj(sp[0]); pose = fr2 < .62 ? 'fist' : 'open'; }
-    else if (t < 281.5) { var tp2 = pr([.5, .5]); gp = [tp2[0] + 260 * dp * V.z, tp2[1] - 20 * dp + Math.sin(t * 18) * 4 * dp]; pose = 'point'; }
-    else if (t < 286) { var pb = ui.ed.querySelector('.pub').getBoundingClientRect(), mp = easeIO(phase(281.5, 283.1)), from = pr([.5, .5]); gp = [lerp(from[0] + 260 * dp, (pb.left + pb.width / 2) * dp, mp), lerp(from[1], (pb.top + pb.height * .8) * dp, mp) + (win(A.PUBLISH, A.PUBLISH + .2) ? 6 * dp : 0)]; pose = 'point'; }
-    else { var pb2 = ui.ed.querySelector('.pub').getBoundingClientRect(), up2 = easeIn(phase(286, 288)); gp = [(pb2.left + pb2.width / 2) * dp + up2 * 200 * dp, (pb2.top + pb2.height * .8) * dp - up2 * 300 * dp]; pose = 'open'; }
-    if (!gp) return;
-    if (carry) { c.save(); c.globalAlpha = .9; var s3 = (P.w / 1500) * .8; c.translate(gp[0], gp[1] + 30 * dp); c.scale(s3, s3); c.translate(-carry.x, -carry.y); api.drawObjAt(c, carry); c.restore(); }
-    if (tool === 'pen' || tool === 'pencil') { c.save(); c.translate(gp[0], gp[1]); c.rotate(-.75); c.fillStyle = tool === 'pen' ? '#1b1636' : '#ffd166'; c.strokeStyle = '#1b1636'; c.lineWidth = 2.5 * dp; rrect(c, 0, -7 * dp, 88 * dp, 14 * dp, 5 * dp); c.fill(); c.stroke(); c.fillStyle = tool === 'pen' ? '#7b5cff' : '#f7c9a0'; c.beginPath(); c.moveTo(0, -7 * dp); c.lineTo(-18 * dp, 0); c.lineTo(0, 7 * dp); c.closePath(); c.fill(); c.stroke(); c.restore(); glove(c, gp[0] + 34 * dp, gp[1] - 30 * dp, GS, .3, 'fist', true); sprite(c, 'flare_01', tool === 'pen' ? VIO : CYAN, gp[0], gp[1], 22 * dp, .8); }
-    else if (tool === 'bucket') { c.save(); c.translate(gp[0] + 26 * dp, gp[1] - 30 * dp); c.rotate(.5); c.fillStyle = '#7ff3ff'; c.strokeStyle = '#1b1636'; c.lineWidth = 3 * dp; c.beginPath(); c.moveTo(-20 * dp, -18 * dp); c.lineTo(20 * dp, -18 * dp); c.lineTo(14 * dp, 20 * dp); c.lineTo(-14 * dp, 20 * dp); c.closePath(); c.fill(); c.stroke(); c.restore(); glove(c, gp[0] + 44 * dp, gp[1] - 54 * dp, GS, .4, 'fist', true); }
-    else glove(c, gp[0] + (pose === 'point' ? -10 * dp : 0), gp[1], GS, pose === 'point' ? -2.2 : .2, pose, pose !== 'point');
+    // 6. published: fireworks and confetti
+    if (t > 285.6) for (var fw = 0; fw < 8; fw++) once('fw' + fw, 285.6 + fw * .33, function () { var n = Math.round((t - 285.6) / .33), fx = W * (.15 + .7 * seeded(n * 7 + 1)), fy = H * (.08 + .3 * seeded(n * 3 + 2)), col = [PINK, GOLD, CYAN, VIO, '#2bd576'][n % 5]; burst(fx, fy, 46, { tex: 'spark_04', col: col, size: 15, speed: 560, g: 260, life: 1.5, drag: .9, stretch: 1 }); burst(fx, fy, 1, { tex: 'flare_01', col: WHITE, size: 70, speed: 0, life: .45, grow: 2 }); });
+    once('conf', 285.6, function () { Btr = .8; for (var j2 = 0; j2 < 160; j2++) emit({ x: rnd(0, W), y: -20 * dp, vx: rnd(-1, 1) * 200 * dp, vy: rnd(100, 500) * dp, g: 300 * dp, drag: .4, life: rnd(1.6, 2.6), l0: 2.6, r: rnd(6, 11) * dp, grow: 0, tex: 'spark_05', col: pick([PINK, GOLD, CYAN, '#2bd576', VIO]), rot: 0, vr: 3 }); });
+    if (!Q.low && t > BT.LIT) bloom(c, .4);
+    c.restore();
+    if (t < 250.8) { c.fillStyle = 'rgba(255,255,255,' + (1 - phase(250, 250.8)) + ')'; c.fillRect(0, 0, W, H); }
+    if (t > A.LIGHT + .4) { var lp2 = phase(A.LIGHT + .4, A.GO - 2), ctr = pr(.5, .5); for (var r2 = 0; r2 < 18; r2++) sprite(c, 'light_03', [CYAN, GOLD, VIO][r2 % 3], ctr[0], ctr[1], Math.hypot(W, H) * .6 * lp2, .25 * lp2, r2 / 18 * TAU + t * .2); c.fillStyle = 'rgba(255,255,255,' + easeIn(lp2) + ')'; c.fillRect(0, 0, W, H); }
   }
   var objCache = {};
   function findObj(type) { if (objCache[type] !== undefined) return objCache[type]; var objs = api.objs(); for (var i = 0; i < objs.length; i++) if (objs[i].type === type && objs[i].y < 2112) return (objCache[type] = objs[i]); return (objCache[type] = null); }
+  // the rebuild's page parts: the build toolbar, the mouse, the publish dialog
+  var BCLK = [BT.WALL0, BT.WALLI, BT.WALLI + .78, BT.WALLI + 1.56, BT.WALLI + 2.34, BT.WALLI + 3.12, BT.WALLI + 3.9, BT.WALLI + 4.68, BT.FLOOD, BT.FLOOD + 1, BT.FLOOD + 2, BT.FLOOD + 3, BT.FLOOD + 4, BT.FLOOD + 5, BT.POWER, BT.SIGN, A.PUBLISH];
+  function buildDom(dp) {
+    if (!ui.bt) { ui.bt = el('div', 'sw-bt sw-glass', '<div class="h">BUILD MODE</div>' + [['walls', '🧱', 'Walls'], ['paint', '🪣', 'Paint'], ['games', '🎰', 'Games'], ['lights', '💡', 'Lights'], ['publish', '🚀', 'Publish']].map(function (x) { return '<div class="tl tl-' + x[0] + '">' + x[1] + '<span>' + x[2] + '</span></div>'; }).join('')); document.body.appendChild(ui.bt); ui.mine.push(ui.bt); }
+    state('bt', win(250.6, A.LIGHT) ? 1 : 0, function (v) { ui.bt.style.display = v ? 'block' : 'none'; });
+    var tool = t < BT.FLOOD - .2 ? 'walls' : t < BT.DROP - .2 ? 'paint' : t < 276.4 ? 'games' : t < BT.DLG ? 'lights' : 'publish'; state('btool', tool, function (v) { ['walls', 'paint', 'games', 'lights', 'publish'].forEach(function (n) { ui.bt.querySelector('.tl-' + n).classList.toggle('on', n === v); }); });
+    state('pdlg', win(BT.DLG, 286.6) ? (t < A.PUBLISH ? 'ask' : t < 285.6 ? 'pub' : 'done') : '', function (v) {
+      ui.dlg.style.display = v ? 'block' : 'none'; ui.dlg.classList.remove('sw-glitch'); var n = everyone().length;
+      if (v === 'ask') ui.dlg.innerHTML = '<h3><span>🚀</span>Publish Scrolls Casino 2.0?</h3><p>It goes live for <b>' + n + ' players</b> right now.</p><div class="btns"><button class="c">Not yet</button><button class="d go">Publish</button></div>';
+      if (v === 'pub') ui.dlg.innerHTML = '<h3><span>🚀</span>Publishing…</h3><div class="prog go"><i></i></div><div class="file">Sending the new casino to every player</div>';
+      if (v === 'done') ui.dlg.innerHTML = '<h3><span>✅</span>Live for ' + n + ' players</h3>';
+    });
+    if (win(BT.DLG, A.PUBLISH)) { var gb = ui.dlg.querySelector('button.go'); if (gb) gb.classList.toggle('hi', t > 282.4); }
+    if (win(A.PUBLISH, 285.6)) { var pi2 = ui.dlg.querySelector('.prog i'); if (pi2) pi2.style.width = Math.round(phase(A.PUBLISH + .1, 285.5) * 100) + '%'; }
+    if (t > A.LIGHT + 1.2) { ui.cur.style.display = 'none'; say('', 0, 0); return; }
+    var P = bPtr(bProj(bView()), dp); aim(P.x / dp, P.y / dp, P.kind, P.press, 1, P.spin); say(P.tip, P.x / dp, P.y / dp);
+    BCLK.forEach(function (tk, i) { once('bc' + i, tk, function () { click(P.x / dp, P.y / dp); }); });
+  }
 
   // ================================================================ the page around the canvas, every frame (it follows the clock, so late arrivals see the same)
   var states = {};
@@ -859,7 +1045,9 @@
     state('hud', t < 20 ? 'dim' : t < A.ADMIN ? 'on' : t < A.PULL + 9 ? 'dim' : 'gone', function (v) { if (v === 'dim') hudFade(.12); else if (v === 'on') hudFade(1); else if (!flags.swallowed) { flags.swallowed = 1; swallowHud(t > A.PULL + 13); } });
     // admin mode: the desktop window, the giant mouse, the menu, the dialogs
     state('os', win(A.ADMIN + 1, A.BSOD), function (on) { ui.os.classList.toggle('on', on); if (on) { ui.os.querySelector('.sw-os-p').textContent = everyone().length + ' players inside'; ui.os.querySelector('.sw-os-o').textContent = fmt(api.objs().length) + ' objects'; } });
-    if (win(A.CURSOR, A.BSOD)) {
+    ptrUi();
+    if (ptrPre(dp)) { }
+    else if (win(A.CURSOR, A.BSOD)) {
       var cp = curAt(), cx = cp.x * W / dp, cy = cp.y * H / dp, press = win(128, 128.15) || win(134, 134.15) || win(139.5, 139.65);
       setCursor(cx, cy, cp.kind, press);
       if (win(124.6, 127)) { var x0 = .2 * W / dp, y0 = .2 * H / dp, x1 = Math.max(x0 + 1, cx), y1 = Math.max(y0 + 1, cy); ui.sel.style.display = 'block'; ui.sel.style.left = x0 + 'px'; ui.sel.style.top = y0 + 'px'; ui.sel.style.width = (x1 - x0) + 'px'; ui.sel.style.height = (y1 - y0) + 'px'; if (t > 126.3) flags.selBox = [x0 * dp, y0 * dp, x1 * dp, y1 * dp, 126.2]; }
@@ -877,33 +1065,28 @@
       if (win(A.DELETE, A.BSOD)) { var dpc = Math.min(57, Math.floor(phase(A.DELETE + .2, A.GLITCH) * 57)), FILES = ['slots.dat', 'roulette_wheel.png', 'blackjack_table.obj', 'chairs (34)', 'fountain.fx', 'chandelier_03.png', 'carpet_red.tile', 'scroll_reader.dll', 'jackpot.wav', 'vip_lounge.map', 'plinko.js', 'leaderboard.db'], pb = ui.dlg.querySelector('.prog i'), fl = ui.dlg.querySelector('.file'); if (pb) pb.style.width = dpc + '%'; if (fl) fl.textContent = t > A.GLITCH ? 'Scrolls Casino is not responding…' : 'Removing ' + FILES[Math.floor(t * 4) % FILES.length] + '  (' + fmt(dpc / 100 * api.objs().length) + ' of ' + fmt(api.objs().length) + ')'; if (t > A.GLITCH && !ui.dlg.classList.contains('sw-glitch')) { ui.dlg.classList.add('sw-glitch'); ui.dlg.querySelector('h3').innerHTML = '<span>⛔</span>Deleting… 57% (not responding)'; } }
       tooltip(cx, cy);
     } else if (win(162.8, 171.2)) { undoScene(dp); }
-    else if (win(A.PULL, A.PULL + 4.5)) { var q5 = phase(A.PULL, A.PULL + 4.5), e5 = easeIn(q5), an5 = q5 * 9, r5 = (1 - e5) * Math.max(W, H) / dp * .45; setCursor(CX / dp + Math.cos(an5) * r5, CY / dp + Math.sin(an5) * r5 * .8, 'arrow', false, 1 - e5 * .95, an5 * 120); if (ui.tip) ui.tip.style.display = 'none'; }
-    else if (t < A.EDITOR) { ui.cur.style.display = 'none'; ui.sel.style.display = 'none'; if (ui.tip) ui.tip.style.display = 'none'; if (ui.undo) ui.undo.style.display = 'none'; }
+    else if (win(A.PULL, A.PULL + 6.6)) ptrPull(dp);
+    else if (win(A.VOID + .5, A.SING)) ptrVoid(dp);
+    else if (win(A.SING, A.EDITOR)) ptrSing(dp);
+    else if (t < A.EDITOR) { ui.cur.style.display = 'none'; flags.ptrail = null; ui.sel.style.display = 'none'; if (ui.tip) ui.tip.style.display = 'none'; if (ui.undo) ui.undo.style.display = 'none'; }
     if (t >= A.BSOD) { state('menu', 0, function () { ui.menu.style.display = 'none'; }); state('dlg', '', function () { ui.dlg.style.display = 'none'; }); state('selc', 0, function () { ui.selc.style.display = 'none'; }); }
     // the error screen of death
     state('bsod', win(A.BSOD, A.RESTART + .9) ? (t > A.RESTART ? 'off' : 'on') : '', function (v) { ui.bsod.style.display = v ? 'block' : 'none'; ui.bsod.classList.toggle('off', v === 'off'); });
     if (win(A.BSOD, A.RESTART)) { var steps = [[152, 0], [153.4, 7], [154.4, 19], [155.3, 23], [156.4, 41], [157.2, 44], [158.2, 68], [159.1, 81], [159.9, 96], [160.4, 100]], v2 = 0; steps.forEach(function (s) { if (t >= s[0]) v2 = s[1]; }); setTxt(ui.bsod.querySelector('.sw-bp'), 'bp', String(v2)); if (t > 160.5) setTxt(ui.bsod.querySelector('.msg'), 'bm', 'Restarting…'); }
-    // the editor
-    state('ed', win(A.EDITOR, A.GO + 1) ? 1 : 0, function (v) { ui.ed.style.display = v ? 'block' : 'none'; if (v && ui.ed.animate) ui.ed.animate([{ opacity: 0, transform: 'scale(1.06)' }, { opacity: 1, transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.2,1,.3,1)' }); });
-    if (win(A.EDITOR, A.GO + 1)) {
-      var tool = t < 253 ? '' : t < 262.5 ? 'pen' : t < 267.6 ? 'fill' : t < 276.6 ? 'stamp' : t < 281.5 ? 'text' : ''; ['pen', 'fill', 'stamp', 'text'].forEach(function (n) { var e = ui.ed.querySelector('.t-' + n); if (e) e.classList.toggle('on', n === tool); });
-      var lay = t < 262.5 ? 'w' : t < 267.6 ? 'f' : t < 276.6 ? 'g' : 't'; ['w', 'f', 'g', 't'].forEach(function (n) { ui.ed.querySelector('.l-' + n).classList.toggle('on', n === lay && t > 253); });
-      if (t > 280.2) ui.ed.querySelector('.nm').textContent = '— Scrolls Casino 2.0';
-      var pub = ui.ed.querySelector('.pub'); pub.classList.toggle('hi', win(282.6, A.PUBLISH + .3)); if (t > A.PUBLISH) { pub.querySelector('i').style.width = Math.round(phase(A.PUBLISH + .2, 285.6) * 100) + '%'; pub.querySelector('.lbl').textContent = t > 285.6 ? '✔ Published' : 'Publishing…'; pub.classList.toggle('done', t > 285.6); }
-      if (t >= A.PUBLISH && !flags.pubclk) { flags.pubclk = 1; var r3 = pub.getBoundingClientRect(); click(r3.left + r3.width / 2, r3.top + r3.height / 2); }
-    }
+    // the rebuild
+    if (t >= A.EDITOR) buildDom(dp);
   }
 
   // ================================================================ the pointer: tooltips, and the desperate undo after the crash
   var TIPS = { slot: ['🎰', 'Slot Machine', 'spins today'], roulette: ['🎡', 'Roulette', 'bets today'], blackjack: ['🃏', 'Blackjack Table', 'hands dealt'], ptable: ['♠️', 'Poker Table', 'pots today'], fountain: ['⛲', 'Fountain', 'wishes made'], pillar: ['🏛️', 'Marble Pillar', 'years standing'], plant: ['🌿', 'Lucky Plant', 'leaves'], gtable: ['🎲', 'Game Table', 'rounds today'], gstand: ['🕹️', 'Game Stand', 'plays today'], couch: ['🛋️', 'Velvet Couch', 'naps taken'], atm: ['🏧', 'ATM', 'Scrolls paid out'], brazier: ['🔥', 'Brazier', 'degrees'], wheel: ['🎡', 'Prize Wheel', 'spins today'], plinko: ['🔵', 'Plinko', 'drops today'], speaker: ['🔊', 'Speaker', 'decibels'], piano: ['🎹', 'Piano', 'songs played'] };
   function tooltip(cx, cy) {
-    if (!ui.tip) { ui.tip = el('div', 'sw-tip sw-glass'); document.body.appendChild(ui.tip); ui.mine.push(ui.tip); }
+    tipEl();
     if (!win(121.9, 124.2)) { ui.tip.style.display = 'none'; return; }
     var dp = api.dpr(), wx = cam.x + cx * dp / k, wy = cam.y + cy * dp / k, best = null, bd = 260, label = '';
     everyone().forEach(function (p) { var d = Math.hypot(p.x - wx, p.y - 30 - wy); if (d < bd) { bd = d; best = p; label = '👤 <b>' + esc(p.nick || 'Player') + '</b><small>Player · ' + fmt(1000 + seeded(p.x) * 90000) + ' Scrolls</small>'; } });
     if (!best) api.objs().forEach(function (o) { var T = TIPS[o.type]; if (!T || o.y > 2112) return; var d = Math.hypot(o.x - wx, o.y - 40 - wy); if (d < bd) { bd = d; best = o; label = T[0] + ' <b>' + T[1] + '</b><small>' + fmt(200 + seeded(o.x + o.y) * 20000) + ' ' + T[2] + '</small>'; } });
     if (!best) { ui.tip.style.display = 'none'; return; }
-    if (ui.tip.innerHTML !== label) ui.tip.innerHTML = label; ui.tip.style.display = 'block'; ui.tip.style.left = (cx + 70) + 'px'; ui.tip.style.top = (cy + 64) + 'px';
+    if (ui.tip._h !== label) { ui.tip._h = label; ui.tip.innerHTML = label; } ui.tip.style.display = 'block'; ui.tip.style.left = (cx + 70) + 'px'; ui.tip.style.top = (cy + 64) + 'px';
   }
   // keyframes after the crash: [time, target, cursor]; targets are button names or [x, y] fractions of the screen
   var UND = [[162.8, [.5, .5], 'busy'], [163.5, [.5, .5], 'arrow'], [164.0, 'undo', 'hand'], [164.3, 'undo', 'hand'], [165.35, 'undo', 'hand'], [165.8, 'restore', 'hand'], [166.15, 'restore', 'hand'], [166.55, 'end', 'hand'], [166.95, 'end', 'hand'], [167.6, [.47, .34], 'arrow'], [170, [.47, .34], 'arrow']];
