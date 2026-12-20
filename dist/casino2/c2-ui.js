@@ -137,21 +137,65 @@
   var base = null;
   var ZCOL = { S: '#4b4e5a', R: '#1d1e23', A: '#2b2c32', P: '#6d4527', T: '#3a2a5a', V: '#5b3a85', X: '#8a6a20', H: '#1b3380', M: '#8a1d33', G: '#3a1450', L: '#cfc4ab', C: '#c99a63', Q: '#5b5e66', F: '#7a5232', O: '#3d4a3a' };
   U.mapBase = function () { return base; }; U.ZCOL = ZCOL;
+  // the map art, drawn once at 12 pixels a tile: dark floors tinted by room, glowing neon edges where rooms
+  // meet, a lit dot for every machine. Labels and people are drawn live on top (mini-map and phone map).
+  var MK = 12;
+  var ZNEON = { S: '#9aa3b8', A: '#7d7f8f', P: '#ff9f43', T: '#c77dff', V: '#c9a2ff', X: '#ffd166', H: '#4f8dff', M: '#ff4d6d', G: '#ff4fd8', L: '#ffe7b0', C: '#ffb86b', Q: '#9aa3b8', F: '#c49a6c', O: '#2bd576' };
+  U.ZICON = { S: '🌃', A: '🗑️', P: '🃏', T: '🎭', V: '💎', X: '👑', H: '🎰', M: '🎲', G: '🕹️', L: '🏛️', C: '👗', Q: '🛡️', F: '💼', O: '🦈' };
+  U.ZNEON = ZNEON; U.MK = MK;
+  function shade(hex, k) { var n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255; return 'rgb(' + Math.round(r * k) + ',' + Math.round(g * k) + ',' + Math.round(b * k) + ')'; }
   function buildMiniBase() {
-    base = document.createElement('canvas'); base.width = M.COLS * 4; base.height = M.ROWS * 4; var b = base.getContext('2d');
-    for (var y = 0; y < M.ROWS; y++) for (var x = 0; x < M.COLS; x++) { var ch = M.G[y][x]; b.fillStyle = ch === '#' ? '#0d0b14' : ZCOL[ch] || '#333'; b.fillRect(x * 4, y * 4, 4, 4); }
-    M.PROPS.forEach(function (p) { if (!p.g && !p.act) return; b.fillStyle = 'rgba(255,230,160,.8)'; b.fillRect(p.x / T * 4 - 1, p.y / T * 4 - 1, 3, 3); });
+    base = document.createElement('canvas'); base.width = M.COLS * MK; base.height = M.ROWS * MK; var b = base.getContext('2d');
+    b.fillStyle = '#05030a'; b.fillRect(0, 0, base.width, base.height);
+    for (var y = 0; y < M.ROWS; y++) for (var x = 0; x < M.COLS; x++) {
+      var ch = M.G[y][x]; if (ch === '#') continue;
+      var col = ch === 'R' ? '#22232a' : ZNEON[ch] || '#555';
+      b.fillStyle = ch === 'R' ? col : shade(col, .26); b.fillRect(x * MK, y * MK, MK, MK);
+      if ((x + y) % 2 === 0 && ch !== 'R') { b.fillStyle = 'rgba(255,255,255,.025)'; b.fillRect(x * MK, y * MK, MK, MK); }
+    }
+    if (M.G[0]) for (var ry = 0; ry < M.ROWS; ry++) for (var rx = 0; rx < M.COLS; rx += 3) if (M.G[ry][rx] === 'R' && ry % 2 === 0) { b.fillStyle = 'rgba(255,209,102,.35)'; b.fillRect(rx * MK + 2, ry * MK + MK / 2 - 1, MK, 2); }
+    // neon edges: wherever a room meets a wall or a different room
+    b.lineCap = 'round';
+    for (var y2 = 0; y2 < M.ROWS; y2++) for (var x2 = 0; x2 < M.COLS; x2++) {
+      var c2 = M.G[y2][x2]; if (c2 === '#' || c2 === 'R') continue; var nc = ZNEON[c2] || '#888';
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+        var nx = x2 + d[0], ny = y2 + d[1], o = (ny < 0 || nx < 0 || ny >= M.ROWS || nx >= M.COLS) ? '#' : M.G[ny][nx]; if (o === c2) return;
+        var x0 = x2 * MK + (d[0] > 0 ? MK : 0), y0 = y2 * MK + (d[1] > 0 ? MK : 0), x1 = d[0] ? x0 : x0 + MK, y1 = d[1] ? y0 : y0 + MK;
+        b.strokeStyle = nc; b.globalAlpha = .28; b.lineWidth = 6; b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke();
+        b.globalAlpha = .95; b.lineWidth = 2; b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke(); b.globalAlpha = 1;
+      });
+    }
+    // machines and things to use
+    M.PROPS.forEach(function (p) {
+      if (!p.g && !p.act) return; var g = p.g && C2.GAMES[p.g], x = p.x / T * MK, y = p.y / T * MK;
+      b.fillStyle = g ? g.color : '#ffe7a3'; b.globalAlpha = .35; b.beginPath(); b.arc(x, y, 5.5, 0, 7); b.fill(); b.globalAlpha = 1; b.beginPath(); b.arc(x, y, 2.6, 0, 7); b.fill();
+    });
+    // room centres for labels and "walk there"
+    var acc = {}; for (var y3 = 0; y3 < M.ROWS; y3++) for (var x3 = 0; x3 < M.COLS; x3++) { var c3 = M.G[y3][x3]; if (c3 === '#' || c3 === 'R') continue; var a = acc[c3] || (acc[c3] = [0, 0, 0]); a[0] += x3; a[1] += y3; a[2]++; }
+    U.ROOMS = Object.keys(acc).filter(function (k) { return M.ZONES[k]; }).map(function (k) { var a = acc[k]; return { k: k, name: M.ZONES[k].name, x: (a[0] / a[2] + .5) * T, y: (a[1] / a[2] + .5) * T, tiles: a[2], staff: !!M.ZONES[k].staff, vip: !!M.ZONES[k].vip }; });
   }
+  // walk to a spot: the nearest walkable tile to it, then the casino's own path finder
+  U.walkTo = function (x, y, label) {
+    var w = W(); if (!C2.path) return false;
+    for (var r = 0; r < 6; r++) for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      var path = C2.path(w.me.x, w.me.y, x + dx * T, y + dy * T);
+      if (path && path.length) { w.me.route = path; w.me.routeTo = null; w.walkLabel = label || ''; if (label) U.toast('Walking to ' + label + '…', 'good'); return true; }
+    }
+    U.toast('Cannot find a way there.', 'bad'); return false;
+  };
   function drawMini() {
     var w = W(), me = w.me; if (!me) return;
-    var s = 2.2, cx = me.x / T * 4, cy = me.y / T * 4;
-    mc.setTransform(1, 0, 0, 1, 0, 0); mc.clearRect(0, 0, 192, 160); mc.save(); mc.beginPath(); mc.roundRect ? mc.roundRect(0, 0, 192, 160, 16) : mc.rect(0, 0, 192, 160); mc.clip();
-    mc.fillStyle = '#07060c'; mc.fillRect(0, 0, 192, 160);
-    mc.translate(96, 80); mc.scale(s / 4 * 1.6, s / 4 * 1.6); mc.translate(-cx, -cy); mc.drawImage(base, 0, 0);
-    w.npcs.forEach(function (n) { if (n.role === 'goon' && n.path && n.path.length) { mc.fillStyle = '#ff3b4a'; mc.beginPath(); mc.arc(n.x / T * 4, n.y / T * 4, 5, 0, 7); mc.fill(); } else if (n.role === 'guard' || n.role === 'manager') { mc.fillStyle = n.role === 'guard' ? '#ffd166' : '#c9a2ff'; mc.fillRect(n.x / T * 4 - 2, n.y / T * 4 - 2, 4, 4); } });
-    for (var id in w.others) { var o = w.others[id]; mc.fillStyle = '#9ee7ff'; mc.fillRect(o.x / T * 4 - 2, o.y / T * 4 - 2, 4, 4); }
-    mc.fillStyle = '#fff'; mc.beginPath(); mc.arc(cx, cy, 5, 0, 7); mc.fill(); mc.strokeStyle = '#3fa9ff'; mc.lineWidth = 2.5; mc.stroke();
+    var cw = 192, chh = 160, z = .3, cx = me.x / T * MK, cy = me.y / T * MK;
+    mc.setTransform(1, 0, 0, 1, 0, 0); mc.clearRect(0, 0, cw, chh); mc.save(); mc.beginPath(); mc.roundRect ? mc.roundRect(0, 0, cw, chh, 16) : mc.rect(0, 0, cw, chh); mc.clip();
+    mc.fillStyle = '#05030a'; mc.fillRect(0, 0, cw, chh);
+    mc.translate(cw / 2, chh / 2); mc.scale(z, z); mc.translate(-cx, -cy); mc.drawImage(base, 0, 0);
+    w.npcs.forEach(function (n) { if (n.role === 'goon' && n.path && n.path.length) { mc.fillStyle = '#ff3b4a'; mc.beginPath(); mc.arc(n.x / T * MK, n.y / T * MK, 12, 0, 7); mc.fill(); } });
+    for (var id in w.others) { var o = w.others[id]; mc.fillStyle = '#9ee7ff'; mc.beginPath(); mc.arc(o.x / T * MK, o.y / T * MK, 9, 0, 7); mc.fill(); }
+    if (me.route && me.route.length) { mc.strokeStyle = 'rgba(255,79,216,.9)'; mc.lineWidth = 6; mc.setLineDash([10, 10]); mc.beginPath(); mc.moveTo(cx, cy); me.route.forEach(function (q) { mc.lineTo(q[0] / T * MK, q[1] / T * MK); }); mc.stroke(); mc.setLineDash([]); }
+    mc.fillStyle = '#fff'; mc.beginPath(); mc.arc(cx, cy, 14, 0, 7); mc.fill(); mc.strokeStyle = '#ff4fd8'; mc.lineWidth = 6; mc.stroke();
     mc.restore();
+    var z0 = M.ZONES[w.zone]; mc.font = '600 12px Fredoka, system-ui'; mc.textAlign = 'right'; mc.lineWidth = 4; mc.strokeStyle = 'rgba(0,0,0,.8)'; var zl = (U.ZICON[w.zone] || '') + ' ' + (z0 ? z0.name : ''); mc.strokeText(zl, cw - 8, 18); mc.fillStyle = '#fff'; mc.fillText(zl, cw - 8, 18);
   }
   U.toggleMap = function () {
     if (C2.phone) return C2.phone.toggle('map');

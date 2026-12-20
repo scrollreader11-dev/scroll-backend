@@ -60,9 +60,14 @@
   // ---------------------------------------------------------------- shared pieces: the bet box, results, cards
   var lastBet = 1000;
   function betBox(G, label) {
-    var row = h('div', 'betrow', '<label>Bet <input type="number" min="1" step="1" inputmode="numeric" class="betin" value="' + lastBet + '"></label><button class="chip" data-k=".5">½</button><button class="chip" data-k="2">2×</button><button class="chip" data-k="max">Max</button>', G.ctl);
+    var row = h('div', 'deck', '<div class="betdisp"><small>BET</small><input type="number" min="1" step="1" inputmode="numeric" class="betin" value="' + lastBet + '" aria-label="Bet"><span class="betadj"><button data-k=".5" aria-label="Half">½</button><button data-k="2" aria-label="Double">2×</button></span></div>' +
+      '<div class="chips"><button class="pchip c1" data-a="100">100</button><button class="pchip c2" data-a="1000">1K</button><button class="pchip c3" data-a="10000">10K</button><button class="pchip c4" data-a="100000">100K</button><button class="pchip cmax" data-k="max">MAX</button><button class="pchip cclr" data-k="clr" aria-label="Clear bet">✕</button></div>', G.ctl);
     var inp = row.querySelector('input');
-    row.addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; var v = +inp.value || 0, bal = balance(); inp.value = b.dataset.k === 'max' ? bal : Math.max(1, Math.floor(v * +b.dataset.k)); });
+    row.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return; var v = +inp.value || 0, bal = balance();
+      if (b.dataset.a) inp.value = Math.min(bal || 1e15, (G.fresh ? 0 : v) + +b.dataset.a); else if (b.dataset.k === 'max') inp.value = bal; else if (b.dataset.k === 'clr') inp.value = ''; else inp.value = Math.max(1, Math.floor(v * +b.dataset.k));
+      G.fresh = false; b.classList.remove('tap'); void b.offsetWidth; b.classList.add('tap');
+    });
     inp.addEventListener('keydown', function (e) { e.stopPropagation(); });
     G.bet = function () { var v = Math.floor(+inp.value || 0); lastBet = v || lastBet; return v; };
     return row;
@@ -101,39 +106,96 @@
   // ---------------------------------------------------------------- the engines
   var ENG = {};
   ENG.slots = function (G) {
-    var reels = h('div', 'reels', '<span>7️⃣</span><span>🍒</span><span>💎</span>', G.stage).children, POOL = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣', '🎰'];
-    betBox(G); btn(G, 'Spin', 'big', function () {
+    var POOL = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣', '🎰'], PAY = [['🎰', 150], ['7️⃣', 50], ['💎', 20], ['⭐', 10], ['🔔', 6], ['🍋', 4], ['🍒', 3]];
+    function rnd() { return POOL[Math.floor(Math.random() * POOL.length)]; }
+    G.stage.classList.add('cabinet');
+    var cab = h('div', 'cab', '<div class="jp"><small>PROGRESSIVE JACKPOT</small><b>— — —</b></div><div class="reelwin"><div class="payline"></div></div><div class="paytab">' + PAY.map(function (x) { return '<span>' + x[0] + x[0] + x[0] + ' <b>' + x[1] + '×</b></span>'; }).join('') + '<span>any two <b>1.5×</b></span></div>', G.stage);
+    var win = cab.querySelector('.reelwin'), reels = [];
+    for (var i = 0; i < 3; i++) { var r = h('div', 'reel', '<span>' + rnd() + '</span><span>' + rnd() + '</span><span>' + rnd() + '</span>', win); reels.push(r); }
+    var lever = h('button', 'lever', '<i></i><b></b>', G.stage); lever.setAttribute('aria-label', 'Pull the lever');
+    betBox(G); var spinB = btn(G, 'SPIN', 'big spin', go); lever.onclick = function () { if (!G.busy) go(); };
+    function go() {
+      lever.classList.remove('pull'); void lever.offsetWidth; lever.classList.add('pull'); cab.classList.remove('won');
       play(G, 'slots', {}, function (d) {
-        var stop = [600, 900, 1200], t0 = Date.now();
+        var stop = [700, 1050, 1400], t0 = Date.now(), done = [false, false, false];
+        reels.forEach(function (r) { r.classList.add('spinning'); });
         return new Promise(function (res) {
-          var iv = setInterval(function () { var el = Date.now() - t0; for (var i = 0; i < 3; i++) { if (el < stop[i]) { reels[i].textContent = POOL[Math.floor(Math.random() * POOL.length)]; reels[i].className = 'spin'; } else { reels[i].textContent = d.reels[i]; reels[i].className = 'land'; } } if (el > stop[2]) { clearInterval(iv); res(); } }, 60);
+          var iv = setInterval(function () {
+            var el = Date.now() - t0;
+            for (var i = 0; i < 3; i++) {
+              var cells = reels[i].children;
+              if (el < stop[i]) { cells[0].textContent = rnd(); cells[1].textContent = rnd(); cells[2].textContent = rnd(); }
+              else if (!done[i]) { done[i] = true; cells[0].textContent = rnd(); cells[1].textContent = d.reels[i]; cells[2].textContent = rnd(); reels[i].classList.remove('spinning'); reels[i].classList.add('land'); setTimeout(function (r) { r.classList.remove('land'); }.bind(null, reels[i]), 400); }
+            }
+            if (el > stop[2]) { clearInterval(iv); res(); }
+          }, 55);
           G.timers.push(iv);
-        }).then(function () { result(G, d, d.jackpot ? '💰 PROGRESSIVE JACKPOT ' + fmt(d.jackpot) : d.line); });
+        }).then(function () {
+          if (d.jackpotPool) cab.querySelector('.jp b').textContent = fmt(d.jackpotPool);
+          if (d.payout > 0) cab.classList.add('won');
+          result(G, d, d.jackpot ? '💰 PROGRESSIVE JACKPOT ' + fmt(d.jackpot) : d.line);
+        });
       });
-    });
+    }
   };
+  var EURO = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26], REDS = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+  function colorOf(n) { return n === 0 ? 'green' : REDS.indexOf(n) >= 0 ? 'red' : 'black'; }
+  // a spinning wheel on a canvas; segs = [{label, fill}], used by roulette and the money wheel
+  function wheelCanvas(parent, segs, opt) {
+    var cv = h('canvas', 'pwheel', null, parent), S = 640; cv.width = cv.height = S; var c = cv.getContext('2d'), n = segs.length, seg = Math.PI * 2 / n, R = S / 2 - 18;
+    var W = { a: 0, ball: null, center: '' };
+    W.draw = function () {
+      c.clearRect(0, 0, S, S); c.save(); c.translate(S / 2, S / 2);
+      c.fillStyle = '#6b3a12'; c.beginPath(); c.arc(0, 0, R + 14, 0, 7); c.fill(); c.strokeStyle = '#ffd166'; c.lineWidth = 6; c.stroke();
+      for (var b = 0; b < 36; b++) { var ba = b / 36 * Math.PI * 2; c.fillStyle = (Math.floor(Date.now() / 250) + b) % 2 ? '#fff3b0' : '#b8782a'; c.beginPath(); c.arc(Math.cos(ba) * (R + 7), Math.sin(ba) * (R + 7), 3.4, 0, 7); c.fill(); }
+      c.rotate(W.a);
+      for (var i = 0; i < n; i++) {
+        c.fillStyle = segs[i].fill; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, i * seg, (i + 1) * seg); c.closePath(); c.fill(); c.strokeStyle = 'rgba(255,209,102,.7)'; c.lineWidth = 2; c.stroke();
+        c.save(); c.rotate((i + .5) * seg); c.fillStyle = segs[i].ink || '#fff'; c.font = '700 ' + (opt.font || 26) + 'px Fredoka,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.translate(R * (opt.textR || .86), 0); c.rotate(Math.PI / 2); c.fillText(segs[i].label, 0, 0); c.restore();
+      }
+      if (opt.inner) { c.fillStyle = '#3a1a0a'; c.beginPath(); c.arc(0, 0, R * opt.inner, 0, 7); c.fill(); c.strokeStyle = '#ffd166'; c.lineWidth = 4; c.stroke(); for (var k = 0; k < 4; k++) { c.save(); c.rotate(k * Math.PI / 2); c.fillStyle = '#ffd166'; c.fillRect(-4, -R * opt.inner * .9, 8, R * opt.inner * 1.8); c.restore(); } c.fillStyle = '#ffe08a'; c.beginPath(); c.arc(0, 0, R * .1, 0, 7); c.fill(); }
+      c.restore();
+      if (W.ball) { c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.shadowBlur = 12; c.beginPath(); c.arc(S / 2 + Math.cos(W.ball.a) * W.ball.r * R, S / 2 + Math.sin(W.ball.a) * W.ball.r * R, 11, 0, 7); c.fill(); c.shadowBlur = 0; }
+      if (opt.pointer) { c.fillStyle = '#ff4fd8'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.moveTo(S / 2 - 22, 4); c.lineTo(S / 2 + 22, 4); c.lineTo(S / 2, 46); c.closePath(); c.fill(); c.stroke(); }
+      if (W.center) { c.fillStyle = 'rgba(10,4,24,.86)'; c.beginPath(); c.arc(S / 2, S / 2, 70, 0, 7); c.fill(); c.strokeStyle = W.centerCol || '#ffd166'; c.lineWidth = 6; c.stroke(); c.fillStyle = '#fff'; c.font = '700 54px Fredoka,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(W.center, S / 2, S / 2 + 2); }
+    };
+    // spin so that segment idx ends up under the pointer (top) or, with a ball, the ball rests in it
+    W.spin = function (idx, ms, withBall) {
+      var a0 = W.a, top = -Math.PI / 2, final = top - (idx + .5) * seg; while (final < a0 + Math.PI * 8) final += Math.PI * 2;
+      var b0 = Math.random() * Math.PI * 2, bFinal = top, t0 = performance.now(); W.center = '';
+      if (withBall) { final = a0 + Math.PI * 6 + Math.random() * Math.PI * 2; bFinal = final + (idx + .5) * seg; while (bFinal > b0 - Math.PI * 8) bFinal -= Math.PI * 2; }
+      return new Promise(function (res) {
+        (function step(now) {
+          var p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+          W.a = a0 + (final - a0) * e;
+          if (withBall) { var be = 1 - Math.pow(1 - p, 2.2); W.ball = { a: b0 + (bFinal - b0) * be, r: p < .7 ? .96 : .96 - (.96 - .74) * ((p - .7) / .3) + Math.sin(p * 60) * .02 * (1 - p) }; }
+          W.draw(); if (p < 1) requestAnimationFrame(step); else res();
+        })(t0);
+      });
+    };
+    W.draw(); var iv = setInterval(function () { if (!document.body.contains(cv)) return clearInterval(iv); W.draw(); }, 250);
+    return W;
+  }
   ENG.roulette = function (G) {
-    var ball = h('div', 'rball', '?', G.stage), pick = 'red', opts = h('div', 'opts', null, G.ctl);
-    [['red', 'Red 2×'], ['black', 'Black 2×'], ['green', 'Green 14×'], ['even', 'Even 2×'], ['odd', 'Odd 2×']].forEach(function (o) { var b = h('button', 'opt' + (o[0] === pick ? ' on' : ''), o[1], opts); b.dataset.v = o[0]; });
-    var num = h('label', 'optnum', 'or a number <input type="number" min="0" max="36" placeholder="0–36"> 36×', opts).querySelector('input');
+    G.stage.classList.add('felt');
+    var Wh = wheelCanvas(G.stage, EURO.map(function (n) { var col = colorOf(n); return { label: String(n), fill: col === 'red' ? '#c8102e' : col === 'green' ? '#0b8a3e' : '#141414' }; }), { font: 22, textR: .9, inner: .62 });
+    var pick = 'red', opts = h('div', 'opts rtable', null, G.ctl);
+    [['red', 'Red', '2×'], ['black', 'Black', '2×'], ['green', '0', '14×'], ['even', 'Even', '2×'], ['odd', 'Odd', '2×']].forEach(function (o) { var b = h('button', 'opt b-' + o[0] + (o[0] === pick ? ' on' : ''), o[1] + '<small>' + o[2] + '</small>', opts); b.dataset.v = o[0]; });
+    var num = h('label', 'optnum', 'Number <input type="number" min="0" max="36" placeholder="0–36"> <small>36×</small>', opts).querySelector('input');
     num.addEventListener('keydown', function (e) { e.stopPropagation(); });
     opts.addEventListener('click', function (e) { var b = e.target.closest('.opt'); if (!b) return; pick = b.dataset.v; num.value = ''; [].forEach.call(opts.querySelectorAll('.opt'), function (x) { x.classList.toggle('on', x === b); }); });
-    betBox(G); btn(G, 'Spin', 'big', function () {
+    betBox(G); btn(G, 'SPIN', 'big spin', function () {
       var choice = num.value !== '' ? String(Math.max(0, Math.min(36, Math.floor(+num.value)))) : pick;
       play(G, 'roulette', { choice: choice }, function (d) {
-        var t0 = Date.now(); return new Promise(function (res) { var iv = setInterval(function () { var n = Math.floor(Math.random() * 37); ball.textContent = n; ball.className = 'rball ' + (n === 0 ? 'green' : n % 2 ? 'red' : 'black'); if (Date.now() - t0 > 1400) { clearInterval(iv); res(); } }, 70); G.timers.push(iv); })
-          .then(function () { ball.textContent = d.number; ball.className = 'rball land ' + d.color; result(G, d, d.number + ' ' + d.color); });
+        return Wh.spin(EURO.indexOf(d.number), 4200, true).then(function () { Wh.center = String(d.number); Wh.centerCol = d.color === 'red' ? '#ff4d6d' : d.color === 'green' ? '#2bd576' : '#fff'; Wh.draw(); result(G, d, d.number + ' ' + d.color); });
       });
     });
   };
   ENG.wheel = function (G) {
-    var SEG = [0, 1.5, 0, 2, 0, 1.2, 0, 1.5, 0, 3, 0, 1.2, 0, 1.5, 0, 2, 0, 1.2, 0, 4], strip = h('div', 'wstrip', SEG.map(function (m) { return '<span class="m' + String(m).replace('.', '_') + '">' + (m ? m + '×' : '✖') + '</span>'; }).join(''), G.stage);
-    betBox(G); btn(G, 'Spin', 'big', function () {
-      play(G, 'wheel', {}, function (d) {
-        var cells = strip.children, total = SEG.length + d.idx, i = 0;
-        return new Promise(function (res) { function step() { [].forEach.call(cells, function (c) { c.classList.remove('on'); }); cells[i % SEG.length].classList.add('on'); if (i >= total) return res(); i++; var left = total - i; G.timers.push(setTimeout(step, left < 8 ? 60 + (8 - left) * 28 : 40)); } step(); })
-          .then(function () { result(G, d, d.mult ? d.mult + '×' : ''); });
-      });
+    var SEG = [0, 1.5, 0, 2, 0, 1.2, 0, 1.5, 0, 3, 0, 1.2, 0, 1.5, 0, 2, 0, 1.2, 0, 4], COL = { 0: '#2a1a4a', 1.2: '#4fd8ff', 1.5: '#2bd576', 2: '#ffd166', 3: '#ff9f43', 4: '#ff4fd8' };
+    var Wh = wheelCanvas(G.stage, SEG.map(function (m) { return { label: m ? m + '×' : '✖', fill: COL[m], ink: m ? '#1a0630' : 'rgba(255,255,255,.5)' }; }), { font: 30, textR: .78, pointer: true });
+    betBox(G); btn(G, 'SPIN', 'big spin', function () {
+      play(G, 'wheel', {}, function (d) { return Wh.spin(d.idx, 3600, false).then(function () { Wh.center = d.mult ? d.mult + '×' : '✖'; Wh.centerCol = COL[d.mult]; Wh.draw(); result(G, d, d.mult ? d.mult + '×' : ''); }); });
     });
   };
   ENG.plinko = function (G) {
@@ -146,7 +208,7 @@
       if (ball) { c.fillStyle = acc; c.shadowColor = acc; c.shadowBlur = 14; c.beginPath(); c.arc(ball[0], ball[1], 8, 0, 7); c.fill(); c.shadowBlur = 0; }
     }
     draw();
-    betBox(G); btn(G, 'Drop', 'big', function () {
+    betBox(G); btn(G, 'DROP', 'big spin', function () {
       play(G, 'plinko', {}, function (d) {
         var pts = [[320, 0]], pos = 0; d.path.forEach(function (rt, r) { pos += rt; pts.push([320 + (pos - (r + 1) / 2) * 34, 20 + r * 19 + 10]); }); pts.push([320 + (d.slot - 8) * 34, 350]);
         var t0 = Date.now(), dur = 130;
@@ -156,15 +218,15 @@
     });
   };
   ENG.dice = function (G) {
-    var big = h('div', 'dbig', '50.00', G.stage), over = true, target = 50;
+    var big = h('div', 'dbig', '50.00', G.stage), trk = h('div', 'dtrack', '<i class="zone"></i><b class="mark"></b><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>', G.stage), over = true, target = 50;
     var row = h('div', 'dctl', '<div class="opts"><button class="opt on" data-v="over">Roll over</button><button class="opt" data-v="under">Roll under</button></div><input type="range" min="5" max="95" value="50"><div class="dinfo"></div>', G.ctl);
     var range = row.querySelector('input'), info = row.querySelector('.dinfo');
-    function upd() { target = +range.value; var ch = over ? 100 - target : target; info.innerHTML = (over ? 'Over ' : 'Under ') + '<b>' + target + '</b> · ' + ch + '% chance · pays <b>' + (96 / ch).toFixed(2) + '×</b>'; }
+    function upd() { target = +range.value; var ch = over ? 100 - target : target; var z = trk.querySelector('.zone'); z.style.left = (over ? target : 0) + '%'; z.style.width = ch + '%'; info.innerHTML = (over ? 'Over ' : 'Under ') + '<b>' + target + '</b> · ' + ch + '% chance · pays <b>' + (96 / ch).toFixed(2) + '×</b>'; }
     range.oninput = upd; row.querySelector('.opts').onclick = function (e) { var b = e.target.closest('.opt'); if (!b) return; over = b.dataset.v === 'over'; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); upd(); }; upd();
-    betBox(G); btn(G, 'Roll', 'big', function () {
+    betBox(G); btn(G, 'ROLL', 'big spin', function () {
       play(G, 'dice', { target: target, dir: over ? 'over' : 'under' }, function (d) {
         var t0 = Date.now(); return new Promise(function (res) { var iv = setInterval(function () { big.textContent = (Math.random() * 100).toFixed(2); big.className = 'dbig'; if (Date.now() - t0 > 700) { clearInterval(iv); res(); } }, 50); G.timers.push(iv); })
-          .then(function () { big.textContent = d.roll.toFixed(2); big.className = 'dbig ' + (d.won ? 'good' : 'bad'); result(G, d, 'Rolled ' + d.roll.toFixed(2)); });
+          .then(function () { big.textContent = d.roll.toFixed(2); big.className = 'dbig ' + (d.won ? 'good' : 'bad'); var mk = trk.querySelector('.mark'); mk.style.left = d.roll + '%'; mk.className = 'mark show ' + (d.won ? 'good' : 'bad'); result(G, d, 'Rolled ' + d.roll.toFixed(2)); });
       });
     });
   };
@@ -172,7 +234,7 @@
     var sides = G.opt.sides || ['Heads', 'Tails'], coin = h('div', 'pcoin', sides[0], G.stage), pick = 'heads', opts = h('div', 'opts', null, G.ctl);
     sides.forEach(function (s, i) { var b = h('button', 'opt' + (i ? '' : ' on'), s + ' 2×', opts); b.dataset.v = i ? 'tails' : 'heads'; });
     opts.onclick = function (e) { var b = e.target.closest('.opt'); if (!b) return; pick = b.dataset.v; [].forEach.call(opts.children, function (x) { x.classList.toggle('on', x === b); }); };
-    betBox(G); btn(G, 'Go', 'big', function () {
+    betBox(G); btn(G, 'FLIP', 'big spin', function () {
       play(G, 'coinflip', { side: pick }, function (d) {
         coin.className = 'pcoin flip'; return wait(900).then(function () { var lab = sides[d.landed === 'tails' ? 1 : 0]; coin.textContent = lab; coin.className = 'pcoin ' + (d.won ? 'good' : 'bad'); result(G, d, lab + ' wins'); });
       });
@@ -181,7 +243,7 @@
   ENG.crash = function (G) {
     var icon = G.opt.icon || '🚀', disp = h('div', 'crash', '<div class="ci">' + icon + '</div><div class="cm">1.00×</div>', G.stage), ci = disp.querySelector('.ci'), cm = disp.querySelector('.cm');
     var round = null; betBox(G);
-    var go = btn(G, G.opt.word ? G.opt.word + '!' : 'Launch', 'big', function () {
+    var go = btn(G, G.opt.word ? G.opt.word + '!' : 'LAUNCH', 'big spin', function () {
       play(G, 'crash/start', {}, function (d) {
         profile(d); round = { t0: Date.now(), k: d.k || 0.00014 }; go.hidden = true; cash.hidden = false; say(G, 'Cash out before it ' + (icon === '🎈' ? 'pops' : 'blows up') + '!');
         var poll = setInterval(function () { if (!round) return clearInterval(poll); api('crash/state', {}).then(function (s) { if (round && s.done) end(s); }); }, 300), anim = setInterval(function () { if (!round) return clearInterval(anim); var m = Math.max(1, Math.floor(Math.exp(round.k * (Date.now() - round.t0)) * 100) / 100); round.m = m; cm.textContent = m.toFixed(2) + '×'; ci.style.transform = icon === '🎈' ? 'scale(' + Math.min(3.2, .8 + (m - 1) * .45) + ')' : 'translateY(' + (-Math.min(110, (m - 1) * 28)) + 'px) rotate(-8deg)'; }, 50);
@@ -216,6 +278,7 @@
     function over(field, boom) { live = false; start.hidden = false; cashb.hidden = true; (field || []).forEach(function (i) { cells[i].textContent = bad; cells[i].className = 'mcell bomb' + (i === boom ? ' boom' : ''); }); }
   };
   ENG.bj = function (G) {
+    G.stage.classList.add('felt');
     var tbl = h('div', 'cardtable', '<div class="who">Dealer <span class="dv"></span></div><div class="row dh"></div><div class="who">You <span class="pv"></span></div><div class="row ph"></div>', G.stage);
     betBox(G);
     var deal = btn(G, 'Deal', 'big', function () { play(G, 'bj/start', {}, show); });
@@ -237,19 +300,20 @@
     board.onclick = function (e) { var b = e.target.closest('.kcell'); if (!b || G.busy) return; var n = +b.dataset.n, at = picks.indexOf(n); if (at >= 0) picks.splice(at, 1); else if (picks.length < 10) picks.push(n); paint([], []); say(G, picks.length + ' of 10 picked'); };
     function paint(drawn, hits) { [].forEach.call(board.children, function (b) { var n = +b.dataset.n; b.className = 'kcell' + (picks.indexOf(n) >= 0 ? ' pick' : '') + (drawn.indexOf(n) >= 0 ? ' drawn' : '') + (hits.indexOf(n) >= 0 ? ' hit' : ''); }); }
     btn(G, 'Quick pick', 'ghost', function () { picks = []; while (picks.length < 6) { var n = 1 + Math.floor(Math.random() * 40); if (picks.indexOf(n) < 0) picks.push(n); } paint([], []); });
-    betBox(G); btn(G, 'Draw', 'big', function () {
+    betBox(G); btn(G, 'DRAW', 'big spin', function () {
       if (!picks.length) return say(G, 'Pick at least one number.', 'bad');
       play(G, 'g/keno', { picks: picks }, function (d) { var shown = [], k = 0; return new Promise(function (res) { var iv = setInterval(function () { shown.push(d.drawn[k++]); paint(shown, d.hits.filter(function (x) { return shown.indexOf(x) >= 0; })); if (k >= d.drawn.length) { clearInterval(iv); res(); } }, 140); G.timers.push(iv); }).then(function () { result(G, d, d.hits.length + ' hits'); }); });
     });
   };
   ENG.scratch = function (G) {
     var grid = h('div', 'sgrid', null, G.stage); for (var i = 0; i < 9; i++) h('div', 'scell', '?', grid);
-    betBox(G); btn(G, 'Buy a card', 'big', function () {
+    betBox(G); btn(G, 'BUY CARD', 'big spin', function () {
       [].forEach.call(grid.children, function (c) { c.className = 'scell'; c.textContent = '?'; });
       play(G, 'g/scratch', {}, function (d) { var k = 0; return new Promise(function (res) { var iv = setInterval(function () { var c = grid.children[k]; c.textContent = d.cells[k] || '·'; c.className = 'scell open' + (d.sym && d.cells[k] === d.sym ? ' win' : ''); k++; if (k >= 9) { clearInterval(iv); res(); } }, 160); G.timers.push(iv); }).then(function () { result(G, d, d.sym ? 'Three ' + d.sym : ''); }); });
     });
   };
   ENG.baccarat = function (G) {
+    G.stage.classList.add('felt');
     var tbl = h('div', 'cardtable', '<div class="who">Player <span class="pv"></span></div><div class="row ph"></div><div class="who">Banker <span class="bv"></span></div><div class="row bh"></div>', G.stage), side = 'player', opts = h('div', 'opts', null, G.ctl);
     [['player', 'Player 2×'], ['banker', 'Banker 1.95×'], ['tie', 'Tie 8×']].forEach(function (o, i) { var b = h('button', 'opt' + (i ? '' : ' on'), o[1], opts); b.dataset.v = o[0]; });
     opts.onclick = function (e) { var b = e.target.closest('.opt'); if (!b) return; side = b.dataset.v; [].forEach.call(opts.children, function (x) { x.classList.toggle('on', x === b); }); };
@@ -258,16 +322,19 @@
     });
   };
   ENG.shell = function (G) {
+    G.stage.classList.add('felt');
     var row = h('div', 'cups', '<button data-i="0">🥤</button><button data-i="1">🥤</button><button data-i="2">🥤</button>', G.stage); betBox(G); say(G, 'Place a bet, then pick a cup.');
     row.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; [].forEach.call(row.children, function (c) { c.textContent = '🥤'; c.className = ''; }); row.classList.add('shuffle');
       play(G, 'g/shell', { pick: +b.dataset.i }, function (d) { return wait(700).then(function () { row.classList.remove('shuffle'); row.children[d.prize].textContent = '🔴'; row.children[d.prize].className = 'ball'; b.className += ' picked'; result(G, d, d.won ? 'Found it' : 'It was the other cup'); }); }); };
   };
   ENG.penalty = function (G) {
+    G.stage.classList.add('pitch');
     var goal = h('div', 'goal', '<button data-i="0">↖</button><button data-i="1">⬆</button><button data-i="2">↗</button><div class="keeper">🧤</div>', G.stage); betBox(G); say(G, 'Place a bet, then pick a corner.');
     goal.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; var kp = goal.querySelector('.keeper'); kp.style.left = '';
       play(G, 'g/penalty', { aim: +b.dataset.i }, function (d) { kp.style.left = (16 + d.keeper * 34) + '%'; b.classList.add('aim'); return wait(650).then(function () { b.classList.remove('aim'); result(G, d, d.outcome === 'goal' ? '⚽ GOAL!' : d.outcome === 'saved' ? '🧤 Saved' : 'Missed the net'); }); }); };
   };
   ENG.war = function (G) {
+    G.stage.classList.add('felt');
     var tbl = h('div', 'cardtable', '<div class="who">Dealer</div><div class="row dh"></div><div class="who">You</div><div class="row ph"></div>', G.stage); betBox(G);
     var deal = btn(G, 'Deal', 'big', function () { play(G, 'g/war/deal', {}, show); });
     var go = btn(G, 'Go to war', 'big red', function () { G.busy = true; api('g/war/go', {}).then(function (d) { G.busy = false; if (d.error) return fail(G, d); show(d); }); });
@@ -276,6 +343,7 @@
     function show(d) { profile(d); tbl.querySelector('.dh').innerHTML = card(d.dc) + (d.dc2 ? card(d.dc2) : ''); tbl.querySelector('.ph').innerHTML = card(d.pc) + (d.pc2 ? card(d.pc2) : ''); var tie = !!d.tie; deal.hidden = tie; go.hidden = sur.hidden = !tie; if (tie) return say(G, 'A tie! Go to war or surrender.'); result(G, d, d.surrendered ? 'Surrendered' : d.war ? 'War!' : ''); }
   };
   ENG.hilo = function (G) {
+    G.stage.classList.add('felt');
     var tbl = h('div', 'cardtable hilo', '<div class="row cc">' + card(null) + '</div><div class="hm">1.00×</div>', G.stage); betBox(G);
     var start = btn(G, 'Deal', 'big', function () { play(G, 'g/hilo/start', {}, view); });
     var hi = btn(G, 'Higher', 'big', function () { guess('hi'); }), lo = btn(G, 'Lower', 'big', function () { guess('lo'); }), cash = btn(G, 'Cash out', 'big green', function () { G.busy = true; api('g/hilo/cash', {}).then(function (d) { G.busy = false; if (d.error) return fail(G, d); finish(); result(G, d, d.mult + '×'); }); });
@@ -285,6 +353,7 @@
     function finish() { start.hidden = false; hi.hidden = lo.hidden = cash.hidden = true; }
   };
   ENG.poker = function (G) {
+    G.stage.classList.add('felt');
     var row = h('div', 'cardtable poker', '<div class="row ph"></div><div class="who hint"></div>', G.stage), held = [false, false, false, false, false], live = false; betBox(G);
     var deal = btn(G, 'Deal', 'big', function () { play(G, 'g/poker/deal', {}, function (d) { profile(d); live = true; held = [false, false, false, false, false]; paint(d.hand); row.querySelector('.hint').textContent = d.hint && d.hint !== 'Nothing' ? 'You have: ' + d.hint + ' · tap cards to hold' : 'Tap the cards to hold'; deal.hidden = true; draw.hidden = false; say(G, 'Hold the cards you want to keep, then draw.'); }); });
     var draw = btn(G, 'Draw', 'big', function () { G.busy = true; api('g/poker/draw', { holds: held }).then(function (d) { G.busy = false; if (d.error) return fail(G, d); live = false; paint(d.hand); row.querySelector('.hint').textContent = d.name || 'No hand'; deal.hidden = false; draw.hidden = true; result(G, d, d.name || ''); }); }); draw.hidden = true;

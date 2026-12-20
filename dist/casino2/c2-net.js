@@ -34,7 +34,7 @@
       return;
     }
     if (m.t === 'snap') { m.ps.forEach(function (e) { var o = w.others[e[0]]; if (!o) return; o.tx = e[1]; o.ty = e[2]; o.dir = e[3]; o.mv = o.moving = !!e[4]; }); return; }
-    if (m.t === 'join') { w.others[m.p.id] = person(m.p); N.count++; setBadge(); return; }
+    if (m.t === 'join') { w.others[m.p.id] = person(m.p); N.count++; setBadge(); if (C2.phone && C2.phone.notify && (m.p.own || m.p.staff)) C2.phone.notify('👑', m.p.own ? 'The owner is here' : 'Staff on the floor', m.p.nick + ' just walked in', '#ffd166'); return; }
     if (m.t === 'leave') { if (w.others[m.id]) { delete w.others[m.id]; N.count = Math.max(1, N.count - 1); setBadge(); } return; }
     if (m.t === 'pos') { w.me.x = m.x; w.me.y = m.y; w.me.route = null; return; }
     if (m.t === 'say') {
@@ -47,7 +47,7 @@
     if (m.t === 'busy') { var b = w.others[m.id]; if (b) b.busy = m.g; return; }
     if (m.t === 'look') { var l = w.others[m.id]; if (l) { l.look = m.look; l.cos = m.cos; l.vip = !!m.vip; } return; }
     if (m.t === 'pop') { var pp = m.id === N.myId ? w.me : w.others[m.id]; if (pp && w.float) w.float(pp.x, pp.y, (m.v >= 0 ? '+' : '') + Number(m.v).toLocaleString('en-US'), m.v >= 0 ? '#2bd576' : '#ff6b6b'); return; }
-    if (m.t === 'feed') { if (U()) U().chat('BIG WIN', m.nick + ' won ' + Number(m.amount).toLocaleString('en-US') + ' Scrolls' + (m.game ? ' on ' + ((C2.GAMES[m.game] && C2.GAMES[m.game].name) || m.game) : '') + '!', '#ffd166', true); return; }
+    if (m.t === 'feed') { if (C2.phone && C2.phone.notify) C2.phone.notify('🏆', 'Big win on the floor', m.nick + ' won ' + Number(m.amount).toLocaleString('en-US') + ' Scrolls', '#ffd166'); if (U()) U().chat('BIG WIN', m.nick + ' won ' + Number(m.amount).toLocaleString('en-US') + ' Scrolls' + (m.game ? ' on ' + ((C2.GAMES[m.game] && C2.GAMES[m.game].name) || m.game) : '') + '!', '#ffd166', true); return; }
     if (m.t === 'error') {
       if (m.code === 'login') { stopped = true; if (U()) U().chat('Scrolls Casino', 'Log in to ScrollHub to see and chat with everyone else on the floor.', '#ffd166', true); return; }
       if (m.code === 'kicked' || m.code === 'replaced' || m.code === 'idle') stopped = true;

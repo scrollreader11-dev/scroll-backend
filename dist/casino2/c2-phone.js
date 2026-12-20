@@ -1,26 +1,30 @@
-/* Scrolls Casino 2.0: the phone. Map, Wardrobe, Loans and (for the owner) Events slide up from the
-   corner like a phone instead of covering the floor. Wardrobe and Loans are real: outfits come from your
-   casino inventory, and Sal's loans move real Scrolls on the server (/api/casino/loan). */
+/* Scrolls Casino 2.0: the phone. Slides up from the corner: a neon lock-screen wallpaper, live widgets
+   (your Scrolls, your loan, who is here), a dock, notifications that drop in from the top, and real apps:
+   Map (tap anywhere to walk there), Games (find any machine and walk to it), Players, Wardrobe, Sal's Loans,
+   and Events for the owner. Wardrobe and Loans move real Scrolls on the server. */
 (function () {
   var C2 = window.C2, U = C2.ui, W = function () { return C2.world; };
   var P = C2.phone = { loan: null, isOpen: false };
-  var ph, scr, head, app = 'home', store = null, prof = null, slot = 'skin';
+  var ph, scr, head, app = 'home', store = null, prof = null, slot = 'skin', notifBox;
   function el(t, c, h, p) { return U.el(t, c, h, p); }
   function api(path, body) { return fetch('/api/casino/' + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined }).then(function (r) { return r.json(); }).catch(function () { return { error: 'network' }; }); }
   var APPS = {
-    map: { name: 'Map', icon: '🗺️', col: '#4fd8ff' }, wardrobe: { name: 'Wardrobe', icon: '👕', col: '#ff4fd8' },
-    loans: { name: 'Sal\'s Loans', icon: '🦈', col: '#2bd576' }, events: { name: 'Events', icon: '⭐', col: '#ffd166', owner: true },
-    classic: { name: 'Classic', icon: '🎰', col: '#c9a2ff' }
+    map: { name: 'Map', icon: '🗺️', col: '#4fd8ff' }, games: { name: 'Games', icon: '🎰', col: '#ff4fd8' }, players: { name: 'Players', icon: '👥', col: '#9ee7ff' },
+    wardrobe: { name: 'Wardrobe', icon: '👕', col: '#c77dff' }, loans: { name: "Sal's Loans", icon: '🦈', col: '#2bd576' }, events: { name: 'Events', icon: '⭐', col: '#ffd166', owner: true },
+    classic: { name: 'Classic', icon: '🕰️', col: '#9aa3b8' }
   };
+  var DOCK = ['map', 'games', 'wardrobe', 'loans'];
+  var SLOTS = [['skin', 'Skin'], ['body', 'Colour'], ['hat', 'Hat'], ['acc', 'Extra'], ['trail', 'Trail'], ['pet', 'Pet']];
 
   function build() {
-    ph = el('div', 'phone', '<div class="ph-frame"><div class="ph-notch"></div><div class="ph-status"><b class="ph-time"></b><span>5G</span><i class="ph-bat"></i></div>' +
-      '<div class="ph-head"><button class="ph-back" aria-label="Home">‹</button><h3></h3><button class="ph-x" aria-label="Close phone">×</button></div><div class="ph-scr"></div><button class="ph-homebar" aria-label="Home"><i></i></button></div>', document.querySelector('.c2ui'));
+    ph = el('div', 'phone', '<div class="ph-frame"><div class="ph-side a"></div><div class="ph-side b"></div><div class="ph-glass"><div class="ph-notch"><i></i></div><div class="ph-status"><b class="ph-time"></b><span class="ph-sig"><i></i><i></i><i></i><i></i></span><span>5G</span><i class="ph-bat"></i></div>' +
+      '<div class="ph-head"><button class="ph-back" aria-label="Home">‹</button><h3></h3><button class="ph-x" aria-label="Close phone">×</button></div><div class="ph-scr"></div><button class="ph-homebar" aria-label="Home"><i></i></button></div></div>', document.querySelector('.c2ui'));
     scr = ph.querySelector('.ph-scr'); head = ph.querySelector('.ph-head h3');
     ph.querySelector('.ph-back').onclick = function () { show('home'); };
-    ph.querySelector('.ph-homebar').onclick = function () { show('home'); };
+    ph.querySelector('.ph-homebar').onclick = function () { if (app === 'home') P.close(); else show('home'); };
     ph.querySelector('.ph-x').onclick = P.close;
     scr.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    tickClock();
   }
   P.open = function (which) {
     if (!ph) build();
@@ -34,45 +38,111 @@
     if (a === 'classic') { location.href = '/casino/?classic=1'; return; }
     if (a === 'events' && !W().me.owner) a = 'home';
     app = a; scr.innerHTML = ''; scr.scrollTop = 0; ph.dataset.app = a;
-    ph.querySelector('.ph-back').style.visibility = a === 'home' ? 'hidden' : 'visible';
-    head.textContent = a === 'home' ? '' : APPS[a].name; ph.style.setProperty('--acc', a === 'home' ? '#ffd166' : APPS[a].col);
-    ({ home: home, map: mapApp, wardrobe: wardrobe, loans: loans, events: events })[a]();
+    ph.querySelector('.ph-head').hidden = a === 'home';
+    head.textContent = a === 'home' ? '' : APPS[a].name; ph.style.setProperty('--acc', a === 'home' ? '#ff4fd8' : APPS[a].col);
+    scr.classList.remove('appin'); void scr.offsetWidth; scr.classList.add('appin');
+    ({ home: home, map: mapApp, games: gamesApp, players: playersApp, wardrobe: wardrobe, loans: loans, events: events })[a]();
   }
 
-  // ---------------------------------------------------------------- home screen
+  // ---------------------------------------------------------------- notifications: drop in from the top of the screen
+  P.notify = function (icon, title, text, col) {
+    if (!notifBox) notifBox = el('div', 'ph-notifs', null, document.querySelector('.c2ui'));
+    var n = el('div', 'ph-notif', '<span class="ni" style="--c:' + (col || '#ff4fd8') + '">' + icon + '</span><div><b>' + U.esc(title) + '</b><small>' + U.esc(text) + '</small></div><time>now</time>', notifBox);
+    n.onclick = function () { n.remove(); };
+    while (notifBox.children.length > 3) notifBox.firstChild.remove();
+    setTimeout(function () { n.classList.add('out'); setTimeout(function () { n.remove(); }, 400); }, 4500);
+  };
+
+  // ---------------------------------------------------------------- home: big clock, widgets, apps, dock
   function home() {
-    var d = new Date(), h = el('div', 'ph-homescr', '<div class="ph-clock">' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</div><div class="ph-date">' + d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + '</div><div class="ph-apps"></div>', scr);
-    var grid = h.querySelector('.ph-apps');
-    Object.keys(APPS).forEach(function (k) {
-      var A = APPS[k]; if (A.owner && !W().me.owner) return;
-      var b = el('button', 'ph-app', '<span style="--c:' + A.col + '">' + A.icon + (k === 'loans' && P.loan ? '<em>!</em>' : '') + '</span><small>' + A.name.replace("Sal's ", '') + '</small>', grid); b.onclick = function () { show(k); };
-    });
-    if (P.loan) el('button', 'ph-note' + (P.loan.late ? ' late' : ''), '🦈 You owe Sal <b>' + U.fmt(P.loan.owed) + '</b> · ' + (P.loan.late ? 'LATE' : 'due in ' + left(P.loan.due)), h).onclick = function () { show('loans'); };
+    var d = new Date(), w = W(), bal = +(document.getElementById('c2bal') || {}).dataset.v || 0, here = 1 + Object.keys(w.others || {}).length;
+    var h = el('div', 'ph-homescr', '<div class="ph-clock">' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/i, '') + '</div><div class="ph-date">' + d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + '</div>' +
+      '<div class="ph-widgets"><button class="ph-wg wbal"><small>Scrolls</small><b>' + U.fmt(bal) + '</b><span>' + (U.ZICON[w.zone] || '📍') + ' ' + U.esc((C2.map.ZONES[w.zone] || {}).name || 'The casino') + '</span></button>' +
+      '<button class="ph-wg wppl"><small>On the floor</small><b>' + here + '</b><span>' + (here > 1 ? 'Tap to find them' : 'Just you so far') + '</span></button></div><div class="ph-apps"></div><div class="ph-dock"></div>', scr);
+    h.querySelector('.wbal').onclick = function () { show('games'); }; h.querySelector('.wppl').onclick = function () { show('players'); };
+    if (P.loan) { var lw = el('button', 'ph-wg wide wloan' + (P.loan.late ? ' late' : ''), '<small>🦈 You owe Sal</small><b>' + U.fmt(P.loan.owed) + '</b><span>' + (P.loan.late ? 'LATE · collectors are out' : 'due in <i class="ph-cd">' + left(P.loan.due) + '</i>') + '</span>', null); h.querySelector('.ph-widgets').appendChild(lw); lw.onclick = function () { show('loans'); }; }
+    function icon(k, parent) { var A = APPS[k]; if (A.owner && !W().me.owner) return; var b = el('button', 'ph-app', '<span style="--c:' + A.col + '">' + A.icon + (k === 'loans' && P.loan ? '<em>!</em>' : '') + '</span><small>' + A.name.replace("Sal's ", '') + '</small>', parent); b.onclick = function () { show(k); }; }
+    Object.keys(APPS).forEach(function (k) { if (DOCK.indexOf(k) < 0) icon(k, h.querySelector('.ph-apps')); });
+    DOCK.forEach(function (k) { icon(k, h.querySelector('.ph-dock')); });
   }
   function left(due) { var s = Math.max(0, Math.round((due - Date.now()) / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
-  // ---------------------------------------------------------------- map
-  var mapCv;
+  // ---------------------------------------------------------------- map: the neon map; tap anywhere (or a room) to walk there
+  var mapCv, mapView = null;
   function mapApp() {
-    var M = C2.map, wrap = el('div', 'ph-map', '<canvas width="640" height="551"></canvas><div class="ph-here"></div><div class="ph-legend"></div>', scr);
-    mapCv = wrap.querySelector('canvas');
-    var lg = wrap.querySelector('.ph-legend'), seen = {};
-    Object.keys(M.ZONES).forEach(function (k) { var z = M.ZONES[k]; if (seen[z.name] || k === 'R' || k === '#') return; seen[z.name] = 1; el('span', null, '<i style="background:' + (U.ZCOL[k] || '#333') + '"></i>' + U.esc(z.name), lg); });
+    var wrap = el('div', 'ph-map', '<div class="ph-mapbox"><canvas></canvas><div class="ph-zoom"><button data-z="1.3">+</button><button data-z=".77">−</button><button data-z="0">◎</button></div></div><div class="ph-here"></div><h4>Rooms</h4><div class="ph-rooms"></div>', scr);
+    mapCv = wrap.querySelector('canvas'); var box = wrap.querySelector('.ph-mapbox'), r = box.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    mapCv.width = Math.round(r.width * dpr); mapCv.height = Math.round(r.height * dpr);
+    if (!mapView) mapView = { z: 1, follow: false, x: C2.map.COLS * U.MK / 2, y: C2.map.ROWS * U.MK / 2 };
+    wrap.querySelector('.ph-zoom').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; var z = +b.dataset.z; if (!z) { mapView.z = 1; mapView.follow = false; mapView.x = C2.map.COLS * U.MK / 2; mapView.y = C2.map.ROWS * U.MK / 2; } else { mapView.z = Math.max(1, Math.min(4, mapView.z * z)); if (z > 1 && mapView.z > 1.2) mapView.follow = true; } };
+    // drag to look around, tap to walk
+    var drag = null;
+    mapCv.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, moved: false }; mapCv.setPointerCapture(e.pointerId); });
+    mapCv.addEventListener('pointermove', function (e) { if (!drag) return; var dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true; if (drag.moved) { var s = scale(); mapView.follow = false; mapView.x -= dx * dpr / s; mapView.y -= dy * dpr / s; drag.x = e.clientX; drag.y = e.clientY; } });
+    mapCv.addEventListener('pointerup', function (e) { if (drag && !drag.moved) { var q = toWorld(e); var z = C2.map.zoneAt(q[0], q[1]), zi = C2.map.ZONES[z]; U.walkTo(q[0], q[1], zi ? zi.name : 'there'); } drag = null; });
+    var list = wrap.querySelector('.ph-rooms');
+    (U.ROOMS || []).filter(function (rm) { return !rm.staff && rm.k !== 'A'; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }).forEach(function (rm) {
+      var b = el('button', 'ph-room', '<span style="--c:' + (U.ZNEON[rm.k] || '#fff') + '">' + (U.ZICON[rm.k] || '📍') + '</span><b>' + U.esc(rm.name) + '</b>' + (rm.vip ? '<em>VIP</em>' : '') + '<i>Go ›</i>', list);
+      b.onclick = function () { U.walkTo(rm.x, rm.y, rm.name); };
+    });
     drawMap();
   }
+  function scale() { var M = C2.map; return Math.min(mapCv.width / (M.COLS * U.MK), mapCv.height / (M.ROWS * U.MK)) * .98 * mapView.z; }
+  function center() { var w = W(); if (mapView.follow) { mapView.x = w.me.x / C2.map.T * U.MK; mapView.y = w.me.y / C2.map.T * U.MK; } return [mapView.x, mapView.y]; }
+  function toWorld(e) { var r = mapCv.getBoundingClientRect(), dpr = mapCv.width / r.width, s = scale(), c = center(); var bx = (e.clientX - r.left) * dpr, by = (e.clientY - r.top) * dpr; return [((bx - mapCv.width / 2) / s + c[0]) / U.MK * C2.map.T, ((by - mapCv.height / 2) / s + c[1]) / U.MK * C2.map.T]; }
   function drawMap() {
     if (app !== 'map' || !mapCv) return; var M = C2.map, w = W(), b = mapCv.getContext('2d'), base = U.mapBase(); if (!base) return;
-    var sx = 640 / M.W, sy = 551 / M.H; b.imageSmoothingEnabled = false; b.clearRect(0, 0, 640, 551); b.drawImage(base, 0, 0, 640, 551);
-    var acc = {}; for (var y = 0; y < M.ROWS; y++) for (var x = 0; x < M.COLS; x++) { var ch = M.G[y][x]; if (ch === '#' || ch === 'R') continue; var a = acc[ch] || (acc[ch] = [0, 0, 0]); a[0] += x; a[1] += y; a[2]++; }
-    var seen = {}; b.font = '700 15px Fredoka, system-ui'; b.textAlign = 'center'; b.textBaseline = 'middle';
-    Object.keys(acc).forEach(function (k) { var a = acc[k], z = M.ZONES[k]; if (!z || seen[z.name]) return; seen[z.name] = 1; var lx = (a[0] / a[2] + .5) * M.T * sx, ly = (a[1] / a[2] + .5) * M.T * sy; b.lineWidth = 4; b.strokeStyle = 'rgba(0,0,0,.8)'; b.strokeText(z.name, lx, ly); b.fillStyle = '#fff'; b.fillText(z.name, lx, ly); });
-    for (var id in w.others) { var o = w.others[id]; b.fillStyle = '#9ee7ff'; b.beginPath(); b.arc(o.x * sx, o.y * sy, 5, 0, 7); b.fill(); }
-    b.fillStyle = '#fff'; b.beginPath(); b.arc(w.me.x * sx, w.me.y * sy, 8 + Math.sin(w.t * 6) * 2, 0, 7); b.fill(); b.strokeStyle = '#ff4fd8'; b.lineWidth = 4; b.stroke();
-    var z = M.ZONES[w.zone], here = scr.querySelector('.ph-here'); if (here) here.innerHTML = 'You are in <b>' + U.esc(z ? z.name : 'the casino') + '</b> · ' + (1 + Object.keys(w.others).length) + ' on the floor';
+    var s = scale(), c = center(), K = U.MK / M.T, cw = mapCv.width, chh = mapCv.height, t = w.t, px = (mapCv.width / mapCv.getBoundingClientRect().width || 2) / s;
+    b.setTransform(1, 0, 0, 1, 0, 0); b.fillStyle = '#05030a'; b.fillRect(0, 0, cw, chh);
+    b.setTransform(s, 0, 0, s, cw / 2 - c[0] * s, chh / 2 - c[1] * s); b.imageSmoothingEnabled = true; b.drawImage(base, 0, 0);
+    // route
+    if (w.me.route && w.me.route.length) { b.strokeStyle = '#ff4fd8'; b.lineWidth = 2.5 * px; b.setLineDash([8 * px, 6 * px]); b.lineDashOffset = -t * 30 * px; b.beginPath(); b.moveTo(w.me.x * K, w.me.y * K); w.me.route.forEach(function (q) { b.lineTo(q[0] * K, q[1] * K); }); b.stroke(); b.setLineDash([]); var e = w.me.route[w.me.route.length - 1]; b.fillStyle = '#ff4fd8'; b.beginPath(); b.arc(e[0] * K, e[1] * K, 5 * px, 0, 7); b.fill(); }
+    // everyone else, with names when zoomed in
+    var fs = 11 * px;
+    for (var id in w.others) { var o = w.others[id]; b.fillStyle = '#9ee7ff'; b.beginPath(); b.arc(o.x * K, o.y * K, 3.5 * px, 0, 7); b.fill(); if (mapView.z > 1.6) { b.font = '600 ' + fs + 'px Fredoka,system-ui'; b.textAlign = 'center'; b.fillStyle = '#bff6ff'; b.fillText(o.nick || '', o.x * K, o.y * K - 8 * px); } }
+    w.npcs.forEach(function (n) { if (n.role === 'goon' && n.path && n.path.length) { b.fillStyle = '#ff3b4a'; b.beginPath(); b.arc(n.x * K, n.y * K, 4 * px, 0, 7); b.fill(); } });
+    // room names with their icons
+    b.font = '700 ' + (mapView.z > 1.6 ? 13 : 10.5) * px + 'px Fredoka,system-ui'; b.textAlign = 'center'; b.textBaseline = 'middle'; b.lineJoin = 'round';
+    (U.ROOMS || []).forEach(function (rm) { if (rm.tiles < (mapView.z > 1.6 ? 12 : 40)) return; var lx = rm.x * K, ly = rm.y * K, txt = (U.ZICON[rm.k] || '') + ' ' + rm.name; b.lineWidth = 3.5 * px; b.strokeStyle = 'rgba(5,3,10,.85)'; b.strokeText(txt, lx, ly); b.fillStyle = U.ZNEON[rm.k] || '#fff'; b.fillText(txt, lx, ly); });
+    // you
+    var pr = 5 * px; b.fillStyle = 'rgba(255,79,216,.25)'; b.beginPath(); b.arc(w.me.x * K, w.me.y * K, pr * (2 + Math.sin(t * 5) * .4), 0, 7); b.fill();
+    b.fillStyle = '#fff'; b.beginPath(); b.arc(w.me.x * K, w.me.y * K, pr, 0, 7); b.fill(); b.strokeStyle = '#ff4fd8'; b.lineWidth = pr * .45; b.stroke();
+    var z = M.ZONES[w.zone], here = scr.querySelector('.ph-here'); if (here) { var hv = (U.ZICON[w.zone] || '📍') + ' You are in <b>' + U.esc(z ? z.name : 'the casino') + '</b>' + (w.me.route && w.me.route.length && w.walkLabel ? ' · walking to <b>' + U.esc(w.walkLabel) + '</b>' : ' · tap the map to walk'); if (here._v !== hv) { here._v = hv; here.innerHTML = hv; } }
   }
 
-  // ---------------------------------------------------------------- wardrobe: your real outfits
-  var SLOTS = [['skin', 'Skin'], ['body', 'Colour'], ['hat', 'Hat'], ['acc', 'Extra'], ['trail', 'Trail'], ['pet', 'Pet']];
+  // ---------------------------------------------------------------- games: every machine, by room; tap one to walk to it
+  var gq = '';
+  function gamesApp() {
+    var box = el('div', 'ph-games', '<input class="ph-search" placeholder="Find a game…" aria-label="Find a game"><div class="ph-glist"></div>', scr), inp = box.querySelector('input');
+    inp.value = gq; inp.oninput = function () { gq = inp.value; list(); }; list();
+    function list() {
+      var out = box.querySelector('.ph-glist'), q = gq.trim().toLowerCase(), byRoom = {}, me = W().me; out.innerHTML = '';
+      C2.map.PROPS.forEach(function (p) { if (!p.g || !C2.GAMES[p.g]) return; var g = C2.GAMES[p.g]; if (q && (g.name + ' ' + g.where).toLowerCase().indexOf(q) < 0) return; var key = p.g; var d = Math.hypot(p.x - me.x, p.y - me.y); if (!byRoom[key] || d < byRoom[key].d) byRoom[key] = { p: p, g: g, d: d, n: (byRoom[key] ? byRoom[key].n : 0) + 1 }; else byRoom[key].n++; });
+      var groups = {}; Object.keys(byRoom).forEach(function (k) { var it = byRoom[k]; (groups[it.g.where] = groups[it.g.where] || []).push(it); });
+      Object.keys(groups).sort().forEach(function (room) {
+        el('h4', null, U.esc(room), out);
+        groups[room].sort(function (a, b) { return a.d - b.d; }).forEach(function (it) {
+          var b = el('button', 'ph-gitem', '<span style="--c:' + it.g.color + '">' + it.g.icon + '</span><div><b>' + U.esc(it.g.name) + (it.g.vip ? ' <em>VIP</em>' : '') + '</b><small>' + Math.round(it.d / C2.map.T) + ' steps away' + (it.n > 1 ? ' · ' + it.n + ' machines' : '') + '</small></div><i>Go ›</i>', out);
+          b.onclick = function () { U.walkTo(it.p.x, it.p.y + C2.map.T, it.g.name); W().me.routeTo = it.p; P.close(); };
+        });
+      });
+      if (!out.children.length) el('p', 'ph-dim', 'No game called that.', out);
+    }
+  }
+
+  // ---------------------------------------------------------------- players: who is on the floor, and walk over to them
+  function playersApp() {
+    var box = el('div', 'ph-players', null, scr), w = W(), list = Object.keys(w.others).map(function (id) { return w.others[id]; });
+    el('div', 'ph-pme', '<b>' + U.esc(w.me.nick || 'You') + '</b><small>That is you · ' + U.esc((C2.map.ZONES[w.zone] || {}).name || '') + '</small>', box);
+    if (!list.length) { el('p', 'ph-dim', C2.net && C2.net.online ? 'Nobody else is on the floor right now.' : 'You are offline. Log in to see everyone else.', box); return; }
+    list.sort(function (a, b) { return Math.hypot(a.x - w.me.x, a.y - w.me.y) - Math.hypot(b.x - w.me.x, b.y - w.me.y); }).forEach(function (o) {
+      var z = C2.map.ZONES[C2.map.zoneAt(o.x, o.y)], g = o.busy && C2.GAMES[o.busy];
+      var b = el('button', 'ph-pl', '<canvas width="64" height="64"></canvas><div><b>' + U.esc(o.nick) + (o.own ? ' <em>OWNER</em>' : o.staff ? ' <em>STAFF</em>' : o.vip ? ' <em>VIP</em>' : '') + '</b><small>' + (g ? 'Playing ' + U.esc(g.name) : U.esc(z ? z.name : '')) + ' · ' + Math.round(Math.hypot(o.x - w.me.x, o.y - w.me.y) / C2.map.T) + ' steps</small></div><i>Go ›</i>', box);
+      var A = window.SC && SC.art; if (A) A.drawGim(b.querySelector('canvas').getContext('2d'), 32, 58, o.look || {}, { t: 0, dir: 0, scale: .95, noSeason: true });
+      b.onclick = function () { U.walkTo(o.x, o.y, o.nick); P.close(); };
+    });
+  }
+
   function wardrobe() {
     var box = el('div', 'ph-ward', '<div class="ph-preview"><canvas width="220" height="200"></canvas></div><div class="ph-tabs"></div><div class="ph-items"><p class="ph-dim">Loading your closet…</p></div>', scr);
     SLOTS.forEach(function (s) { var b = el('button', 'ph-tab' + (s[0] === slot ? ' on' : ''), s[1], box.querySelector('.ph-tabs')); b.onclick = function () { slot = s[0]; [].forEach.call(b.parentNode.children, function (x) { x.classList.toggle('on', x === b); }); items(); }; });
@@ -151,9 +221,16 @@
 
   // ---------------------------------------------------------------- every frame / every second
   P.tick = function () { if (P.isOpen && app === 'map') drawMap(); if (P.isOpen && app === 'wardrobe' && prof) preview(); };
+  function tickClock() { if (!ph) return; var t = ph.querySelector('.ph-time'); if (t) t.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  var warned = 0;
   setInterval(function () {
-    if (ph) { var t = ph.querySelector('.ph-time'); if (t) t.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
-    if (P.loan) { var late = Date.now() > P.loan.due; if (late !== !!P.loan.late) { P.loan.late = late; setLoan(P.loan); } var i = scr && scr.querySelector('.ph-due i'); if (i) i.textContent = left(P.loan.due); }
+    tickClock();
+    if (P.loan) {
+      var late = Date.now() > P.loan.due, ms = P.loan.due - Date.now();
+      if (late !== !!P.loan.late) { P.loan.late = late; setLoan(P.loan); if (late) P.notify('🦈', 'Sal', 'Your loan is late. The collectors are coming.', '#ff3b4a'); }
+      if (!late && ms < 120000 && warned !== P.loan.due) { warned = P.loan.due; P.notify('🦈', 'Sal', 'Two minutes left to pay me back.', '#2bd576'); }
+      [].forEach.call(document.querySelectorAll('.ph-due i, .ph-cd'), function (i) { i.textContent = left(P.loan.due); });
+    }
   }, 1000);
   P.start = function () { api('loan', { action: 'state' }).then(function (d) { if (d && !d.error) setLoan(d.loan); }); };
 })();
