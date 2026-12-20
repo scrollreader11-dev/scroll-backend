@@ -153,3 +153,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pz-tx small { font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, .85); }
 .pz-tx b { font-size: 38px; line-height: 1.05; color: #ffd166; text-shadow: 0 0 18px rgba(255, 209, 102, .6), 0 2px 0 #1b1636; font-variant-numeric: tabular-nums; }
 .pz-tx span { font-size: 13px; color: rgba(255, 255, 255, .8); }
+
+/* playing together: who is here, and emotes */
+.c2online { position: absolute; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; color: #fff; font: 600 14px Fredoka, system-ui, sans-serif; pointer-events: none; }
+.c2online i { width: 9px; height: 9px; border-radius: 50%; background: #8a84a3; }
+.c2online i.on { background: #2bd576; box-shadow: 0 0 10px #2bd576; }
+.c2emotes { position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(192px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
+.c2emotes button { border: 0; cursor: pointer; font-size: 22px; line-height: 1; color: #fff; }
+.c2emo-open { width: 48px; height: 48px; border-radius: 50%; }
+.c2emo-list { display: grid; grid-template-columns: repeat(5, 44px); gap: 4px; padding: 8px; border-radius: 18px; }
+.c2emo-list[hidden] { display: none; }
+.c2emo-list button { width: 44px; height: 44px; border-radius: 12px; background: transparent; }
+.c2emo-list button:hover, .c2emo-list button:focus-visible { background: rgba(255, 255, 255, .16); outline: none; }
+@media (max-width: 700px) { .c2online { top: calc(64px + env(safe-area-inset-top, 0px)); } }

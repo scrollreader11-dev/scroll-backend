@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/casino2/c2.css?v=1">
+<link rel="stylesheet" href="/casino2/c2.css?v=2">
 </head>
 <body>
 <canvas id="c2"></canvas>
@@ -20,7 +20,8 @@
 <script src="/casino2/c2-props.js?v=1"></script>
 <script src="/casino2/c2-toon.js?v=1"></script>
 <script src="/casino2/c2-events.js?v=1"></script>
-<script src="/casino2/c2-world.js?v=1"></script>
+<script src="/casino2/c2-world.js?v=2"></script>
+<script src="/casino2/c2-net.js?v=1"></script>
 <script src="/casino2/c2-ui.js?v=1"></script>
 <script src="/casino2/c2-reveal.js?v=3"></script>
 <script>
@@ -33,6 +34,7 @@
       if (rv && rv.canPreview) me.owner = true;
       C2.world.start(document.getElementById('c2'), me);
       C2.ui.init();
+      if (C2.net) C2.net.start();
       if (me.coins != null) C2.ui.setBalance(me.coins);
       if (C2.reveal && C2.reveal.begin && /[?&]reveal=1/.test(location.search)) { var sp = C2.map.SPOTS.spawn[3]; C2.world.me.x = sp[0] * 48 + 24; C2.world.me.y = sp[1] * 48 + 24; C2.reveal.begin(); history.replaceState(null, '', '/casino2/'); }
     }

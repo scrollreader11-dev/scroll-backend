@@ -596,6 +596,8 @@
   }
 
   // ================================================================ one frame
+  var oopsSeen = {};
+  function oops(where, e) { var key = where + ':' + (e && e.message); if (oopsSeen[key]) return; oopsSeen[key] = 1; try { console.error('[switch] ' + where + ' at ' + t.toFixed(1) + 's', e); } catch (e2) {} }
   R.frame = function (api0, dt) {
     api = api0; t += dt; if (t > LEN + 8) return;
     if (!Z0) { try { api.setDprCap(Q.low ? 1 : 1.25); } catch (e) {} Z0 = api.zoom(); }
@@ -604,15 +606,19 @@
     placeCamera(dt);
     u = k;   // one world pixel, in screen pixels
     var cs = toScreen(EC.x, EC.y); CX = cs[0]; CY = cs[1];
-    cues(); captions();
+    try { cues(); captions(); } catch (e) { oops('cues', e); }
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    if (t < A.PULL) worldScene(c, dt);
-    else if (t < A.VOID) pullScene(c, dt);
-    else if (t < A.SING) voidScene(c, dt);
-    else if (t < A.EDITOR) singScene(c, dt);
-    else editorScene(c, dt);
-    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    domUpdate();
+    // one bad frame must never break the rest of the show: the canvas state is restored and the error is reported once
+    c.save();
+    try {
+      if (t < A.PULL) worldScene(c, dt);
+      else if (t < A.VOID) pullScene(c, dt);
+      else if (t < A.SING) voidScene(c, dt);
+      else if (t < A.EDITOR) singScene(c, dt);
+      else editorScene(c, dt);
+    } catch (e) { oops('scene', e); }
+    c.restore(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    try { domUpdate(); } catch (e) { oops('page', e); }
     if (t > A.GO && !flags.left) { flags.left = 1; document.documentElement.style.background = '#fff'; location.href = '/casino2/?reveal=1' + (R.preview ? '&preview=1' : ''); }
   };
 

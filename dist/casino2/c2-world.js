@@ -32,7 +32,7 @@
     var sp = M.SPOTS.spawn[0];
     W.me = Object.assign({ id: 'me', nick: 'You', x: sp[0] * T + T / 2, y: sp[1] * T + T / 2, dir: 3, walk: 0, moving: false, look: { skin: 'gim', body: '#3fa9ff', hat: 'cap', acc: 'shades' }, vip: false, staff: false, coins: 0 }, me || {});
     W.cam.x = W.me.x - innerWidth / 2; W.cam.y = W.me.y - innerHeight / 2;
-    if (!C2.net || !C2.net.online) localNpcs = new C2.Npcs({ patrons: 26, seed: 11 });
+    localNpcs = new C2.Npcs({ patrons: 26, seed: 11 });   // the staff and patrons are run in every browser; only real players come from the server
     resize(); addEventListener('resize', resize);
     bindInput();
     requestAnimationFrame(frame);
@@ -101,6 +101,7 @@
   function tick(dt) {
     W.t += dt;
     if (!W.paused) move(dt);
+    if (C2.net && C2.net.update) C2.net.update(dt);
     if (C2.events) C2.events.update(dt);
     if (C2.reveal && C2.reveal.active) C2.reveal.update(dt);
     if (localNpcs) { var ev = localNpcs.step(dt, [{ id: 'me', x: W.me.x, y: W.me.y, vip: W.me.vip, staff: W.me.staff, debt: W.me.overdue, win: W.me.recentWin }]); W.npcs = localNpcs.list; ev.forEach(npcEvent); }

@@ -21,7 +21,10 @@ import sirv from 'sirv';
 import { withCompression } from './staticzip.js';
 import { brotliCompressSync, gzipSync, constants as zconst } from 'node:zlib';
 import { handleSkribblUpgrade } from './skribbl.js';
-import { handleWorldUpgrade, worldOnline, worldTouch, worldKick } from './casinoworld.js';
+import { handleWorldUpgrade, worldOnline, worldTouch, worldKick as worldKick1 } from './casinoworld.js';
+import { handleWorld2Upgrade, world2Kick } from './casino2world.js';
+// a kick or ban removes the player from both casino floors
+const worldKick = (cid, ms) => { worldKick1(cid, ms); world2Kick(cid, ms); };
 import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
@@ -108,12 +111,15 @@ function sendPageWithMeta(req, res, path) {
 }
 const sirvServe = sirv(distDir, { dev: false, etag: true, setHeaders: SERVE_HEADERS });
 const serveZ = withCompression(sirvServe, distDir, SERVE_HEADERS);
+// The list above is built once at startup, so a file added by a deploy (git pull without a restart) would be
+// missing until the next restart. Anything not in it is looked up on disk instead.
+const sirvLive = sirv(distDir, { dev: true, etag: true, setHeaders: SERVE_HEADERS });
 // Scripts and styles loaded with ?v=N change their URL whenever they change, so browsers can keep them for good
 // instead of asking the server again on every page load (a big win on a small server).
 const serve = (req, res, next) => {
   const u = req.url || '';
   if (/\.(m?js|css)\?(.*&)?v=/.test(u)) res.setHeader('cache-control', 'public, max-age=31536000, immutable');
-  return serveZ(req, res, next);
+  return serveZ(req, res, () => sirvLive(req, res, next));
 };
 
 function sendJson(res, status, obj) {
@@ -3386,6 +3392,11 @@ function routeUpgrade(req, socket, head) {
   // 2D casino world: resolve the logged-in session first (cookie), then join.
   if ((req.url || '').split('?')[0] === '/world-ws') {
     resolveSession(req).then((a) => { req._auth = a; }, () => { req._auth = null; }).then(() => { if (admin.settings.gamesOff && admin.settings.gamesOff.casino && !(req._auth && req._auth.role)) { try { socket.destroy(); } catch (e) {} return; } handleWorldUpgrade(req, socket, head); });
+    return;
+  }
+  // Scrolls Casino 2.0: its own shared floor, same login and the same casino switch.
+  if ((req.url || '').split('?')[0] === '/world2-ws') {
+    resolveSession(req).then((a) => { req._auth = a; }, () => { req._auth = null; }).then(() => { if (admin.settings.gamesOff && admin.settings.gamesOff.casino && !(req._auth && req._auth.role)) { try { socket.destroy(); } catch (e) {} return; } handleWorld2Upgrade(req, socket, head); });
     return;
   }
   // Bedwars 2D (Games section): same login resolution as the casino world.
