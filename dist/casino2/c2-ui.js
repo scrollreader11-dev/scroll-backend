@@ -13,10 +13,10 @@
     root = el('div', 'c2ui', null, document.body);
     hud = el('div', 'hud', '<div class="wallet lg"><svg class="scrollico" viewBox="0 0 40 32" aria-hidden="true"><path d="M8 6h24a4 4 0 0 1 0 8h-2v10a4 4 0 0 1-4 4H8a4 4 0 0 1 0-8h2V10" fill="#f6e3b4" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M8 6a4 4 0 0 0 0 8h2" fill="#e8c983" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M26 28a4 4 0 0 0 0-8H8" fill="none" stroke="#1b1636" stroke-width="2.6" stroke-linejoin="round"/><path d="M14 12h12M14 16h10" stroke="#c49a4a" stroke-width="2" stroke-linecap="round"/><circle cx="30" cy="10" r="2.4" fill="#e63946" stroke="#1b1636" stroke-width="1.6"/></svg><b id="c2bal">0</b><small>Scrolls</small></div><div class="zone lg" id="c2zone"></div><div class="loanpill" id="c2loan" hidden></div>', root);
     var bar = el('div', 'bar', null, root);
-    [['phone', 'Phone', 'P'], ['map', 'Map', 'M'], ['wardrobe', 'Wardrobe', ''], ['loans', 'Loans', ''], ['events', 'Events', ''], ['classic', 'Classic', '']].forEach(function (b) {
-      var x = el('button', 'barbtn lg', '<i class="ic ic-' + b[0] + '"></i><span>' + b[1] + '</span>', bar); x.dataset.k = b[0];
+    [['phone', 'Phone', 'P'], ['map', 'Map', 'M'], ['wardrobe', 'Wardrobe', ''], ['loans', 'Loans', ''], ['events', 'Events', ''], ['music', 'Music', ''], ['classic', 'Classic', '']].forEach(function (b) {
+      var x = el('button', 'barbtn lg', '<i class="ic ic-' + b[0] + '"></i><span>' + b[1] + '</span>', bar); x.dataset.k = b[0]; if (b[0] === 'music' && window.SHMusic && SHMusic.isOff()) x.classList.add('off');
       if (b[0] === 'events') { x.id = 'c2evbtn'; x.hidden = !(W().me && W().me.owner); }
-      x.onclick = function () { if (b[0] === 'classic') { location.href = '/casino/?classic=1'; return; } if (b[0] === 'events' && !(W().me && W().me.owner)) return; if (C2.phone) C2.phone.toggle(b[0] === 'phone' ? '' : b[0]); };
+      x.onclick = function () { if (b[0] === 'music') { if (window.SHMusic) { var off = SHMusic.toggle(); x.classList.toggle('off', off); U.toast(off ? 'Music off' : 'Music on'); } return; } if (b[0] === 'classic') { location.href = '/casino/?classic=1'; return; } if (b[0] === 'events' && !(W().me && W().me.owner)) return; if (C2.phone) C2.phone.toggle(b[0] === 'phone' ? '' : b[0]); };
     });
     toastBox = el('div', 'toasts', null, root);
     prompt = el('button', 'prompt', '', root); prompt.hidden = true; prompt.onclick = function () { W().interact(); };
@@ -140,7 +140,7 @@
   // the map art, drawn once at 12 pixels a tile: dark floors tinted by room, glowing neon edges where rooms
   // meet, a lit dot for every machine. Labels and people are drawn live on top (mini-map and phone map).
   var MK = 12;
-  var ZNEON = { S: '#9aa3b8', A: '#7d7f8f', P: '#ff9f43', T: '#c77dff', V: '#c9a2ff', X: '#ffd166', H: '#4f8dff', M: '#ff4d6d', G: '#ff4fd8', L: '#ffe7b0', C: '#ffb86b', Q: '#9aa3b8', F: '#c49a6c', O: '#2bd576' };
+  var ZNEON = { S: '#8a8d93', A: '#6a6c70', P: '#a77a4a', T: '#7a3b46', V: '#8a7a9e', X: '#b49a5a', H: '#4a5f8a', M: '#8e2f36', G: '#5a4a7a', L: '#c9b48a', C: '#9a7a5a', Q: '#6a6f78', F: '#7a6048', O: '#3f6f52' };
   U.ZICON = { S: '🌃', A: '🗑️', P: '🃏', T: '🎭', V: '💎', X: '👑', H: '🎰', M: '🎲', G: '🕹️', L: '🏛️', C: '👗', Q: '🛡️', F: '💼', O: '🦈' };
   U.ZNEON = ZNEON; U.MK = MK;
   function shade(hex, k) { var n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255; return 'rgb(' + Math.round(r * k) + ',' + Math.round(g * k) + ',' + Math.round(b * k) + ')'; }
@@ -150,7 +150,7 @@
     for (var y = 0; y < M.ROWS; y++) for (var x = 0; x < M.COLS; x++) {
       var ch = M.G[y][x]; if (ch === '#') continue;
       var col = ch === 'R' ? '#22232a' : ZNEON[ch] || '#555';
-      b.fillStyle = ch === 'R' ? col : shade(col, .26); b.fillRect(x * MK, y * MK, MK, MK);
+      b.fillStyle = ch === 'R' ? col : shade(col, .42); b.fillRect(x * MK, y * MK, MK, MK);
       if ((x + y) % 2 === 0 && ch !== 'R') { b.fillStyle = 'rgba(255,255,255,.025)'; b.fillRect(x * MK, y * MK, MK, MK); }
     }
     if (M.G[0]) for (var ry = 0; ry < M.ROWS; ry++) for (var rx = 0; rx < M.COLS; rx += 3) if (M.G[ry][rx] === 'R' && ry % 2 === 0) { b.fillStyle = 'rgba(255,209,102,.35)'; b.fillRect(rx * MK + 2, ry * MK + MK / 2 - 1, MK, 2); }
@@ -161,14 +161,13 @@
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
         var nx = x2 + d[0], ny = y2 + d[1], o = (ny < 0 || nx < 0 || ny >= M.ROWS || nx >= M.COLS) ? '#' : M.G[ny][nx]; if (o === c2) return;
         var x0 = x2 * MK + (d[0] > 0 ? MK : 0), y0 = y2 * MK + (d[1] > 0 ? MK : 0), x1 = d[0] ? x0 : x0 + MK, y1 = d[1] ? y0 : y0 + MK;
-        b.strokeStyle = nc; b.globalAlpha = .28; b.lineWidth = 6; b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke();
-        b.globalAlpha = .95; b.lineWidth = 2; b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke(); b.globalAlpha = 1;
+        b.strokeStyle = o === '#' ? '#c9a45c' : 'rgba(201,164,92,.45)'; b.globalAlpha = 1; b.lineWidth = o === '#' ? 1.6 : 1; b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke(); b.globalAlpha = 1;
       });
     }
     // machines and things to use
     M.PROPS.forEach(function (p) {
       if (!p.g && !p.act) return; var g = p.g && C2.GAMES[p.g], x = p.x / T * MK, y = p.y / T * MK;
-      b.fillStyle = g ? g.color : '#ffe7a3'; b.globalAlpha = .35; b.beginPath(); b.arc(x, y, 5.5, 0, 7); b.fill(); b.globalAlpha = 1; b.beginPath(); b.arc(x, y, 2.6, 0, 7); b.fill();
+      b.fillStyle = 'rgba(243,234,216,.75)'; b.beginPath(); b.arc(x, y, 2.2, 0, 7); b.fill();
     });
     // room centres for labels and "walk there"
     var acc = {}; for (var y3 = 0; y3 < M.ROWS; y3++) for (var x3 = 0; x3 < M.COLS; x3++) { var c3 = M.G[y3][x3]; if (c3 === '#' || c3 === 'R') continue; var a = acc[c3] || (acc[c3] = [0, 0, 0]); a[0] += x3; a[1] += y3; a[2]++; }
@@ -192,10 +191,10 @@
     mc.translate(cw / 2, chh / 2); mc.scale(z, z); mc.translate(-cx, -cy); mc.drawImage(base, 0, 0);
     w.npcs.forEach(function (n) { if (n.role === 'goon' && n.path && n.path.length) { mc.fillStyle = '#ff3b4a'; mc.beginPath(); mc.arc(n.x / T * MK, n.y / T * MK, 12, 0, 7); mc.fill(); } });
     for (var id in w.others) { var o = w.others[id]; mc.fillStyle = '#9ee7ff'; mc.beginPath(); mc.arc(o.x / T * MK, o.y / T * MK, 9, 0, 7); mc.fill(); }
-    if (me.route && me.route.length) { mc.strokeStyle = 'rgba(255,79,216,.9)'; mc.lineWidth = 6; mc.setLineDash([10, 10]); mc.beginPath(); mc.moveTo(cx, cy); me.route.forEach(function (q) { mc.lineTo(q[0] / T * MK, q[1] / T * MK); }); mc.stroke(); mc.setLineDash([]); }
-    mc.fillStyle = '#fff'; mc.beginPath(); mc.arc(cx, cy, 14, 0, 7); mc.fill(); mc.strokeStyle = '#ff4fd8'; mc.lineWidth = 6; mc.stroke();
+    if (me.route && me.route.length) { mc.strokeStyle = 'rgba(243,234,216,.9)'; mc.lineWidth = 5; mc.setLineDash([10, 10]); mc.beginPath(); mc.moveTo(cx, cy); me.route.forEach(function (q) { mc.lineTo(q[0] / T * MK, q[1] / T * MK); }); mc.stroke(); mc.setLineDash([]); }
+    mc.fillStyle = '#f6efe0'; mc.beginPath(); mc.arc(cx, cy, 13, 0, 7); mc.fill(); mc.strokeStyle = '#1d140c'; mc.lineWidth = 5; mc.stroke();
     mc.restore();
-    var z0 = M.ZONES[w.zone]; mc.font = '600 12px Fredoka, system-ui'; mc.textAlign = 'right'; mc.lineWidth = 4; mc.strokeStyle = 'rgba(0,0,0,.8)'; var zl = (U.ZICON[w.zone] || '') + ' ' + (z0 ? z0.name : ''); mc.strokeText(zl, cw - 8, 18); mc.fillStyle = '#fff'; mc.fillText(zl, cw - 8, 18);
+    var z0 = M.ZONES[w.zone]; mc.font = '500 12px Inter, system-ui'; mc.textAlign = 'right'; mc.lineWidth = 4; mc.strokeStyle = 'rgba(0,0,0,.8)'; var zl = z0 ? z0.name : ''; mc.strokeText(zl, cw - 8, 18); mc.fillStyle = '#fff'; mc.fillText(zl, cw - 8, 18);
   }
   U.toggleMap = function () {
     if (C2.phone) return C2.phone.toggle('map');

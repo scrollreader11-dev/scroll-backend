@@ -6,8 +6,8 @@
 <title>Scrolls Casino</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/casino2/c2.css?v=9">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/casino2/c2.css?v=13">
 </head>
 <body>
 <canvas id="c2"></canvas>
@@ -21,10 +21,11 @@
 <script src="/casino2/c2-toon.js?v=1"></script>
 <script src="/casino2/c2-events.js?v=1"></script>
 <script src="/casino2/c2-world.js?v=3"></script>
+<script src="/music.js?v=4"></script>
 <script src="/casino2/c2-net.js?v=2"></script>
-<script src="/casino2/c2-play.js?v=4"></script>
-<script src="/casino2/c2-ui.js?v=3"></script>
-<script src="/casino2/c2-phone.js?v=4"></script>
+<script src="/casino2/c2-play.js?v=5"></script>
+<script src="/casino2/c2-ui.js?v=4"></script>
+<script src="/casino2/c2-phone.js?v=5"></script>
 <script src="/casino2/c2-reveal.js?v=3"></script>
 <script>
   // Who is playing: their Scrolls, look and name come from the casino; the owner (and only the
@@ -38,6 +39,9 @@
       C2.ui.init();
       if (C2.net) C2.net.start();
       if (C2.phone) C2.phone.start();
+      // the casino's own music, same as the classic floor (after the opening show if one is playing)
+      if (window.SHMusic) fetch('/api/casino/me', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) { SHMusic.season(d && d.season != null ? d.season : 'xmas'); }).catch(function () {});
+      if (window.SHMusic) setTimeout(function () { SHMusic.want('casino'); }, /[?&]reveal=1/.test(location.search) ? 29000 : 0);
       if (me.coins != null) C2.ui.setBalance(me.coins);
       if (C2.reveal && C2.reveal.begin && /[?&]reveal=1/.test(location.search)) { var sp = C2.map.SPOTS.spawn[3]; C2.world.me.x = sp[0] * 48 + 24; C2.world.me.y = sp[1] * 48 + 24; C2.reveal.begin(); history.replaceState(null, '', '/casino2/'); }
     }

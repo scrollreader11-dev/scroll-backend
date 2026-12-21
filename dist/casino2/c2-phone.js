@@ -9,9 +9,13 @@
   function el(t, c, h, p) { return U.el(t, c, h, p); }
   function api(path, body) { return fetch('/api/casino/' + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined }).then(function (r) { return r.json(); }).catch(function () { return { error: 'network' }; }); }
   var APPS = {
-    map: { name: 'Map', icon: '🗺️', col: '#4fd8ff' }, games: { name: 'Games', icon: '🎰', col: '#ff4fd8' }, players: { name: 'Players', icon: '👥', col: '#9ee7ff' },
-    wardrobe: { name: 'Wardrobe', icon: '👕', col: '#c77dff' }, loans: { name: "Sal's Loans", icon: '🦈', col: '#2bd576' }, events: { name: 'Events', icon: '⭐', col: '#ffd166', owner: true },
-    classic: { name: 'Classic', icon: '🕰️', col: '#9aa3b8' }
+    map: { name: 'Map', col: '#3a8a5c', svg: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>' },
+    games: { name: 'Games', col: '#8e2b2b', svg: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.3"/><circle cx="15" cy="15" r="1.3"/><circle cx="15" cy="9" r="1.3"/><circle cx="9" cy="15" r="1.3"/>' },
+    players: { name: 'Players', col: '#3b6fb6', svg: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/>' },
+    wardrobe: { name: 'Wardrobe', col: '#6b4fa0', svg: '<path d="M12 6a2 2 0 1 1 2 2c-1 0-2 .7-2 1.6V10l8.4 6.2c.8.6.4 1.8-.6 1.8H4.2c-1 0-1.4-1.2-.6-1.8L12 10"/>' },
+    loans: { name: "Sal's Loans", col: '#2e6f4a', svg: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>' },
+    events: { name: 'Events', col: '#a8782a', owner: true, svg: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>' },
+    classic: { name: 'Classic', col: '#4d5158', svg: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>' }
   };
   var DOCK = ['map', 'games', 'wardrobe', 'loans'];
   var SLOTS = [['skin', 'Skin'], ['body', 'Colour'], ['hat', 'Hat'], ['acc', 'Extra'], ['trail', 'Trail'], ['pet', 'Pet']];
@@ -57,11 +61,11 @@
   function home() {
     var d = new Date(), w = W(), bal = +(document.getElementById('c2bal') || {}).dataset.v || 0, here = 1 + Object.keys(w.others || {}).length;
     var h = el('div', 'ph-homescr', '<div class="ph-clock">' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/i, '') + '</div><div class="ph-date">' + d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + '</div>' +
-      '<div class="ph-widgets"><button class="ph-wg wbal"><small>Scrolls</small><b>' + U.fmt(bal) + '</b><span>' + (U.ZICON[w.zone] || '📍') + ' ' + U.esc((C2.map.ZONES[w.zone] || {}).name || 'The casino') + '</span></button>' +
+      '<div class="ph-widgets"><button class="ph-wg wbal"><small>Scrolls</small><b>' + U.fmt(bal) + '</b><span>' + U.esc((C2.map.ZONES[w.zone] || {}).name || 'The casino') + '</span></button>' +
       '<button class="ph-wg wppl"><small>On the floor</small><b>' + here + '</b><span>' + (here > 1 ? 'Tap to find them' : 'Just you so far') + '</span></button></div><div class="ph-apps"></div><div class="ph-dock"></div>', scr);
     h.querySelector('.wbal').onclick = function () { show('games'); }; h.querySelector('.wppl').onclick = function () { show('players'); };
     if (P.loan) { var lw = el('button', 'ph-wg wide wloan' + (P.loan.late ? ' late' : ''), '<small>🦈 You owe Sal</small><b>' + U.fmt(P.loan.owed) + '</b><span>' + (P.loan.late ? 'LATE · collectors are out' : 'due in <i class="ph-cd">' + left(P.loan.due) + '</i>') + '</span>', null); h.querySelector('.ph-widgets').appendChild(lw); lw.onclick = function () { show('loans'); }; }
-    function icon(k, parent) { var A = APPS[k]; if (A.owner && !W().me.owner) return; var b = el('button', 'ph-app', '<span style="--c:' + A.col + '">' + A.icon + (k === 'loans' && P.loan ? '<em>!</em>' : '') + '</span><small>' + A.name.replace("Sal's ", '') + '</small>', parent); b.onclick = function () { show(k); }; }
+    function icon(k, parent) { var A = APPS[k]; if (A.owner && !W().me.owner) return; var b = el('button', 'ph-app', '<span style="--c:' + A.col + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + A.svg + '</svg>' + (k === 'loans' && P.loan ? '<em>1</em>' : '') + '</span><small>' + A.name.replace("Sal's ", '') + '</small>', parent); b.onclick = function () { show(k); }; }
     Object.keys(APPS).forEach(function (k) { if (DOCK.indexOf(k) < 0) icon(k, h.querySelector('.ph-apps')); });
     DOCK.forEach(function (k) { icon(k, h.querySelector('.ph-dock')); });
   }
