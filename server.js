@@ -109,10 +109,11 @@ function sendPageWithMeta(req, res, path) {
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-length': body.length });
   res.end(req.method === 'HEAD' ? undefined : body); return true;
 }
-const sirvServe = sirv(distDir, { dev: false, etag: true, setHeaders: SERVE_HEADERS });
+// Files are looked up on disk for every request (dev mode), not from a list made at startup: a deploy that
+// replaces a file without a restart would otherwise serve it with the old size and the browser drops it.
+const sirvServe = sirv(distDir, { dev: true, etag: true, setHeaders: SERVE_HEADERS });
 const serveZ = withCompression(sirvServe, distDir, SERVE_HEADERS);
-// The list above is built once at startup, so a file added by a deploy (git pull without a restart) would be
-// missing until the next restart. Anything not in it is looked up on disk instead.
+// Kept as a second look-up for anything the first one passes on.
 const sirvLive = sirv(distDir, { dev: true, etag: true, setHeaders: SERVE_HEADERS });
 // Scripts and styles loaded with ?v=N change their URL whenever they change, so browsers can keep them for good
 // instead of asking the server again on every page load (a big win on a small server).

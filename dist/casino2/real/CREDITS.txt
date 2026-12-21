@@ -1,0 +1,9 @@
+Scrolls Casino 2.0 - real table assets
+
+Playing cards: "Vector Playing Cards" by Byron Knoll and contributors
+  https://github.com/notpeter/Vector-Playing-Cards - public domain (or WTFPL)
+Sounds (cards, chips, dice): "Casino Audio" by Kenney (www.kenney.nl) - CC0
+Mechanical sounds (reels, lever, wheel ticks, coins): SFX Kit by Wyzowl via @fastmotion/sfx - CC0
+Chips, roulette wheel and bowl, ball, Big Six wheel and every reel and scratch symbol:
+  modelled and rendered for ScrollHub with Blender (Cycles). Felt, leather, walnut, brushed
+  metal and the card back: generated for ScrollHub. The roulette ball sound: made for ScrollHub.
