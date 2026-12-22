@@ -817,7 +817,7 @@ async function handleAdmin(req, res, body, who) {
     const op = String(body.op || '');
     if (op === 'bkstate') return sendJson(res, 200, { ok: true, ...backupState(), list: await gitList().catch(() => []) });
     if (op === 'bkgit') return sendJson(res, 200, await gitBackupNow());
-    if (op === 'bkgitrestore') { try { const o = parseBackup(await gitFetch(String(body.path || ''))); audit(who, 'backup.restore', '', 'GitHub ' + body.path); return sendJson(res, 200, await restoreAll(o)); } catch (e) { return sendJson(res, 200, { error: 'failed', message: e.message }); } }
+    if (op === 'bkgitrestore') { try { const o = await parseBackup(await gitFetch(String(body.path || ''))); audit(who, 'backup.restore', '', 'GitHub ' + body.path); return sendJson(res, 200, await restoreAll(o)); } catch (e) { return sendJson(res, 200, { error: 'failed', message: e.message }); } }
     if (op === 'oldstatus') return sendJson(res, 200, { ok: true, ...recoveryStatus() });
     if (op === 'oldcheck') return sendJson(res, 200, await recoveryCheck());
     if (op === 'oldrun') { logEvent('coins', 'Recovery', 'Bringing back old database'); return sendJson(res, 200, await recoveryRun()); }
@@ -3320,7 +3320,7 @@ const httpServer = createServer(async (req, res) => {
     if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });
     const bits = []; let n = 0;
     req.on('data', (d) => { n += d.length; if (n > 300 * 1048576) req.destroy(); else bits.push(d); });
-    req.on('end', async () => { try { const o = parseBackup(Buffer.concat(bits)); audit(who, 'backup.restore', '', o.count + ' items from ' + o.at); sendJson(res, 200, await restoreAll(o)); } catch (e) { sendJson(res, 200, { error: 'bad-file', message: e.message }); } });
+    req.on('end', async () => { try { const o = await parseBackup(Buffer.concat(bits)); audit(who, 'backup.restore', '', o.count + ' items from ' + o.at); sendJson(res, 200, await restoreAll(o)); } catch (e) { sendJson(res, 200, { error: 'bad-file', message: e.message }); } });
     return;
   }
   if (url.startsWith('/ci/')) return serveGameImg(req, res, url);

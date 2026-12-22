@@ -35,10 +35,11 @@ async function flush() {
   if (!_dirty) return;
   _dirty = false;
   try {
-    const trimmed = {};
-    for (const k in dc.messages) trimmed[k] = (dc.messages[k] || []).slice(-400);
+    // Each channel's messages are their own item: a new message resends only that channel (unchanged ones are skipped).
+    const ids = Object.keys(dc.messages);
+    for (const k of ids) await kvSet('sh:dcm:' + k, JSON.stringify((dc.messages[k] || []).slice(-400)));
     await kvSet('sh:discord', JSON.stringify({
-      guilds: dc.guilds, messages: trimmed, rev: dc.rev,
+      guilds: dc.guilds, msgCh: ids, rev: dc.rev,
       channelIndex: dc.channelIndex, dms: dc.dms, userGuilds: dc.userGuilds, settings: dc.settings, mutes: dc.mutes,
     }));
   } catch (e) { _dirty = true; }
@@ -59,6 +60,11 @@ async function refreshNames() {
 function nameOf(uid, stored) { return stored || idNames.get(uid) || 'User'; }
 import { badText, badLevel, reportFlag } from './chatguard.js';
 import { spamCheck } from './antispam.js';
+async function loadChannels(ids) {
+  const out = {};
+  await Promise.all((Array.isArray(ids) ? ids : []).map(async (k) => { const v = await kvGet('sh:dcm:' + k); if (v) { try { out[k] = JSON.parse(v); } catch (e) {} } }));
+  return out;
+}
 export async function initDiscord(deps) {
   getCosmetics = deps.getCosmetics || getCosmetics;
   kvGet = deps.kvGet || kvGet;
@@ -70,7 +76,7 @@ export async function initDiscord(deps) {
     if (raw) {
       const s = JSON.parse(raw);
       Object.assign(dc, {
-        guilds: s.guilds || {}, messages: s.messages || {}, rev: s.rev || {},
+        guilds: s.guilds || {}, messages: s.messages || await loadChannels(s.msgCh), rev: s.rev || {},
         channelIndex: s.channelIndex || {}, dms: s.dms || {}, userGuilds: s.userGuilds || {}, settings: s.settings || { defaultGuild: '' },
         mutes: s.mutes || {},
         files: {},
@@ -82,6 +88,7 @@ export async function initDiscord(deps) {
   ensureModHQ();
   ensureVoiceChannels();
   setInterval(flush, 60000);
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flush().catch(() => {}); });
 }
 // Old data merged back after the reset could arrive in other shapes (DMs became empty lists, servers missing
 // fields). Put everything back into the shape the rest of this file expects, so one bad record can't break Discord.

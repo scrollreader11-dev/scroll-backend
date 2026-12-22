@@ -156,7 +156,11 @@ export function walletChips(cid) { const p = casino.users[cid]; return p ? (p.ch
 export function walletName(cid) { const p = casino.users[cid]; return p ? (p.nick || 'player') : 'player'; }
 let dirty = false;
 let rigDry = false, rigPlays = null, rigPending = []; // owner rigging tool: see the Rigging section
-function blobMeta() { const o = JSON.parse(blob()); delete o.users; return JSON.stringify(o); }
+// The big lists are saved as their own items, so a change to one doesn't resend the rest
+// (an unchanged item is skipped by kvguard). Players are in the hash sh:cu.
+const PARTS = ['custom', 'subs', 'codes', 'likes', 'survey'];
+function blobMeta() { const o = JSON.parse(blob()); delete o.users; for (const p of PARTS) delete o[p]; o.parts = PARTS; return JSON.stringify(o); }
+function blobPart(p) { return JSON.stringify(casino[p] === undefined ? null : casino[p]); }
 function blob() { return JSON.stringify({ users: casino.users, gotd: casino.gotd, codes: casino.codes, tour: casino.tour, jackpot: casino.jackpot, vipJp: casino.vipJp, custom: casino.custom, cfg: casino.cfg, rigs: casino.rigs, rigLog: casino.rigLog.slice(-120), subBlock: casino.subBlock, trusted: casino.trusted, survey: casino.survey, likes: casino.likes, subs: casino.subs }); }
 function save() { dirty = true; if (rigDry) return; try { fs.writeFileSync(CASINO_FILE, blob()); } catch (e) {} }
 let kvLoaded = !kvEnabled;
@@ -169,7 +173,11 @@ async function loadFromKv() {
   try {
     const s = await kvGet('sh:casino');
     const h = await kvCmd(['HGETALL', 'sh:cu']);
-    if (s) load(s);                                    // settings, codes, jackpot… (and, in the old format, the players)
+    if (s) {                                           // settings, jackpot… (and, in older formats, the players and the big lists)
+      const o = JSON.parse(s);
+      if (Array.isArray(o.parts)) for (const p of o.parts) { const v = await kvGet('sh:casino:p:' + p); if (v != null && v !== '') { try { const pv = typeof v === 'string' ? JSON.parse(v) : v; if (pv != null) o[p] = pv; } catch (e) {} } }
+      load(JSON.stringify(o));
+    }
     if (Array.isArray(h) && h.length) {
       const users = {};
       for (let i = 0; i < h.length; i += 2) { try { users[h[i]] = JSON.parse(h[i + 1]); fixImgs(users[h[i]]); savedHash.set(h[i], md5(h[i + 1])); } catch (e) {} }
@@ -183,7 +191,8 @@ async function flush() {
   if (!dirty || !kvLoaded || flushing || !kvEnabled) return;
   flushing = true; dirty = false;
   try {
-    await kvSet('sh:casino', blobMeta());              // small: no players inside (skipped when unchanged)
+    for (const p of PARTS) await kvSet('sh:casino:p:' + p, blobPart(p));   // each skipped when unchanged
+    await kvSet('sh:casino', blobMeta());              // small: no players or big lists inside (skipped when unchanged)
     const sets = [], dels = [];
     for (const id in casino.users) { const j = JSON.stringify(casino.users[id]), hh = md5(j); if (savedHash.get(id) !== hh) sets.push([id, j, hh]); }
     for (const id of savedHash.keys()) if (!(id in casino.users)) dels.push(id);

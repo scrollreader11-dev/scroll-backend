@@ -140,7 +140,7 @@
   // ---------- Backup and export ----------
   P.backup = function (host) {
     // ---- Full backup: every account, Scroll, item, outfit, gim, map, picture, message and setting
-    var fullFile = h('input', { type: 'file', accept: '.gz,.json,application/gzip,application/json', hidden: true }), fmsg = h('div', { class: 'ss', style: 'margin-top:8px' });
+    var fullFile = h('input', { type: 'file', accept: '.gz,.json,.rdb,application/gzip,application/json,application/octet-stream', hidden: true }), fmsg = h('div', { class: 'ss', style: 'margin-top:8px' });
     function bb(label, fn, o) { var b = btn(label, function () { fn(b); }, o); return b; }
     host.appendChild(card('Full backup', 'One file with EVERYTHING players have: accounts, Scrolls, Poker Chips, items, outfits and gims, Sprite Studio creations, game maps, pictures, friends, messages, chat and every setting. Keep it somewhere safe, like your computer or Google Drive. Video files are not inside (they stay in your video storage).', [
       h('div', { class: 'adm-row wrap' }, [
@@ -153,6 +153,7 @@
           }).catch(function (e) { fmsg.textContent = 'Backup failed: ' + e.message; }).then(function () { b.disabled = false; });
         }, { primary: true }),
         bb('Restore from a backup file', function () { fullFile.click(); }, { ghost: true })
+      ]), h('div', { class: 'ss', style: 'margin-top:6px' }, 'Works with this page\'s backup files and with the .rdb file from Upstash (Backups → Backup & Export). Moving to a new database: sign in on the new site with your owner name, then restore the .rdb here.'), h('div', { class: 'adm-row wrap' }, [
       ]), fmsg, fullFile
     ]));
     fullFile.addEventListener('change', function () {

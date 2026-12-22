@@ -8,6 +8,7 @@
 //       GITHUB_BACKUP_TOKEN = a fine-grained token with Contents: read and write on that repo only
 // ============================================================
 import zlib from 'node:zlib';
+import { kvCopyGz } from './kvguard.js';
 
 const URL0 = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
 const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
@@ -37,11 +38,20 @@ export async function dumpAll() {
   }
   return out;
 }
-export async function dumpGz() { return zlib.gzipSync(Buffer.from(JSON.stringify(await dumpAll()))); }
+// If the database isn't answering (plan limit reached, outage), the download is the server's local copy instead.
+export async function dumpGz() { try { return zlib.gzipSync(Buffer.from(JSON.stringify(await dumpAll()))); } catch (e) { const gz = kvCopyGz(); if (gz.length > 40) return gz; throw e; } }
 
-export function parseBackup(buf) {
-  let txt; try { txt = zlib.gunzipSync(buf).toString('utf8'); } catch (e) { txt = buf.toString('utf8'); }
-  const o = JSON.parse(txt);
+export async function parseBackup(buf) {
+  // The .rdb file Upstash exports (Backups > Backup & Export) works too: it's read into the same shape.
+  let raw = buf; try { if (buf[0] === 0x1f && buf[1] === 0x8b) raw = zlib.gunzipSync(buf); } catch (e) {}
+  if (raw.slice(0, 5).toString('latin1') === 'REDIS') {
+    const { parseRdb } = await import('./rdb.js');
+    const p = parseRdb(raw), o = { kind: 'scrollhub-full-backup', version: 1, source: 'upstash-rdb', at: new Date().toISOString(), count: 0, keys: {} };
+    for (const [k, e] of p.keys) { if (SKIP(k)) continue; o.keys[k] = { t: e.t, v: e.v, ttl: 0 }; o.count++; }
+    if (!o.count) throw new Error('That file has no saved data in it.');
+    return o;
+  }
+  const o = JSON.parse(raw.toString('utf8'));
   if (!o || o.kind !== 'scrollhub-full-backup' || !o.keys) throw new Error('That is not a ScrollHub backup file.');
   return o;
 }

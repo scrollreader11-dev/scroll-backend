@@ -406,27 +406,40 @@ export async function searchNames(q, limit) {
   for (const [k, n] of knownNames) { if (!q || k.includes(q)) out.push(n); if (out.length >= (limit || 20)) break; }
   return out;
 }
-// Every account (online or not). With KV we SCAN the account keys once and cache the result briefly.
-let scanAt = 0, scanList = null, scanning = null;
-async function scanAccounts() {
+// Every account (online or not). The database is read in full only once (and again at most every 6 hours, or when
+// staff press refresh, at most every 5 minutes); after that every account write already passes through acctCache,
+// so the list stays current without re-downloading everything. (Re-reading every account every 2 minutes used up
+// the database's monthly bandwidth in a few days.)
+let scanAt = 0, scanList = null, scanning = null, baseMap = null, baseAt = 0, forcedAt = 0;
+async function readAllAccounts() {
   const out = new Map();
+  let cursor = '0', keys = [], guard = 0;
+  do {
+    const r = await kv(['SCAN', cursor, 'MATCH', 'sh:acct:*', 'COUNT', 1000]);
+    if (!r) break; cursor = String(r[0]); keys = keys.concat(r[1] || []);
+  } while (cursor !== '0' && ++guard < 400);
+  for (let i = 0; i < keys.length; i += 200) {
+    const vals = await kv(['MGET'].concat(keys.slice(i, i + 200)));
+    (vals || []).forEach((raw) => { if (!raw) return; try { const a = JSON.parse(raw); if (a && a.username) out.set(a.username.toLowerCase(), a); } catch (e) {} });
+  }
+  return out;
+}
+async function scanAccounts(force) {
   if (kvEnabled) {
-    let cursor = '0', keys = [], guard = 0;
-    do {
-      const r = await kv(['SCAN', cursor, 'MATCH', 'sh:acct:*', 'COUNT', 500]);
-      if (!r) break; cursor = String(r[0]); keys = keys.concat(r[1] || []);
-    } while (cursor !== '0' && ++guard < 400);
-    for (let i = 0; i < keys.length; i += 100) {
-      const vals = await kv(['MGET'].concat(keys.slice(i, i + 100)));
-      (vals || []).forEach((raw) => { if (!raw) return; try { const a = JSON.parse(raw); if (a && a.username) out.set(a.username.toLowerCase(), a); } catch (e) {} });
+    const stale = !baseMap || Date.now() - baseAt > 6 * 3600 * 1000;
+    const canForce = force && Date.now() - forcedAt > 5 * 60 * 1000;
+    if (stale || canForce) {
+      if (canForce) forcedAt = Date.now();
+      try { baseMap = await readAllAccounts(); baseAt = Date.now(); } catch (e) { if (!baseMap) throw e; }
     }
   }
+  const out = new Map(baseMap || []);
   for (const [k, a] of acctCache) out.set(k, a); // freshest copies win
   return out;
 }
 export async function allAccounts(force) {
   if (!force && scanList && Date.now() - scanAt < 45000) return scanList;
-  if (!scanning) scanning = scanAccounts().then((m) => {
+  if (!scanning) scanning = scanAccounts(force).then((m) => {
     scanList = [...m.values()].map(summarize);
     scanList.forEach((a) => indexName(a.username)); scanAt = Date.now(); return scanList;
   }).finally(() => { scanning = null; });
