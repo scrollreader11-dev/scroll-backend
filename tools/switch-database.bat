@@ -13,10 +13,10 @@ $ErrorActionPreference = 'Stop'
 $Site = 'http://ec2-77-113-225-172.us-east-2.compute.amazonaws.com'
 
 function Say($t, $c = 'Gray') { Write-Host $t -ForegroundColor $c }
-function Secret($q) { $s = Read-Host $q -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { ([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p)).Trim().Trim('"') } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) } }
+function Secret($q) { while ($true) { $s = Read-Host $q -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { $v = ([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p)).Trim().Trim('"') } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }; if ($v) { return $v }; Write-Host '   Nothing was pasted. Right-click to paste, then Enter.' -ForegroundColor Yellow } }
 function Key { $k = Invoke-RestMethod -Uri "$Site/api/setup/key" -TimeoutSec 20; $r = New-Object Security.Cryptography.RSACryptoServiceProvider; $p = New-Object Security.Cryptography.RSAParameters; $p.Modulus = [Convert]::FromBase64String($k.n); $p.Exponent = [Convert]::FromBase64String($k.e); $r.ImportParameters($p); @{ rsa = $r; db = $k.db } }
 function Seal($rsa, [byte[]]$b) { [Convert]::ToBase64String($rsa.Encrypt($b, $true)) }
-function Utf8($s) { [Text.Encoding]::UTF8.GetBytes($s) }
+function Utf8($s) { ,[byte[]][Text.Encoding]::UTF8.GetBytes([string]$s) }
 function Answer($e) { try { if ($e.ErrorDetails -and $e.ErrorDetails.Message) { return ($e.ErrorDetails.Message | ConvertFrom-Json).message } } catch {} ; try { $sr = New-Object IO.StreamReader($e.Exception.Response.GetResponseStream()); ($sr.ReadToEnd() | ConvertFrom-Json).message } catch { $e.Exception.Message } }
 function WaitFor($host0) {
   Say "Waiting for the site to come back" ; Start-Sleep 4
@@ -33,9 +33,10 @@ try { $k = Key } catch { Say "Can't reach the site at $Site. Is it running?" 'Re
 Say ("The site now uses the database: " + $k.db)
 Say ''
 Say '1. NEW database: Upstash > new database > REST API.' 'Cyan'
-$url = (Read-Host '   NEW URL (https://....upstash.io)').Trim().Trim('"').TrimEnd('/')
+do { $url = (Read-Host '   NEW URL (https://....upstash.io)').Trim().Trim('"').TrimEnd('/') } until ($url -match '^https://[A-Za-z0-9-]+\.upstash\.io$' -or $url -match '^http://127\.0\.0\.1')
 $new = Secret '   NEW token (the normal one, not "read only")'
 $newHost = ([Uri]$url).Host
+try { $k = Key } catch {}
 $switched = ($k.db -eq $newHost)
 if ($switched) { Say '   The site is already on the new database, so it only needs the backup.' 'Green' }
 else {
