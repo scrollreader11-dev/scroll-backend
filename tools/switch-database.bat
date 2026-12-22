@@ -32,11 +32,18 @@ $s = Read-Host "Site address [$Site]"; if ($s) { $Site = $s.Trim().TrimEnd('/') 
 try { $k = Key } catch { Say "Can't reach the site at $Site. Is it running?" 'Red'; return }
 Say ("The site now uses the database: " + $k.db)
 Say ''
-Say '1. OLD database (the one that ran out): Upstash > old database > REST API > copy the TOKEN.' 'Cyan'
-$old = Secret '   OLD token'
-Say '2. NEW database: Upstash > new database > REST API.' 'Cyan'
+Say '1. NEW database: Upstash > new database > REST API.' 'Cyan'
 $url = (Read-Host '   NEW URL (https://....upstash.io)').Trim().Trim('"').TrimEnd('/')
 $new = Secret '   NEW token (the normal one, not "read only")'
+$newHost = ([Uri]$url).Host
+$switched = ($k.db -eq $newHost)
+if ($switched) { Say '   The site is already on the new database, so it only needs the backup.' 'Green' }
+else {
+  Say '2. OLD database (the one that ran out): Upstash > old database > REST API > copy the TOKEN.' 'Cyan'
+  Say '   (Deleted the old database? Close this, open the server terminal and paste:  sudo bash /opt/scrollhub/setup/settings.sh' 'DarkGray'
+  Say '    then run this file again: it will skip this step.)' 'DarkGray'
+  $old = Secret '   OLD token'
+}
 Say '3. The backup to put in it (the .rdb you downloaded from Upstash).' 'Cyan'
 $file = $null
 try { Add-Type -AssemblyName System.Windows.Forms; $d = New-Object Windows.Forms.OpenFileDialog; $d.Title = 'Pick the backup (.rdb or .json.gz)'; $d.Filter = 'Backups (*.rdb;*.gz;*.json)|*.rdb;*.gz;*.json|All files|*.*'; $d.InitialDirectory = [Environment]::GetFolderPath('UserProfile') + '\Downloads'; if ($d.ShowDialog() -eq 'OK') { $file = $d.FileName } } catch {}
@@ -45,17 +52,17 @@ if ($file -and -not (Test-Path $file)) { Say "   Can't find $file" 'Red'; return
 if (-not $file) { Say '   No backup picked: the site will start EMPTY on the new database.' 'Yellow'; if ((Read-Host '   Type YES to go on anyway') -ne 'YES') { return } }
 else { Say ('   ' + $file + '  (' + [math]::Round((Get-Item $file).Length / 1MB, 1) + ' MB)') }
 
-Say ''
-Say 'Switching the site to the new database...' 'Yellow'
-try {
-  $body = @{ old = (Seal $k.rsa (Utf8 $old)); tok = (Seal $k.rsa (Utf8 $new)); url = $url } | ConvertTo-Json
-  $r = Invoke-RestMethod -Uri "$Site/api/setup/db" -Method Post -Body $body -ContentType 'application/json' -TimeoutSec 30
-  Say ('  ' + $r.message) 'Green'
-} catch { Say ('  Stopped: ' + (Answer $_)) 'Red'; return }
-$newHost = ([Uri]$url).Host
-if (-not (WaitFor $newHost)) { Say "The site didn't come back yet. Open it in a few minutes; if it's still down, open the server terminal." 'Red'; return }
-Say ('  The site is running on ' + $newHost) 'Green'
-
+if (-not $switched) {
+  Say ''
+  Say 'Switching the site to the new database...' 'Yellow'
+  try {
+    $body = @{ old = (Seal $k.rsa (Utf8 $old)); tok = (Seal $k.rsa (Utf8 $new)); url = $url } | ConvertTo-Json
+    $r = Invoke-RestMethod -Uri "$Site/api/setup/db" -Method Post -Body $body -ContentType 'application/json' -TimeoutSec 30
+    Say ('  ' + $r.message) 'Green'
+  } catch { Say ('  Stopped: ' + (Answer $_)) 'Red'; return }
+  if (-not (WaitFor $newHost)) { Say "The site didn't come back yet. Open it in a few minutes; if it's still down, open the server terminal." 'Red'; return }
+  Say ('  The site is running on ' + $newHost) 'Green'
+}
 if ($file) {
   Say ''
   Say 'Uploading and restoring the backup (a minute or two)...' 'Yellow'
