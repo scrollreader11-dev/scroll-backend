@@ -10,7 +10,7 @@ exit /b
 ::PS_BEGIN
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$Site = 'http://ec2-18-188-131-233.us-east-2.compute.amazonaws.com'
+$Site = 'http://ec2-77-113-225-172.us-east-2.compute.amazonaws.com'
 
 function Say($t, $c = 'Gray') { Write-Host $t -ForegroundColor $c }
 function Secret($q) { $s = Read-Host $q -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { ([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p)).Trim().Trim('"') } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) } }
