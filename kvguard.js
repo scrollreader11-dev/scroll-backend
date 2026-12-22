@@ -18,6 +18,15 @@ import zlib from 'node:zlib';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// A database chosen with tools/switch-database.bat (saved by dbswitch.js) wins over /etc/scrollhub.env.
+// Set here, before any other file reads the settings.
+try {
+  const f = join(process.env.KV_MIRROR_DIR || join(dirname(fileURLToPath(import.meta.url)), '.data'), 'db.env');
+  if (fs.existsSync(f)) {
+    for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) { const m = line.match(/^(UPSTASH_REDIS_REST_URL|UPSTASH_REDIS_REST_TOKEN)=(.+)$/); if (m) process.env[m[1]] = m[2].trim(); }
+    console.log('kvguard: using the database chosen with switch-database (.data/db.env)');
+  }
+} catch (e) { console.log('kvguard: could not read .data/db.env:', e.message); }
 const URL0 = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
 const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const realFetch = globalThis.fetch.bind(globalThis);

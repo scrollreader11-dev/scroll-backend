@@ -45,6 +45,7 @@ import { createSiteOps } from './siteops.js';
 import { createPush } from './push.js';
 import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminMergeInfo, namesById } from './auth.js';
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
+import { handleDbSwitch } from './dbswitch.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans, setBanAppealFn } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
@@ -3315,6 +3316,7 @@ const httpServer = createServer(async (req, res) => {
     });
     return;
   }
+  if (url.startsWith('/api/setup/') && await handleDbSwitch(req, res, url, { sendJson, clientIp, logEvent })) return;
   if (url === '/api/admin/fullrestore' && req.method === 'POST') {
     const who = await resolveSession(req).catch(() => null);
     if (!who || who.role !== 'owner') return sendJson(res, 403, { error: 'owner only' });

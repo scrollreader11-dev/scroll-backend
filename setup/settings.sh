@@ -30,6 +30,7 @@ umask 077
   echo "UPSTASH_REDIS_REST_URL=$URL"; echo "UPSTASH_REDIS_REST_TOKEN=$TOKEN"; echo "OWNER_NAMES=$OWN"
   [ -n "$EXTRA" ] && echo "$EXTRA"; } > "$ENVF"
 chmod 600 "$ENVF"; rm -f /etc/scrollhub.envsudo
+rm -f /opt/scrollhub/.data/db.env   # a database picked with switch-database.bat would win over this file
 echo "Settings saved. Starting ScrollHub (loading everyone's data can take a minute)..."
 systemctl restart scrollhub
 for i in $(seq 1 45); do
