@@ -37,6 +37,32 @@ const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
 const ok = (result) => new Response(JSON.stringify({ result }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const okPipe = (results) => new Response(JSON.stringify(results.map((result) => ({ result }))), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
+// ---------- this month's traffic (kept on disk, so a restart doesn't reset it) ----------
+// Upstash's free plan stops the database when a month's traffic or commands run out. We count both here,
+// close to how Upstash counts them (request + response bytes, one command per item in a pipeline).
+const USAGE_DIR = process.env.KV_MIRROR_DIR || join(dirname(fileURLToPath(import.meta.url)), '.data');
+const USAGE_FILE = join(USAGE_DIR, 'kvusage.json');
+const monthKey = () => new Date().toISOString().slice(0, 7);
+let usage = { month: monthKey(), bytes: 0, cmds: 0, days: {} }, usageDirty = false;
+try { const u = JSON.parse(fs.readFileSync(USAGE_FILE, 'utf8')); if (u && u.month === usage.month) usage = { month: u.month, bytes: +u.bytes || 0, cmds: +u.cmds || 0, days: u.days || {} }; } catch (e) {}
+function countUsage(bytes, cmds) {
+  const mk = monthKey(); if (mk !== usage.month) usage = { month: mk, bytes: 0, cmds: 0, days: {} };
+  const d = new Date().toISOString().slice(0, 10), dd = usage.days[d] || (usage.days[d] = [0, 0]);
+  usage.bytes += bytes; usage.cmds += cmds; dd[0] += bytes; dd[1] += cmds; usageDirty = true;
+}
+function saveUsage() { if (!usageDirty) return; usageDirty = false; try { fs.mkdirSync(USAGE_DIR, { recursive: true }); fs.writeFileSync(USAGE_FILE + '.tmp', JSON.stringify(usage)); fs.renameSync(USAGE_FILE + '.tmp', USAGE_FILE); } catch (e) { usageDirty = true; } }
+// limits: the free plan's monthly allowance unless set otherwise (owner panel or env)
+let limits = { gb: +(process.env.KV_MONTHLY_LIMIT_GB || 10), cmds: +(process.env.KV_MONTHLY_LIMIT_CMDS || 500000) };
+export function setKvLimits(o) { if (o && +o.gb > 0) limits.gb = +o.gb; if (o && +o.cmds > 0) limits.cmds = +o.cmds; }
+export function kvUsage() {
+  const now = new Date(), y = now.getUTCFullYear(), mo = now.getUTCMonth(), dim = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(), day = now.getUTCDate() - 1 + (now.getUTCHours() * 60 + now.getUTCMinutes()) / 1440;
+  const bpct = usage.bytes / (limits.gb * 1073741824) * 100, cpct = usage.cmds / limits.cmds * 100, pct = Math.max(bpct, cpct);
+  const rate = day > 0.05 ? pct / day : 0;                     // % per day so far
+  const runsOut = rate > 0 && pct < 100 ? Math.min(dim, day + (100 - pct) / rate) : null;
+  return { month: usage.month, bytes: usage.bytes, cmds: usage.cmds, limitGB: limits.gb, limitCmds: limits.cmds, bytesPct: +bpct.toFixed(1), cmdsPct: +cpct.toFixed(1), pct: +pct.toFixed(1),
+    projectedPct: +(rate * dim).toFixed(0), runsOutDay: runsOut ? Math.ceil(runsOut) : null, daysInMonth: dim, days: Object.entries(usage.days).sort().map(([d, v]) => ({ d, mb: +(v[0] / 1048576).toFixed(1), cmds: v[1] })) };
+}
+
 // ---------- the local copy ----------
 const DIR = process.env.KV_MIRROR_DIR || join(dirname(fileURLToPath(import.meta.url)), '.data');
 const FILE = join(DIR, 'kvmirror.json.gz');
@@ -127,7 +153,7 @@ async function sendPending() {
       const r = await realFetch(URL0 + '/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(cmds) });
       const j = await r.json().catch(() => null);
       if (!r.ok || !Array.isArray(j) || j.some((x) => x && x.error)) { markDown((j && j.error) || r.status); return; }
-      meter.calls++; meter.up += JSON.stringify(cmds).length;
+      meter.calls++; meter.up += JSON.stringify(cmds).length; countUsage(JSON.stringify(cmds).length + 50 * cmds.length, cmds.length);
       for (const k of part) { pending.delete(k); lastSet.delete(k); }
       mDirty = true; markUp();
     }
@@ -142,7 +168,7 @@ async function completeCopy() {
   if (complete || dbDown) return;
   const call = async (cmds) => {
     const r = await realFetch(URL0 + '/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(cmds) });
-    const t = await r.text(); meter.calls++; meter.up += 200; meter.down += t.length; meter.today += t.length;
+    const t = await r.text(); meter.calls++; meter.up += 200; meter.down += t.length; meter.today += t.length; countUsage(t.length + 200, cmds.length);
     const j = JSON.parse(t); if (!r.ok || !Array.isArray(j)) throw new Error('database ' + r.status); return j.map((x) => { if (x && x.error) throw new Error(x.error); return x.result; });
   };
   try {
@@ -203,9 +229,9 @@ if (URL0) {
       else if (writes.length === cmds.length) { for (const c of writes) for (const k of (String(c[0]).toUpperCase() === 'DEL' ? c.slice(1) : [c[1]])) pending.add(String(k)); mDirty = true; return single ? ok(op === 'DEL' ? 1 : 'OK') : okPipe(cmds.map(() => 'OK')); }
     }
     const d = new Date().toISOString().slice(0, 10); if (d !== meter.day) { meter.day = d; meter.today = 0; }
-    meter.calls++; meter.up += body.length; meter.today += body.length;
+    meter.calls++; meter.up += body.length; meter.today += body.length; countUsage(body.length, Math.max(1, cmds.length));
     let r, text = '', j = null, netErr = null;
-    try { r = await realFetch(url, opts); text = await r.text(); meter.down += text.length; meter.today += text.length; try { j = JSON.parse(text); } catch (e) {} } catch (e) { netErr = e; }
+    try { r = await realFetch(url, opts); text = await r.text(); meter.down += text.length; meter.today += text.length; countUsage(text.length, 0); try { j = JSON.parse(text); } catch (e) {} } catch (e) { netErr = e; }
     const bad = netErr || !r.ok || (j && !Array.isArray(j) && j.error) || (Array.isArray(j) && j.some((x) => x && x.error));
     if (bad) {
       const why = netErr ? netErr.message : ((j && j.error) || r.status);
@@ -229,7 +255,8 @@ if (URL0) {
   };
   setTimeout(completeCopy, 45000).unref();
   setInterval(flushMirror, 30000).unref();
+  setInterval(saveUsage, 60000).unref();
   setInterval(() => { if (dbDown && pending.size) sendPending(); else if (dbDown) realFetch(URL0, { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: '["PING"]' }).then((r) => { if (r.ok) markUp(); }).catch(() => {}); }, 60000).unref();
-  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { mDirty = true; flushMirror(); } catch (e) {} });
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { mDirty = true; flushMirror(); saveUsage(); } catch (e) {} });
   process.on('exit', () => { try { if (mDirty) flushMirror(); } catch (e) {} });
 }

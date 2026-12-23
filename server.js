@@ -46,6 +46,7 @@ import { createPush } from './push.js';
 import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminMergeInfo, namesById } from './auth.js';
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { handleDbSwitch } from './dbswitch.js';
+import { kvUsage, setKvLimits } from './kvguard.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans, setBanAppealFn } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
@@ -309,6 +310,24 @@ async function syncStaffToModHQ() {
   } catch (e) {}
 }
 setTimeout(syncStaffToModHQ, 10000).unref(); setInterval(syncStaffToModHQ, 5 * 60 * 1000).unref();
+// ---- database usage alert: the owner gets a phone notification at 50%, 75%, 90% and 100% of the month's allowance
+if (admin.settings && admin.settings.kvLimits) setKvLimits(admin.settings.kvLimits);
+async function checkDbUsage() {
+  try {
+    const u = kvUsage(), steps = [50, 75, 90, 100];
+    const a = admin.settings.kvAlert && admin.settings.kvAlert.month === u.month ? admin.settings.kvAlert : { month: u.month, level: 0 };
+    const hit = steps.filter((p) => u.pct >= p).pop() || 0;
+    if (hit > a.level) {
+      admin.settings.kvAlert = { month: u.month, level: hit, at: Date.now() }; try { await saveState(); } catch (e) {}
+      const body = 'Database ' + Math.round(u.pct) + '% used this month' + (u.runsOutDay && hit < 100 ? ' · at this rate it runs out around day ' + u.runsOutDay : '') + (hit >= 100 ? ' · it may stop any moment. Open Backups.' : '');
+      const staff = await listStaff();
+      for (const st of staff) { if (st.role !== 'owner') continue; const acct = await accountByName(st.username); if (acct) push.send(acct.id, 'staff', { title: hit >= 90 ? 'Database almost full' : 'Database usage', body, url: '/hub/#/admin/backup', tag: 'dbusage' }); }
+      logEvent && logEvent('coins', 'Server', 'Database usage alert: ' + Math.round(u.pct) + '%');
+      console.log('db usage alert', hit + '%');
+    }
+  } catch (e) { console.log('db usage check failed:', e.message); }
+}
+setTimeout(checkDbUsage, 60000).unref(); setInterval(checkDbUsage, 5 * 60 * 1000).unref();
 async function staffAlert(o) {
   try {
     if (o.channel && o.text) modHQPost(o.channel, o.text);
@@ -1329,6 +1348,17 @@ async function handleStaff(req, res) {
     const capGb = Number(process.env.TRAFFIC_CAP_GB) || 5;
     const top = [...bootPaths.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([path, bytes]) => ({ path, bytes }));
     return sendJson(res, 200, { ok: true, month: m, bytes: mo.bytes, cats: mo.cats, days: mo.days, capBytes: capGb * 1024 ** 3, months: Object.keys(stats.traffic.months).sort().map((k) => ({ month: k, bytes: stats.traffic.months[k].bytes })), top, since: TRAFFIC_SINCE, openSockets: wsOpen.size });
+  }
+  if (action === 'db.usage') {
+    if (!trueOwner) return sendJson(res, 403, { error: 'owner only', message: 'Only the owner sees database usage.' });
+    return sendJson(res, 200, { ok: true, usage: kvUsage(), alert: admin.settings.kvAlert || null });
+  }
+  if (action === 'db.limits') {
+    if (!trueOwner) return sendJson(res, 403, { error: 'owner only', message: 'Only the owner changes database limits.' });
+    const gb = +body.gb, cmds = +body.cmds;
+    if (!(gb > 0 && gb <= 100000) || !(cmds > 0 && cmds <= 1e10)) return sendJson(res, 400, { error: 'bad', message: 'Give the monthly limits as numbers.' });
+    admin.settings.kvLimits = { gb, cmds }; setKvLimits(admin.settings.kvLimits); await saveState();
+    return sendJson(res, 200, { ok: true, usage: kvUsage() });
   }
   if (action === 'account.mergeinfo') { if (!trueOwner) return sendJson(res, 403, { error: 'owner only', message: 'Only the owner can merge accounts.' }); return sendJson(res, 200, { ok: true, into: await adminMergeInfo(body.into), from: await adminMergeInfo(body.from) }); }
   if (action === 'account.merge') {

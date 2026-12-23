@@ -139,6 +139,33 @@
 
   // ---------- Backup and export ----------
   P.backup = function (host) {
+    // ---- Database usage (owner only): how much of this month's free allowance is used, and when it runs out
+    (function () {
+      var busy = K.busy, box = h('div', {}, [loading()]);
+      host.appendChild(card('Database usage', 'Your free database stops for the rest of the month when its allowance runs out (that is what happened before). This counts this month’s traffic and commands. You get a phone alert at 50%, 75%, 90% and 100%.', [box]));
+      function fmtMB(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : (b / 1048576).toFixed(0) + ' MB'; }
+      function draw(r) {
+        Hub.clear(box);
+        if (!r || !r.ok) { box.appendChild(empty(r && r.message ? r.message : 'Could not load usage.')); return; }
+        var u = r.usage, pct = Math.min(100, u.pct), col = pct >= 90 ? '#ff4d61' : pct >= 75 ? '#ffb02e' : '#2fc47a';
+        var bar = h('div', { style: 'height:14px;border-radius:999px;background:rgba(127,127,127,.18);overflow:hidden;margin:6px 0 10px' }, [h('div', { style: 'height:100%;width:' + pct + '%;background:' + col + ';border-radius:999px' })]);
+        var big = h('div', { style: 'display:flex;align-items:baseline;gap:10px;flex-wrap:wrap' }, [h('b', { style: 'font-size:28px;color:' + col }, Math.round(u.pct) + '%'), h('span', { class: 'ss' }, 'of this month (' + u.month + ')')]);
+        var lines = h('div', { class: 'ss', style: 'line-height:1.7' }, [
+          h('div', {}, 'Traffic: ' + fmtMB(u.bytes) + ' of ' + u.limitGB + ' GB (' + u.bytesPct + '%)'),
+          h('div', {}, 'Commands: ' + u.cmds.toLocaleString() + ' of ' + u.limitCmds.toLocaleString() + ' (' + u.cmdsPct + '%)'),
+          h('div', { style: 'color:' + (u.runsOutDay ? '#ff8b98' : 'inherit') }, u.runsOutDay ? 'At this rate it runs out around day ' + u.runsOutDay + ' of ' + u.daysInMonth + '.' : 'At this rate it lasts the whole month (about ' + u.projectedPct + '% by the end).'),
+        ]);
+        // last 14 days
+        var days = u.days.slice(-14), mx = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.mb; })));
+        var chart = h('div', { style: 'display:flex;align-items:flex-end;gap:4px;height:70px;margin-top:12px' }, days.map(function (d) { return h('div', { title: d.d + ': ' + d.mb + ' MB, ' + d.cmds + ' commands', style: 'flex:1;min-width:6px;background:' + col + ';opacity:.75;border-radius:4px 4px 0 0;height:' + Math.max(3, d.mb / mx * 100) + '%' }); }));
+        var gb = inp('GB per month'), cm = inp('Commands per month'); gb.value = u.limitGB; cm.value = u.limitCmds;
+        var save = btn('Save limits', function () { busy(save, post({ action: 'db.limits', gb: +gb.value, cmds: +cm.value }).then(function (x) { if (x && x.ok) { Hub.toast('Saved'); draw({ ok: true, usage: x.usage }); } else toastErr(x); })); }, { ghost: true });
+        box.appendChild(big); box.appendChild(bar); box.appendChild(lines); if (days.length) box.appendChild(chart);
+        box.appendChild(h('div', { class: 'ss', style: 'margin-top:12px' }, 'Your plan’s limits (Upstash shows them on the database page). Counting is close to Upstash’s own, not exact.'));
+        box.appendChild(h('div', { class: 'adm-row wrap' }, [field('Traffic limit (GB)', gb), field('Command limit', cm), save]));
+      }
+      post({ action: 'db.usage' }).then(draw);
+    })();
     // ---- Full backup: every account, Scroll, item, outfit, gim, map, picture, message and setting
     var fullFile = h('input', { type: 'file', accept: '.gz,.json,.rdb,application/gzip,application/json,application/octet-stream', hidden: true }), fmsg = h('div', { class: 'ss', style: 'margin-top:8px' });
     function bb(label, fn, o) { var b = btn(label, function () { fn(b); }, o); return b; }
