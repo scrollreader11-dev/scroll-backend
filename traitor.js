@@ -98,7 +98,8 @@ function kill(r, k, v, now) {
   const b = { id: r.tr.bseq++, v: v.id, x: v.x, y: v.y, team: v.team, at: now };
   r.tr.bodies.set(b.id, b);
   r.ev(['die', v.id, 'traitor', 0, 1, Math.round(v.x), Math.round(v.y)]);
-  r.ev(['tkill', k.id, v.id]);
+  // only the killer and the victim learn who did it (the room just sees a body)
+  for (const x of [k, v]) if (x.conn) A.send(x.conn, { t: 'trkill', k: k.id, v: v.id });
   // bots that saw it remember who did it
   for (const o of r.ents.values()) {
     if (!o.bot || o === k || o === v || o.dead || o.trole === 't') continue;
@@ -197,8 +198,8 @@ export function onMsg(r, e, m, now) {
   if (t === 'trvent') {
     if (!canAct(r, e) || e.trole !== 't') return true;
     const vs = r.map.trVents;
-    if (m.op === 'in' && e.vent < 0) { const v = vs.find((q) => dist(q, e) < VENT_R); if (v) { e.vent = v.id; e.x = v.x; e.y = v.y; e.tdo = null; r.ev(['tvent', e.id, 1, v.id]); sendMe(r, e); } }
-    else if (m.op === 'out' && e.vent >= 0) { const v = vs[e.vent]; e.vent = -1; r.ev(['tvent', e.id, 0, v.id]); if (e.conn) A.send(e.conn, { t: 'pos', x: Math.round(e.x), y: Math.round(e.y) }); sendMe(r, e); }
+    if (m.op === 'in' && e.vent < 0) { const v = vs.find((q) => dist(q, e) < VENT_R); if (v) { e.vent = v.id; e.x = v.x; e.y = v.y; e.tdo = null; r.ev(['tvent', 0, 1, v.id]); sendMe(r, e); } }
+    else if (m.op === 'out' && e.vent >= 0) { const v = vs[e.vent]; e.vent = -1; r.ev(['tvent', 0, 0, v.id]); if (e.conn) A.send(e.conn, { t: 'pos', x: Math.round(e.x), y: Math.round(e.y) }); sendMe(r, e); }
     else if (m.op === 'go' && e.vent >= 0) { const cur = vs[e.vent], to = vs[m.to | 0]; if (to && to.g === cur.g && to !== cur) { e.vent = to.id; e.x = to.x; e.y = to.y; if (e.conn) A.send(e.conn, { t: 'pos', x: Math.round(e.x), y: Math.round(e.y) }); sendMe(r, e); } }
     return true;
   }
@@ -395,7 +396,7 @@ function traitorBot(r, e, now) {
     if (now >= (ai.ventAt || 0)) {
       const vs = m.trVents, cur = vs[e.vent];
       if (!ai.hopped) { const opts = vs.filter((q) => q.g === cur.g && q !== cur); const to = pick(opts); e.vent = to.id; e.x = to.x; e.y = to.y; ai.hopped = true; ai.ventAt = now + 900; }
-      else { e.vent = -1; r.ev(['tvent', e.id, 0, cur.id]); ai.hopped = false; ai.path = null; ai.trGoal = null; }
+      else { e.vent = -1; r.ev(['tvent', 0, 0, cur.id]); ai.hopped = false; ai.path = null; ai.trGoal = null; }
     }
     return;
   }
@@ -429,7 +430,7 @@ function traitorBot(r, e, now) {
   }
   if (ai.ventGo) {
     const v = ai.ventGo;
-    if (dist(v, e) < VENT_R - 6) { ai.ventGo = null; e.vent = v.id; e.x = v.x; e.y = v.y; ai.ventAt = now + 1200; ai.hopped = false; r.ev(['tvent', e.id, 1, v.id]); return; }
+    if (dist(v, e) < VENT_R - 6) { ai.ventGo = null; e.vent = v.id; e.x = v.x; e.y = v.y; ai.ventAt = now + 1200; ai.hopped = false; r.ev(['tvent', 0, 1, v.id]); return; }
     A.moveToward(r, e, v.x, v.y, A.DT, 1); return;
   }
   // otherwise act like crew: walk between stations and "do tasks"

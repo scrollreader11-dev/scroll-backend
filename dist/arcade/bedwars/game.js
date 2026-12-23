@@ -130,7 +130,7 @@
     if (t === 'pong') { var r = Date.now() - m.c; rtt = r; if (r <= bestRtt * 1.3 || !offset) { bestRtt = Math.min(bestRtt, r); offset = m.n + r / 2 - Date.now(); } return; }
     if (t === 'me') return onMe(m);
     if ((t === 'rgme' || t === 'rgmsg' || t === 'rgout' || t === 'kb') && S.game === 'royale' && RG.msg(m)) return;
-    if ((t === 'trme' || t === 'trs' || t === 'trsay') && window.TR && TR.msg(m)) return;
+    if ((t === 'trme' || t === 'trs' || t === 'trsay' || t === 'trkill') && window.TR && TR.msg(m)) return;
     if (t === 'kb') { if (P && !P.dead) { P.vx += m.vx; P.vy += m.vy; } return; }
     if (t === 'pos') { if (P) { P.x = m.x; P.y = m.y; if (m.spawn) { P.dead = false; P.falling = 0; P.vx = P.vy = 0; } } return; }
     if (t === 'slow') { S.slowUntil = now() + m.ms; toast('You triggered a trap!', 2200); return; }
@@ -1317,7 +1317,7 @@
     var dt = Math.min(0.05, (tn - lastT) / 1000); lastT = tn;
     var t = (tn - T0) / 1000;
     try { update(dt, t); render(dt, t); } catch (err) { console.error(err); }
-    if (S.screen === 'end') drawPodium(t, dt);
+    if (S.screen === 'end' && S.game !== 'traitor') drawPodium(t, dt);
     requestAnimationFrame(frame);
   }
   function render(dt, t) {
