@@ -193,7 +193,7 @@ function roomInfo(r, c) {
     startIn: r.startAt ? Math.max(0, r.startAt - Date.now()) : 0, per: per(r), teams: nTeams(r), cap: capOf(r), you: c ? c.cid : '',
     mapId: r.mapId || '', mapName: r.mapId && r.mapId !== 'default' && GMS.getMap(r.mapId) ? GMS.getMap(r.mapId).name : '', maps: r.kind === 'private' ? GMS.publishedMaps(r.game) : null,
     members: r.members.map((m) => ({ cid: m.cid, pid: m.conn ? m.conn.pid : 0, nick: m.nick, team: m.team, look: m.look })),
-    bots: !r.noBots, slots: lobbySlots(r), autoMode: r.game === 'bw' ? autoModeName(lobbyAutoPer(r)) : '',
+    bots: !r.noBots, trCfg: r.game === 'traitor' ? (r.trCfg || MINI.trCfg({}, null)) : null, slots: lobbySlots(r), autoMode: r.game === 'bw' ? autoModeName(lobbyAutoPer(r)) : '',
   };
 }
 function pushRoom(r) { for (const m of r.members) if (m.conn) send(m.conn, roomInfo(r, m.conn)); }
@@ -1423,6 +1423,7 @@ function onMsg(c, m, now) {
       if (r.game === 'bw' && BW.MODES[m.mode]) { r.mode = m.mode; for (const t2 of [0, 1, 2, 3]) { const mm = r.members.filter((x) => x.team === t2); while (mm.length > per(r)) { const x = mm.pop(); x.team = bestTeam(r); } } }
       if (SK[m.diff]) r.diff = m.diff;
       if (typeof m.bots === 'boolean') r.noBots = !m.bots;
+      if (r.game === 'traitor' && m.tr && typeof m.tr === 'object') r.trCfg = MINI.trCfg(m.tr, r.trCfg);
       if (m.map != null) { const id = String(m.map); if (id === '' || id === 'default') r.mapId = id || null; else { const cm = GMS.getMap(id); if (cm && cm.ok && cm.game === r.game) r.mapId = id; } }
       pushRoom(r);
     } else if (t === 'start' && r.kind === 'private' && r.host === c.cid) { r.startAt = now + 3000; pushRoom(r); }

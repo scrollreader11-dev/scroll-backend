@@ -138,7 +138,7 @@
   .hbtns a.hbtn{text-decoration:none}
   .hhint{left:calc(50% + 140px);bottom:12px;transform:translateX(-50%);display:flex;gap:12px;flex-wrap:wrap;justify-content:center;background:rgba(22,17,56,.82);border:3px solid var(--line);border-radius:14px;padding:6px 14px;font-size:13px;color:#d8d3ff;pointer-events:none!important}
   body.touch .hhint{display:none}
-  .wpanel{left:12px;top:12px;width:min(300px,calc(100vw - 24px));background:rgba(22,17,56,.9);border:3px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 5px 0 rgba(0,0,0,.35)}
+  .wpanel{left:12px;top:12px;width:min(300px,calc(100vw - 24px));max-height:calc(100vh - 100px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:rgba(22,17,56,.9);border:3px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 5px 0 rgba(0,0,0,.35)}
   .wtop{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px;gap:8px}
   .wpl{font-size:12px;color:var(--mut);white-space:nowrap}
   .wcount{font-size:18px;font-weight:700;margin:6px 0 8px} .wcount b{color:var(--gold);font-size:24px}
@@ -863,14 +863,14 @@ body.potg #cv { cursor: pointer; }
 <script src="/music.js?v=4"></script>
 <script src="/arcade/bedwars/royale.js?v=8"></script>
 <script src="/arcade/bedwars/racemp.js?v=1"></script>
-<script src="/arcade/bedwars/traitor.js?v=5"></script>
+<script src="/arcade/bedwars/traitor.js?v=6"></script>
 <script src="/casino/pets.js?v=3"></script>
 <script src="/arcade/bedwars/introlaunch.js?v=1"></script>
 <script src="/arcade/bedwars/boss.js?v=5"></script>
 <script src="/arcade/bedwars/bosses.js?v=3"></script>
 <script src="/arcade/bedwars/bossart.js?v=2"></script>
 <script src="/arcade/bedwars/bossweapons.js?v=2"></script>
-<script src="/arcade/bedwars/game.js?v=67"></script>
+<script src="/arcade/bedwars/game.js?v=69"></script>
 <script>
   // Safety net: if the game code failed to load, don't sit on the loading screen forever.
   setTimeout(function () {

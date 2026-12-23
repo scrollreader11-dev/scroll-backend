@@ -27,6 +27,14 @@
   function station(id) { return st && st.map.trSt[id]; }
   function roomName(k) { var r = MG.TR_ROOMS.filter(function (q) { return q.k === k; })[0]; return r ? r.n : ''; }
   function isTraitor() { return st && st.me && st.me.role === 't'; }
+  function sub() { return (st && st.me && st.me.role === 'c' && st.me.sub) || ''; }
+  function canVent() { return isTraitor() || sub() === 'engineer'; }
+  var SUBS = {
+    engineer: { n: 'ENGINEER', c: '#ffb347', glow: 'rgba(255,179,71,.55)', bg: 'rgba(130,70,10,.6)', ic: 'vent', tip: 'You are crew, and you can use the vents (E) to get around fast. Do your tasks and find the traitor.' },
+    sheriff: { n: 'SHERIFF', c: '#ffd166', glow: 'rgba(255,209,102,.55)', bg: 'rgba(120,90,10,.6)', ic: 'shoot', tip: 'You can shoot (Q). Hit a traitor and they’re out. Hit a crewmate and you die instead.' },
+    scientist: { n: 'SCIENTIST', c: '#5ef0c8', glow: 'rgba(94,240,200,.55)', bg: 'rgba(10,100,80,.6)', ic: 'vit', tip: 'Check vitals (F) from anywhere to see who is alive, dead or ejected.' }
+  };
+  var SHOOT_R = 2.4 * T;
   function phase() { return st && st.pub ? st.pub.phase : 'play'; }
   var NEAR = 1.5 * T, KILL_R = 1.9 * T, REPORT_R = 2.6 * T, TABLE_R = 3.6 * T, VENT_R = 1.4 * T;
 
@@ -73,7 +81,13 @@
       if (m.phase === 'play' && prev && prev.phase !== 'play') { hideMeeting(); st.eject = null; }
       renderHud(true); return true;
     }
-    if (m.t === 'trkill') { if (m.v === S.myId) killScene(m.k, m.v); else if (m.k === S.myId) { SFX.kill(); flash(); X.shake(8); } return true; }
+    if (m.t === 'trvit') { st.vit = { list: m.list, at: snow() }; showVitals(); return true; }
+    if (m.t === 'trkill') {
+      if (m.shot === 2) { SFX.kill(); flash(); X.shake(10); showSplash('WRONG TARGET', 'That was a crewmate. A sheriff who shoots the crew pays for it.', '#ff4057', 3600); return true; }
+      if (m.shot === 1 && m.k === S.myId) { SFX.kill(); flash(); X.shake(8); showSplash('TRAITOR DOWN', esc(nick(m.v)) + ' was a traitor. Good shot.', '#ffd166', 3200); return true; }
+      if (m.shot === 1 && m.v === S.myId) { SFX.kill(); flash(); X.shake(10); showSplash('SHOT BY THE SHERIFF', 'You were caught. Haunt the ship as a ghost.', '#ffd166', 3600); return true; }
+      if (m.v === S.myId) killScene(m.k, m.v); else if (m.k === S.myId) { SFX.kill(); flash(); X.shake(8); } return true;
+    }
     if (m.t === 'trsay') { st.say.push({ id: m.id, nick: m.nick, text: m.text, ghost: !!m.ghost }); if (st.say.length > 80) st.say.shift(); renderChat(); if (!m.ghost && phase() === 'play' && amDead()) X.toast(m.nick + ': ' + m.text, 2500); if (m.ghost && !st.meetOpen) X.toast('👻 ' + m.nick + ': ' + m.text, 3000); return true; }
     return false;
   };
@@ -467,7 +481,7 @@
     if (st.me && st.me.vent >= 0) return null;
     if (sb && sb.k === 'lights' && dist(p, m.trFix.lights) < NEAR) return { kind: 'fix', x: m.trFix.lights.x, y: m.trFix.lights.y, label: 'Fix lights' };
     if (sb && sb.k === 'reactor') for (var k = 0; k < 2; k++) if (dist(p, m.trFix.reactor[k]) < NEAR) return { kind: 'reactor', p: k, x: m.trFix.reactor[k].x, y: m.trFix.reactor[k].y, label: 'Hold the reactor' };
-    if (isTraitor()) { for (var i = 0; i < m.trVents.length; i++) if (dist(p, m.trVents[i]) < VENT_R) return { kind: 'vent', v: m.trVents[i], x: m.trVents[i].x, y: m.trVents[i].y, label: 'Vent' }; }
+    if (canVent()) { for (var i = 0; i < m.trVents.length; i++) if (dist(p, m.trVents[i]) < VENT_R) return { kind: 'vent', v: m.trVents[i], x: m.trVents[i].x, y: m.trVents[i].y, label: 'Vent' }; }
     var best = null, bd = NEAR;
     if (st.me) st.me.tasks.forEach(function (id) { var q = m.trSt[id]; if (st.me.done.indexOf(id) >= 0) return; var d = dist(q, p); if (d < bd) { bd = d; best = q; } });
     if (best) return { kind: 'task', q: best, x: best.x, y: best.y, label: best.name };
@@ -496,6 +510,56 @@
     var left = st.me.killAt - snow(); if (left > 0) { X.toast('Kill ready in ' + Math.ceil(left / 1000) + 's', 1100); return; }
     var e = killTarget(); if (e) X.send({ t: 'trkill', id: e.id });
   }
+  function shootTarget() {
+    if (sub() !== 'sheriff' || (st.me && st.me.vent >= 0)) return null;
+    var p = myPos(), best = null, bd = SHOOT_R;
+    S.ents.forEach(function (e) { if (e.id === S.myId || e.dead || e.elim || e.trVent) return; var d = dist(e, p); if (d < bd && canSee(e)) { bd = d; best = e; } });
+    return best;
+  }
+  function doShoot() {
+    if (sub() !== 'sheriff' || amDead() || phase() !== 'play') return;
+    var left = (st.me.shootAt || 0) - snow(); if (left > 0) { X.toast('Your gun is ready in ' + Math.ceil(left / 1000) + 's', 1100); return; }
+    var e = shootTarget(); if (!e) { X.toast('Get closer to someone to shoot.', 1200); return; }
+    X.send({ t: 'trshoot', id: e.id });
+  }
+  function doVitals() {
+    if (sub() !== 'scientist' || amDead() || phase() !== 'play') return;
+    if (st.vitOpen) { closeVitals(); return; }
+    var left = (st.me.vitAt || 0) - snow();
+    if (left > 0 && st.vit) { showVitals(); return; }
+    if (left > 0) { X.toast('Vitals recharge in ' + Math.ceil(left / 1000) + 's', 1100); return; }
+    X.send({ t: 'trvitals' });
+  }
+  function closeVitals() { if (!st) return; st.vitOpen = false; var v = $('trVit'); if (v) v.classList.add('hidden'); }
+  function showVitals() {
+    if (!st || !st.vit) return;
+    var el = $('trVit');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'trVit'; el.className = 'hidden'; document.getElementById('trUi').appendChild(el);
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-x]')) closeVitals(); else if (e.target.closest('[data-r]')) doVitals2(); });
+      var cs = document.createElement('style');
+      cs.textContent = '#trVit{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(2,6,14,.62);backdrop-filter:blur(3px)}#trVit.hidden{display:none}' +
+        '#trVit .vw{width:min(560px,92vw);max-height:84vh;overflow:auto;padding:18px 18px 14px;border-radius:20px;background:linear-gradient(180deg,#0d2a2a,#071618);border:3px solid #2ea98a;box-shadow:0 0 0 4px #04100f,0 18px 50px rgba(0,0,0,.6);font-family:Inter,system-ui,sans-serif;color:#dffcf3}' +
+        '#trVit h3{margin:0 0 2px;font:800 22px Fredoka,Inter,sans-serif;letter-spacing:.06em;color:#5ef0c8;display:flex;justify-content:space-between;align-items:center}#trVit h3 button{border:0;background:#123d38;color:#bff;border-radius:10px;width:34px;height:34px;font-size:18px;cursor:pointer}' +
+        '#trVit .sub{font-size:12px;opacity:.7;margin-bottom:12px}#trVit .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}' +
+        '#trVit .p{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:12px;background:#0a201f;border:2px solid #15403a;font-weight:700;font-size:13px}#trVit .p .pf{flex:none}#trVit .p .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+        '#trVit .p small{display:block;font-size:10px;letter-spacing:.08em;font-weight:800}#trVit .p.ok small{color:#5ef0c8}#trVit .p.dead{background:#2a0c10;border-color:#5a1820}#trVit .p.dead small{color:#ff5c6c}#trVit .p.dead .pf{filter:grayscale(1) brightness(.6)}#trVit .p.out{opacity:.55}#trVit .p.out small{color:#9aa7c0}' +
+        '#trVit .ecg{height:34px;margin:0 0 10px;background:linear-gradient(90deg,transparent,rgba(94,240,200,.08),transparent)}#trVit .ecg path{stroke:#5ef0c8;stroke-width:2;fill:none;stroke-dasharray:600;animation:trEcg 1.6s linear infinite}@keyframes trEcg{from{stroke-dashoffset:600}to{stroke-dashoffset:0}}' +
+        '#trVit .ft{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;opacity:.85}#trVit .ft button{border:0;border-radius:10px;padding:8px 14px;font-weight:800;background:#2ea98a;color:#032;cursor:pointer}#trVit .ft button[disabled]{opacity:.45;cursor:default}';
+      document.head.appendChild(cs);
+    }
+    var by = {}; st.vit.list.forEach(function (q) { by[q[0]] = q[1]; });
+    var rows = []; S.ents.forEach(function (e) { rows.push(e); });
+    rows.sort(function (a, b) { return (by[a.id] || 0) - (by[b.id] || 0) || String(a.nick).localeCompare(String(b.nick)); });
+    var cards = rows.map(function (e) { var k = by[e.id] || 0, c = k === 1 ? 'dead' : k === 2 ? 'out' : 'ok'; return '<div class="p ' + c + '">' + face(e, 34) + '<span class="nm">' + esc(e.nick) + '<small>' + (k === 1 ? 'DEAD' : k === 2 ? 'EJECTED' : 'OK') + '</small></span></div>'; }).join('');
+    var ago = Math.max(0, Math.round((snow() - st.vit.at) / 1000));
+    var left = Math.max(0, Math.ceil(((st.me.vitAt || 0) - snow()) / 1000));
+    el.innerHTML = '<div class="vw"><h3>VITALS<button data-x="1" aria-label="Close">✕</button></h3><div class="sub">Reading from ' + (ago < 2 ? 'just now' : ago + 's ago') + '. Nobody else can see this screen.</div>' +
+      '<svg class="ecg" viewBox="0 0 600 34" preserveAspectRatio="none"><path d="M0 17h120l10-12 12 26 10-14h140l10-12 12 26 10-14h276"/></svg><div class="g">' + cards + '</div>' +
+      '<div class="ft"><span>' + rows.filter(function (e) { return !by[e.id]; }).length + ' of ' + rows.length + ' alive</span><button data-r="1"' + (left ? ' disabled' : '') + '>' + (left ? 'Recharging ' + left + 's' : 'Refresh') + '</button></div></div>';
+    el.classList.remove('hidden'); st.vitOpen = true;
+  }
+  function doVitals2() { if (st && st.me && (st.me.vitAt || 0) <= snow()) X.send({ t: 'trvitals' }); }
   function doSabo(k) {
     if (!isTraitor() || amDead() || phase() !== 'play') return;
     var left = (st.pub ? st.pub.saboCdAt : 0) - snow();
@@ -508,13 +572,13 @@
   TR.locked = function () { return !!(st && (st.task || st.fixOpen || phase() !== 'play' || (st.me && st.me.vent >= 0) || (st.meetOpen))); };
   TR.key = function (k) {
     if (!st) return false;
-    if (k === 'escape') { if (st.task || st.fixOpen) { closeTask(); return true; } if (st.saboMenu) { toggleSaboMenu(false); return true; } if (st.mapOpen) { toggleMap(false); return true; } return false; }
+    if (k === 'escape') { if (st.vitOpen) { closeVitals(); return true; } if (st.task || st.fixOpen) { closeTask(); return true; } if (st.saboMenu) { toggleSaboMenu(false); return true; } if (st.mapOpen) { toggleMap(false); return true; } return false; }
     if (st.meetOpen) return k !== 'enter';
     if (st.task || st.fixOpen) return true;
     if (k === 'e' || k === ' ') { doUse(); return true; }
     if (k === 'r') { doReport(); return true; }
-    if (k === 'q') { doKill(); return true; }
-    if (k === 'f') { if (isTraitor()) toggleSaboMenu(); return true; }
+    if (k === 'q') { if (sub() === 'sheriff') doShoot(); else doKill(); return true; }
+    if (k === 'f') { if (isTraitor()) toggleSaboMenu(); else if (sub() === 'scientist') doVitals(); return true; }
     if (k === 'm' || k === 'tab') { toggleMap(); return true; }
     if (st.me && st.me.vent >= 0 && (k === 'a' || k === 'd' || k === 'arrowleft' || k === 'arrowright')) { ventHop(k === 'a' || k === 'arrowleft' ? -1 : 1); return true; }
     return false;
@@ -525,7 +589,7 @@
     var group = vs.filter(function (q) { return q.g === cur.g; }), i = group.indexOf(cur);
     var to = group[(i + dir + group.length) % group.length]; X.send({ t: 'trvent', op: 'go', to: to.id }); SFX.vent();
   }
-  TR.touch = function (btn) { if (btn === 'atk') { if (isTraitor() && killTarget()) doKill(); else doUse(); } else if (btn === 'use') doUse(); return true; };
+  TR.touch = function (btn) { if (btn === 'atk') { if (isTraitor() && killTarget()) doKill(); else if (sub() === 'sheriff' && shootTarget()) doShoot(); else doUse(); } else if (btn === 'use') doUse(); return true; };
   // moving away from the reactor panel lets go of it
   TR.update = function () {
     if (!st || S.game !== 'traitor') return;
@@ -674,7 +738,7 @@
     $('trSab').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) doSabo(b.dataset.k); });
     $('trActs').addEventListener('click', function (e) {
       var b = e.target.closest('.trbtn'); if (!b || b.classList.contains('off')) return;
-      var a = b.dataset.a; if (a === 'use') doUse(); else if (a === 'rep') doReport(); else if (a === 'kill') doKill(); else if (a === 'sab') toggleSaboMenu(); else if (a === 'map') toggleMap();
+      var a = b.dataset.a; if (a === 'use') doUse(); else if (a === 'rep') doReport(); else if (a === 'kill') doKill(); else if (a === 'shoot') doShoot(); else if (a === 'vit') doVitals(); else if (a === 'sab') toggleSaboMenu(); else if (a === 'map') toggleMap();
     });
     $('trActs').addEventListener('pointerup', function () { TR.keyUp('e'); });
     $('trVent').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'out') { X.send({ t: 'trvent', op: 'out' }); SFX.vent(); } else ventHop(+b.dataset.d); });
@@ -682,6 +746,8 @@
   }
   function body_hide() { return 'body.g-traitor #hpRow,body.g-traitor #hotbar,body.g-traitor #mini,body.g-traitor #timerP,body.g-traitor #heldName,body.g-traitor #resP,body.g-traitor #teamsP,body.g-traitor #tAtk,body.g-traitor #tPlace,body.g-traitor #tUse,body.g-traitor #armorChip,body.g-traitor #prompt,body.g-traitor #hubMapCv,body.g-traitor #intro,body.g-traitor #mgTop,body.g-traitor #feed,body.g-traitor #crosshair{display:none!important}'; }
   var ICON = {
+    shoot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>',
+    vit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2-5 4 10 2-5h8"/></svg>',
     use: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 10V8a2 2 0 0 1 4 0v4"/><path d="M17 11a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3l-2.5-4a2 2 0 0 1 3.4-2L9 14"/></svg>',
     rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 6a8 8 0 0 1 0 12"/></svg>',
     kill: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/></svg>',
@@ -706,15 +772,17 @@
     var pct = pub.total ? Math.round(pub.done / pub.total * 100) : 0;
     $('trFill').style.width = pct + '%'; $('trPct').textContent = pct + '%';
     var dead = amDead(), trait = isTraitor();
-    var role = $('trRole'), rk = dead ? 'g' : trait ? 't' : 'c';
+    var role = $('trRole'), sbr = !dead && !trait ? SUBS[sub()] : null, rk = dead ? 'g' : trait ? 't' : sbr ? sub() : 'c';
     var alv = 0, tot = 0; S.ents.forEach(function (e) { tot++; if (!e.dead && !e.elim) alv++; });
     var rkey = rk + alv + '/' + tot;
+    if (role.dataset.k !== rkey && sbr) { role.dataset.k = rkey; role.innerHTML = '<span class="ic" style="background:' + sbr.bg.replace('.6)', '.25)') + ';color:' + sbr.c + '">' + ICON[sbr.ic] + '</span>' + sbr.n + '<small>' + alv + '/' + tot + ' aboard</small>'; role.style.color = sbr.c; }
     if (role.dataset.k !== rkey) { role.dataset.k = rkey; role.innerHTML = '<span class="ic" style="background:' + (dead ? '#26324a' : trait ? 'rgba(255,64,87,.2);color:#ff8b98' : 'rgba(70,182,255,.2);color:#8fd2ff') + '">' + ICON[dead ? 'ghost' : trait ? 'kill' : 'shield'] + '</span>' + (dead ? 'GHOST' : trait ? 'TRAITOR' : 'CREW') + '<small>' + alv + '/' + tot + ' aboard</small>'; role.style.color = dead ? '#c8d2ea' : trait ? '#ff8b98' : '#8fd2ff'; }
     var html = '';
     if (mine) mine.tasks.forEach(function (id) { var q = station(id); if (!q) return; var d = mine.done.indexOf(id) >= 0; html += '<div class="r' + (d ? ' d' : '') + '"><span class="ck"></span><span class="nt">' + esc(q.name) + '</span><span class="rm">' + esc(roomName(q.room).toUpperCase()) + '</span></div>'; });
     var note = '', bad = false;
     if (trait && !dead) { note = (mine && mine.mates && mine.mates.length ? 'Your partner: ' + mine.mates.map(nameH).join(', ') + '. ' : '') + 'These tasks are fake: stand at them to blend in.'; bad = true; }
     else if (dead) note = 'You are a ghost. Your chat only reaches other ghosts.';
+    else if (SUBS[sub()]) note = SUBS[sub()].tip;
     else note = 'Finish all tasks, or vote out every traitor.';
     var key = html + note;
     if (key !== lastList) { lastList = key; $('trList').innerHTML = html; var nt = $('trNote'); nt.innerHTML = note; nt.className = 'note' + (bad ? ' bad' : ''); }
@@ -734,11 +802,14 @@
       acts += ab('use', lab, u ? 'hot' : '', !u && !inVent, '', 'E', 1, ic);
       acts += ab('rep', 'Report', '', !nearestBody(), '', 'R');
       if (trait) {
-        var cdTot = (MG.GAMES.traitor.killCd || 24) * 1000, kl = mine ? Math.max(0, mine.killAt - snow()) : 0;
+        var cdTot = ((pub.cfg && pub.cfg.killCd) || MG.GAMES.traitor.killCd || 24) * 1000, kl = mine ? Math.max(0, mine.killAt - snow()) : 0;
         acts += ab('kill', 'Kill', '', kl > 0 || !killTarget(), kl > 0 ? Math.ceil(kl / 1000) : '', 'Q', kl > 0 ? 1 - Math.min(1, kl / cdTot) : 1);
         var sl = pub.saboCdAt ? Math.max(0, pub.saboCdAt - snow()) : 0;
         acts += ab('sab', 'Sabotage', '', !!sb || sl > 0, !sb && sl > 0 ? Math.ceil(sl / 1000) : '', 'F', sl > 0 ? 1 - Math.min(1, sl / 32000) : 1);
       }
+      var sb2 = sub(), cdT = ((pub.cfg && pub.cfg.killCd) || 24) * 1000;
+      if (sb2 === 'sheriff') { var shl = Math.max(0, (mine.shootAt || 0) - snow()); acts += ab('shoot', 'Shoot', '', shl > 0 || !shootTarget(), shl > 0 ? Math.ceil(shl / 1000) : '', 'Q', shl > 0 ? 1 - Math.min(1, shl / cdT) : 1); }
+      if (sb2 === 'scientist') { var vl = Math.max(0, (mine.vitAt || 0) - snow()); acts += ab('vit', 'Vitals', '', false, vl > 0 && !st.vit ? Math.ceil(vl / 1000) : '', 'F', vl > 0 ? 1 - Math.min(1, vl / 8000) : 1); }
       acts += ab('map', 'Map', 'sm', false, '', 'M');
     } else if (dead) acts += ab('map', 'Map', 'sm', false, '', 'M');
     if (acts !== lastActs || force) { lastActs = acts; $('trActs').innerHTML = acts; }
@@ -753,7 +824,17 @@
     S.ents.forEach(function (e) { if (!tr || e.id === S.myId || (st.me.mates || []).indexOf(e.id) >= 0) list.push(e); });
     list.sort(function (a, b) { return (a.id === S.myId ? -1 : 0) - (b.id === S.myId ? -1 : 0); });
     var n = 0; S.ents.forEach(function () { n++; });
-    var nT = n >= 12 ? 3 : n >= 7 ? 2 : 1;
+    var nT = st.pub && st.pub.cfg && st.pub.cfg.nT ? st.pub.cfg.nT : n >= 12 ? 3 : n >= 7 ? 2 : 1;
+    var sr = !tr ? SUBS[sub()] : null;
+    if (sr) {
+      el.style.setProperty('--rv', sr.bg);
+      el.innerHTML = '<div class="k">YOU ARE THE</div><div class="t" style="color:' + sr.c + ';text-shadow:0 0 40px ' + sr.glow + '">' + sr.n + '</div><div class="s">' + esc(sr.tip) + ' There ' + (nT > 1 ? 'are <b style="color:#ff8b98">' + nT + ' traitors</b>' : 'is <b style="color:#ff8b98">1 traitor</b>') + ' among you.</div>' +
+        '<div class="row">' + list.map(function (e, k) { return '<span style="display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:700;animation-delay:' + (k * 0.06) + 's">' + face(e, 74) + esc(e.nick) + '</span>'; }).join('') + '</div>';
+      el.classList.remove('hidden'); el.style.opacity = '1';
+      var left0 = Math.max(1800, S.goAt - snow() - 400);
+      clearTimeout(st.rvT); st.rvT = setTimeout(function () { el.style.opacity = '0'; setTimeout(function () { el.classList.add('hidden'); }, 600); }, Math.min(left0, 5600));
+      return;
+    }
     el.style.setProperty('--rv', tr ? 'rgba(150,15,35,.6)' : 'rgba(20,70,140,.6)');
     el.innerHTML = '<div class="k">' + (tr ? 'SHHH…' : 'YOU ARE') + '</div><div class="t" style="color:' + (tr ? '#ff4057' : '#46b6ff') + ';text-shadow:0 0 40px ' + (tr ? 'rgba(255,64,87,.6)' : 'rgba(70,182,255,.6)') + '">' + (tr ? 'TRAITOR' : 'CREW') + '</div>' +
       '<div class="s">' + (tr ? 'Kill the crew without being seen. Hide in vents, sabotage the ship, lie in meetings.' : 'There ' + (nT > 1 ? 'are <b style="color:#ff8b98">' + nT + ' traitors</b>' : 'is <b style="color:#ff8b98">1 traitor</b>') + ' among you. Do your tasks and watch everyone.') + '</div>' +
@@ -777,11 +858,11 @@
     MG.TR_ROOMS.forEach(function (q) { g.font = '800 13px Inter, system-ui, sans-serif'; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillText(q.n, (q.r[0] + q.r[2] + 1) / 2 * S2 + 1, (q.r[1] + q.r[3] + 1) / 2 * S2 + 1); g.fillStyle = '#e8eeff'; g.fillText(q.n, (q.r[0] + q.r[2] + 1) / 2 * S2, (q.r[1] + q.r[3] + 1) / 2 * S2); });
     var sb = st.pub && st.pub.sabo;
     if (sb) { (sb.k === 'lights' ? [m.trFix.lights] : m.trFix.reactor).forEach(function (q) { g.fillStyle = '#ff4057'; g.beginPath(); g.arc((q.tx + 0.5) * S2, (q.ty + 0.5) * S2, 8, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }); }
-    if (isTraitor()) m.trVents.forEach(function (v) { g.fillStyle = '#8b96b8'; g.fillRect((v.tx + 0.05) * S2, (v.ty + 0.25) * S2, S2 * 0.9, S2 * 0.5); });
+    if (canVent()) m.trVents.forEach(function (v) { g.fillStyle = '#8b96b8'; g.fillRect((v.tx + 0.05) * S2, (v.ty + 0.25) * S2, S2 * 0.9, S2 * 0.5); });
     if (st.me) st.me.tasks.forEach(function (id) { if (st.me.done.indexOf(id) >= 0) return; var q = m.trSt[id]; g.fillStyle = GOLD; g.beginPath(); g.arc((q.tx + 0.5) * S2, (q.ty + 0.5) * S2, 6, 0, 7); g.fill(); g.strokeStyle = OL; g.lineWidth = 2.5; g.stroke(); });
     g.fillStyle = '#e3263a'; g.beginPath(); g.arc(m.trTable.x / T * S2, m.trTable.y / T * S2, 5, 0, 7); g.fill();
     var p = myPos(); g.fillStyle = col(S.team); g.beginPath(); g.arc(p.x / T * S2, p.y / T * S2, 8, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
-    el.innerHTML = '<div class="mw trc"><div class="mh">SHIP MAP<span><b style="color:#ffd166">●</b> your tasks' + (sb ? ' · <b style="color:#ff4057">●</b> sabotage' : '') + (isTraitor() ? ' · ▬ vents' : '') + ' · tap to close</span></div></div>';
+    el.innerHTML = '<div class="mw trc"><div class="mh">SHIP MAP<span><b style="color:#ffd166">●</b> your tasks' + (sb ? ' · <b style="color:#ff4057">●</b> sabotage' : '') + (canVent() ? ' · ▬ vents' : '') + ' · tap to close</span></div></div>';
     el.querySelector('.mw').appendChild(cv);
   }
 
@@ -881,6 +962,45 @@
     };
   }
 
+  // ------------------------------------------------------------ private lobby: the host's settings (and a summary for everyone)
+  var CFG_DEF = { traitors: 0, killCd: 24, tasks: 5, discuss: 25, vote: 30, confirm: true, map: 'ship', engineer: false, sheriff: false, scientist: false };
+  function cfgSummary(c2) {
+    var roles = ['engineer', 'sheriff', 'scientist'].filter(function (k) { return c2[k]; }).map(function (k) { return k.charAt(0).toUpperCase() + k.slice(1); });
+    return (c2.map === 'station' ? 'Orbital Station' : 'The Ship') + ' · ' + (c2.traitors ? c2.traitors + ' traitor' + (c2.traitors > 1 ? 's' : '') : 'traitors: auto') + ' · kill every ' + c2.killCd + 's · ' + c2.tasks + ' tasks · talk ' + c2.discuss + 's, vote ' + c2.vote + 's · ejections ' + (c2.confirm ? 'show the role' : 'keep it secret') + (roles.length ? ' · roles: ' + roles.join(', ') : '');
+  }
+  TR.lobby = function (r, host) {
+    var wrap = document.getElementById('wHost'), hint = document.getElementById('wHint');
+    var box = document.getElementById('trCfgBox');
+    if (r.game !== 'traitor') { if (box) box.remove(); return; }
+    var c2 = Object.assign({}, CFG_DEF, r.trCfg || {});
+    if (hint && !host && r.kind === 'private') hint.innerHTML += '<br><b>Rules:</b> ' + esc(cfgSummary(c2));
+    if (!host) { if (box) box.remove(); return; }
+    if (!document.getElementById('trCfgCss')) {
+      var cs = document.createElement('style'); cs.id = 'trCfgCss';
+      cs.textContent = '.wpanel:has(#trCfgBox){width:min(340px,calc(100vw - 24px))}#trCfgBox .lab{text-transform:none;letter-spacing:0;line-height:1.15}#trCfgBox{display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:center;margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.25);font-size:13px;font-weight:700}' +
+        '#trCfgBox .lab small{display:block;font-weight:600;opacity:.65;font-size:11px}#trCfgBox .st{display:flex;align-items:center;gap:6px}#trCfgBox .st button{width:28px;height:28px;border-radius:8px;border:2px solid rgba(255,255,255,.15);background:#2a2458;color:#fff;font-weight:900;cursor:pointer}' +
+        '#trCfgBox .st b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}#trCfgBox .opts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}#trCfgBox .opts button{padding:5px 9px;border-radius:8px;border:2px solid rgba(255,255,255,.12);background:#2a2458;color:#fff;font-weight:800;font-size:12px;cursor:pointer}' +
+        '#trCfgBox .opts button.on{background:#ff4057;border-color:#ff8b98}#trCfgBox h4{grid-column:1/-1;margin:6px 0 0;font-size:11px;letter-spacing:.12em;opacity:.7}';
+      document.head.appendChild(cs);
+    }
+    if (!box) { box = document.createElement('div'); box.id = 'trCfgBox'; var st0 = document.getElementById('hStart'); wrap.insertBefore(box, st0); box.addEventListener('click', onCfg); }
+    var stp = function (k, label, sub, unit) { return '<span class="lab">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="st"><button data-k="' + k + '" data-d="-1">−</button><b>' + c2[k] + (unit || '') + '</b><button data-k="' + k + '" data-d="1">+</button></span>'; };
+    var opt = function (k, label, list) { return '<span class="lab">' + label + '</span><span class="opts">' + list.map(function (o) { return '<button data-k="' + k + '" data-v="' + o[0] + '" class="' + (String(c2[k]) === String(o[0]) ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</span>'; };
+    var html = '<h4>STARSHIP TRAITOR RULES</h4>' + opt('map', 'Map', [['ship', 'The Ship'], ['station', 'Orbital Station']]) + opt('traitors', 'Traitors', [[0, 'Auto'], [1, '1'], [2, '2'], [3, '3']]) +
+      stp('killCd', 'Kill cooldown', '', 's') + stp('tasks', 'Tasks each') + stp('discuss', 'Talk time', '', 's') + stp('vote', 'Voting time', '', 's') +
+      opt('confirm', 'Ejections', [['true', 'Show role'], ['false', 'Secret']]) +
+      '<h4>EXTRA ROLES (CREW)</h4>' + opt('engineer', 'Engineer <small>can use vents</small>', [['false', 'Off'], ['true', 'On']]) + opt('sheriff', 'Sheriff <small>shoots; dies if wrong</small>', [['false', 'Off'], ['true', 'On']]) + opt('scientist', 'Scientist <small>checks vitals</small>', [['false', 'Off'], ['true', 'On']]);
+    if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
+    box._cfg = c2;
+  };
+  var STEP = { killCd: [5, 10, 60], tasks: [1, 2, 10], discuss: [5, 0, 120], vote: [5, 15, 120] };
+  function onCfg(e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var box = document.getElementById('trCfgBox'), c2 = box._cfg || CFG_DEF, k = b.dataset.k, o = {};
+    if (b.dataset.d) { var s2 = STEP[k]; o[k] = Math.max(s2[1], Math.min(s2[2], c2[k] + s2[0] * +b.dataset.d)); }
+    else { var v = b.dataset.v; o[k] = v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v; }
+    X.send({ t: 'cfg', tr: o }); try { SC.sfx('click'); } catch (er) {}
+  }
   // ------------------------------------------------------------ big moments: kill, meeting call, the result
   function sceneCss() {
     if ($('trSceneCss')) return;
@@ -963,7 +1083,7 @@
   function fmt(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60); }
   function renderMeeting() {
     if (!st || !st.meetOpen || !st.pub || !st.pub.meet) return;
-    var mt = st.pub.meet, res = mt.res, sn = snow(), g = MG.GAMES.traitor;
+    var mt = st.pub.meet, res = mt.res, sn = snow(), g = st.pub.cfg || MG.GAMES.traitor;
     var tm = $('trMt'); if (!tm) return;
     var voting = sn >= mt.voteAt;
     if (st.pub.phase === 'meeting') { tm.textContent = fmt(((voting ? mt.endAt : mt.voteAt) - sn) / 1000); $('trMtL').textContent = voting ? 'VOTING ENDS IN' : 'VOTING OPENS IN'; $('trMtBar').style.width = (voting ? (mt.endAt - sn) / (g.vote * 1000) : (mt.voteAt - sn) / (g.discuss * 1000)) * 100 + '%'; $('trMtBar').style.background = voting ? '#ff4057' : '#ffd166'; }
@@ -1003,7 +1123,7 @@
       $('trMeet').classList.add('hidden'); st.meetOpen = false; clearInterval(st.meetIv);
       el.classList.remove('hidden');
       var out = res.out ? ent(res.out) : null;
-      var line = out ? esc(out.nick) + (res.was ? ' was a Traitor.' : ' was not a Traitor.') : res.tie ? 'No one was ejected. (Tie)' : 'No one was ejected. (Skipped)';
+      var line = out ? esc(out.nick) + (res.was == null ? ' was ejected.' : res.was ? ' was a Traitor.' : ' was not a Traitor.') : res.tie ? 'No one was ejected. (Tie)' : 'No one was ejected. (Skipped)';
       el.innerHTML = '<canvas id="trEjCv"></canvas><div class="t" id="trEjT"></div><div class="s" id="trEjS"></div>';
       var cv = $('trEjCv'), g = cv.getContext('2d'), w = cv.width = innerWidth, h = cv.height = innerHeight, t0 = now();
       var st2 = []; for (var i = 0; i < 180; i++) st2.push([Math.random() * w, Math.random() * h, Math.random() * 2 + 0.5]);
@@ -1016,7 +1136,7 @@
         g.fillStyle = '#fff'; st2.forEach(function (s) { s[0] -= s[2] * 3; if (s[0] < 0) s[0] += w; g.fillRect(s[0], s[1], s[2], s[2]); });
         if (out) { g.save(); g.translate(w * 1.1 - k * w * 0.28, h * 0.45); g.rotate(k * 2.2); g.scale(2.2, 2.2); try { SC.art.drawGim(g, 0, 12, out.look, { t: k, dir: 0, moving: false, scale: 1, shadow: false }); } catch (er) {} g.restore(); }
         var n = Math.min(full.length, Math.floor(k * 22)); if (n !== typed) { typed = n; $('trEjT').textContent = full.slice(0, n); }
-        if (n >= full.length) $('trEjS').textContent = res.left + (res.left === 1 ? ' Traitor remains.' : ' Traitors remain.');
+        if (n >= full.length && res.left != null) $('trEjS').textContent = res.left + (res.left === 1 ? ' Traitor remains.' : ' Traitors remain.');
         requestAnimationFrame(loop);
       };
       loop();
@@ -1029,8 +1149,10 @@
   TR.intro = function () {
     if (!st || !st.me) return ['You are', 'CREW', BLUE, 'Do your tasks and find the traitor'];
     if (isTraitor()) return ['Shhh. You are a', 'TRAITOR', RED, (st.me.mates && st.me.mates.length ? 'With ' + st.me.mates.map(nick).join(', ') + '. ' : '') + 'Kill the crew (Q) without being seen. Vents (E), sabotage (F).'];
+    if (SUBS[sub()]) return ['You are the', SUBS[sub()].n, SUBS[sub()].c, SUBS[sub()].tip];
     var n = 0; S.ents.forEach(function () { n++; });
-    return ['You are', 'CREW', BLUE, 'Do your tasks (E at the yellow consoles). ' + (n >= 12 ? '3 traitors' : n >= 7 ? '2 traitors are' : '1 traitor is') + ' among you.'];
+    var nT2 = st.pub && st.pub.cfg && st.pub.cfg.nT ? st.pub.cfg.nT : n >= 12 ? 3 : n >= 7 ? 2 : 1;
+    return ['You are', 'CREW', BLUE, 'Do your tasks (E at the yellow consoles). ' + nT2 + (nT2 > 1 ? ' traitors are' : ' traitor is') + ' among you.'];
   };
   TR.end = function (m) {
     try { TR.winScene(m); } catch (er) {}
@@ -1042,6 +1164,6 @@
   };
   TR.endTable = function (st2) {
     st2.sort(function (a, b) { return (b.role === 't' ? 100 : 0) + b.kills * 3 + b.tasks - ((a.role === 't' ? 100 : 0) + a.kills * 3 + a.tasks); });
-    return { head: '<th>Role</th><th>Tasks</th><th>Kills</th>', row: function (s) { return '<td style="color:' + (s.role === 't' ? '#ff5c6c' : '#7fc8ff') + '">' + (s.role === 't' ? 'Traitor' : 'Crew') + '</td><td>' + (s.tasks || 0) + '</td><td>' + (s.kills || 0) + '</td>'; } };
+    return { head: '<th>Role</th><th>Tasks</th><th>Kills</th>', row: function (s) { return '<td style="color:' + (s.role === 't' ? '#ff5c6c' : '#7fc8ff') + '">' + (s.role === 't' ? 'Traitor' : SUBS[s.role] ? SUBS[s.role].n.charAt(0) + SUBS[s.role].n.slice(1).toLowerCase() : 'Crew') + '</td><td>' + (s.tasks || 0) + '</td><td>' + (s.kills || 0) + '</td>'; } };
   };
 })();

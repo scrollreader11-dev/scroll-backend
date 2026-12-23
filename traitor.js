@@ -19,8 +19,25 @@ const pick = (a) => a[(rnd() * a.length) | 0];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const GM = () => MG.GAMES.traitor;
+// ---- host settings (private lobbies). Defaults are the public-match rules.
+const DEFAULTS = { traitors: 0, killCd: 24, tasks: 5, discuss: 25, vote: 30, confirm: true, map: 'ship', engineer: false, sheriff: false, scientist: false };
+const num = (v, a, b, d) => { v = Math.round(+v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
+export function cleanCfg(m, old) {
+  const o = { ...DEFAULTS, ...(old || {}) };
+  if (m.traitors != null) o.traitors = num(m.traitors, 0, 3, o.traitors);
+  if (m.killCd != null) o.killCd = num(m.killCd, 10, 60, o.killCd);
+  if (m.tasks != null) o.tasks = num(m.tasks, 2, 10, o.tasks);
+  if (m.discuss != null) o.discuss = num(m.discuss, 0, 120, o.discuss);
+  if (m.vote != null) o.vote = num(m.vote, 15, 120, o.vote);
+  if (typeof m.confirm === 'boolean') o.confirm = m.confirm;
+  if (m.map === 'ship' || m.map === 'station') o.map = m.map;
+  for (const k of ['engineer', 'sheriff', 'scientist']) if (typeof m[k] === 'boolean') o[k] = m[k];
+  return o;
+}
+const cfg = (r) => (r.trCfg ? r.trCfg : DEFAULTS);
 const BOT_PETS = ['pup', 'kitty', 'bunny', 'ducky', 'fox', 'frog', 'penguin', 'panda', 'owl', 'axolotl', 'robot', 'slime'];
 const BOT_TRAILS = ['fire', 'galaxy', 'petals', 'pixels', 'rainbow', 'snow', 'lightning'];
+const SHOOT_R = 2.4 * T, VITALS_CD = 8000;
 const NEAR_ST = 1.5 * T, KILL_R = 1.9 * T, REPORT_R = 2.6 * T, TABLE_R = 3.6 * T, VENT_R = 1.4 * T;
 const EJECT_MS = 6500, LIGHTS_MS = 60000, REACTOR_MS = 40000, MAX_MS = 20 * 60000;
 
@@ -36,23 +53,32 @@ export function start(r, addBot) {
   const all = shuffle([...r.ents.values()]);
   // tests only: TR_TEST_ROLE=t (or c) gives the first real player that role
   if (process.env.TR_TEST_ROLE) { const hi = all.findIndex((e) => !e.bot); if (hi >= 0) { const [h] = all.splice(hi, 1); if (process.env.TR_TEST_ROLE === 't') all.unshift(h); else all.push(h); } }
-  const nT = all.length >= 12 ? 3 : all.length >= 7 ? 2 : 1;
-  r.tr = { phase: 'play', bodies: new Map(), bseq: 1, sabo: null, saboCdAt: r.goAt + 25000, btnAt: r.goAt + 15000, meeting: null, dirty: true, out: [], win: null, reason: '' };
+  const autoT = all.length >= 12 ? 3 : all.length >= 7 ? 2 : 1;
+  const nT = cfg(r).traitors ? Math.max(1, Math.min(cfg(r).traitors, Math.floor((all.length - 1) / 2))) : autoT;
+  r.tr = { nT, phase: 'play', bodies: new Map(), bseq: 1, sabo: null, saboCdAt: r.goAt + 25000, btnAt: r.goAt + 15000, meeting: null, dirty: true, out: [], win: null, reason: '' };
   all.forEach((e, k) => {
     e.trole = k < nT ? 't' : 'c';
     e.team = e.team % 8;
     const s = m.trSpawns[k % m.trSpawns.length];
     e.x = s.x; e.y = s.y; e.ang = Math.atan2(m.trTable.y - s.y, m.trTable.x - s.x);
     e.inv = A.emptyInv(); e.held = 'fists'; e.sword = 1; e.armor = 1; e.god = true;
-    e.tasks = shuffle(m.trSt.map((q) => q.id)).slice(0, GM().tasks); e.tdone = []; e.tdo = null;
+    e.tasks = shuffle(m.trSt.map((q) => q.id)).slice(0, cfg(r).tasks); e.tdone = []; e.tdo = null;
     e.killAt = r.goAt + 12000; e.btn = 1; e.vent = -1; e.voted = false;
     e.stats = { kills: 0, finals: 0, beds: 0, deaths: 0, tasks: 0, role: e.trole };
     e.ai.trSeen = new Map(); e.ai.trGoal = null; e.ai.trDo = 0;
     // some bots show off shop items (pets and trails), so the ship looks like real players are aboard
+    e.tsub = ''; e.shootAt = r.goAt + 15000; e.vitAt = 0;
     if (e.bot && !e.trDressed) { e.trDressed = true; e.look = { ...(e.look || {}) }; if (rnd() < 0.4) e.look.pet = pick(BOT_PETS); if (rnd() < 0.25) e.look.trail = pick(BOT_TRAILS); }
   });
   // filming only: TR_FILM=1 keeps the traitor bots from killing for the first 100s
   if (process.env.TR_FILM) for (const e of r.ents.values()) if (e.bot && e.trole === 't') e.killAt = r.goAt + 100000;
+  // host-enabled extra crew roles: one crewmate each, never the same person twice
+  const crewPool = shuffle(all.filter((e) => e.trole === 'c')), testSub = process.env.TR_TEST_SUB || '';
+  if (testSub) { const hi = crewPool.findIndex((e) => !e.bot); if (hi > 0) crewPool.unshift(crewPool.splice(hi, 1)[0]); }
+  for (const k of [...new Set([testSub, 'engineer', 'sheriff', 'scientist'].filter(Boolean))]) {
+    if (!cfg(r)[k] && k !== testSub) continue;
+    const who = crewPool.find((e) => !e.tsub); if (who) { who.tsub = k; who.stats.role = k; }
+  }
   for (const e of r.ents.values()) sendMe(r, e);
   r.tr.dirty = true;
 }
@@ -68,7 +94,7 @@ function taskTotals(r) {
   return { done, total };
 }
 function meMsg(r, e) {
-  const o = { t: 'trme', role: e.trole, tasks: e.tasks, done: e.tdone, killAt: e.killAt, btn: e.btn, vent: e.vent, voted: e.voted };
+  const o = { t: 'trme', role: e.trole, sub: e.tsub || '', shootAt: e.shootAt || 0, vitAt: e.vitAt || 0, tasks: e.tasks, done: e.tdone, killAt: e.killAt, btn: e.btn, vent: e.vent, voted: e.voted };
   if (e.trole === 't') o.mates = [...r.ents.values()].filter((x) => x.trole === 't' && x !== e).map((x) => x.id);
   return o;
 }
@@ -82,6 +108,7 @@ function pubState(r, now) {
     saboCdAt: tr.saboCdAt, btnAt: tr.btnAt,
     meet: mt ? { by: mt.by, body: mt.body, kind: mt.kind, voteAt: mt.voteAt, endAt: mt.endAt, voted: [...mt.votes.keys()], res: mt.res || null, ejectAt: mt.ejectAt || 0 } : null,
     out: tr.out, now,
+    cfg: { discuss: cfg(r).discuss, vote: cfg(r).vote, killCd: cfg(r).killCd, confirm: cfg(r).confirm, map: cfg(r).map, nT: tr.nT, engineer: cfg(r).engineer, sheriff: cfg(r).sheriff, scientist: cfg(r).scientist },
   };
 }
 function nearStation(r, e, st) { return st && dist(e, st) < NEAR_ST; }
@@ -95,28 +122,40 @@ function completeTask(r, e, id, now) {
   r.tr.dirty = true; sendMe(r, e);
   r.ev(['ttask', e.id, id]);
 }
-function kill(r, k, v, now) {
+function kill(r, k, v, now, shot) {
   v.dead = true; v.elim = true; v.hp = 0; v.dirty = true; v.stats.deaths++; v.vx = v.vy = 0; v.tdo = null;
-  k.stats.kills++; k.killAt = now + GM().killCd * 1000; k.dirty = true;
-  // the killer lands on the body, like a real lunge
-  k.x = v.x; k.y = v.y;
+  k.stats.kills++; k.dirty = true;
+  if (shot) k.shootAt = now + cfg(r).killCd * 1000;
+  else { k.killAt = now + cfg(r).killCd * 1000; k.x = v.x; k.y = v.y; }   // the killer lands on the body, like a real lunge
   if (k.conn) A.send(k.conn, { t: 'pos', x: Math.round(k.x), y: Math.round(k.y) });
   const b = { id: r.tr.bseq++, v: v.id, x: v.x, y: v.y, team: v.team, at: now };
   r.tr.bodies.set(b.id, b);
   r.ev(['die', v.id, 'traitor', 0, 1, Math.round(v.x), Math.round(v.y)]);
   // only the killer and the victim learn who did it (the room just sees a body)
-  for (const x of [k, v]) if (x.conn) A.send(x.conn, { t: 'trkill', k: k.id, v: v.id });
+  for (const x of [k, v]) if (x.conn) A.send(x.conn, { t: 'trkill', k: k.id, v: v.id, shot: shot ? 1 : 0 });
   // bots that saw it remember who did it
   for (const o of r.ents.values()) {
-    if (!o.bot || o === k || o === v || o.dead || o.trole === 't') continue;
+    if (shot || !o.bot || o === k || o === v || o.dead || o.trole === 't') continue;
     if (dist(o, k) < 7 * T && A.clearLine(r, o, k) && lightsOk(r, o)) { o.ai.trWitness = { id: k.id, at: now }; }
   }
   r.teamsDirty = true; r.tr.dirty = true;
   sendMe(r, k); sendMe(r, v);
 }
+function misfire(r, e, now) {
+  e.dead = true; e.elim = true; e.hp = 0; e.dirty = true; e.stats.deaths++; e.vx = e.vy = 0; e.tdo = null;
+  const b = { id: r.tr.bseq++, v: e.id, x: e.x, y: e.y, team: e.team, at: now };
+  r.tr.bodies.set(b.id, b);
+  r.ev(['die', e.id, 'traitor', 0, 1, Math.round(e.x), Math.round(e.y)]);
+  if (e.conn) A.send(e.conn, { t: 'trkill', k: e.id, v: e.id, shot: 2 });
+  r.teamsDirty = true; r.tr.dirty = true; sendMe(r, e);
+}
+function vitals(r) {
+  const ej = new Set(r.tr.out || []);
+  return [...r.ents.values()].map((x) => [x.id, ej.has(x.id) ? 2 : x.dead ? 1 : 0]);
+}
 function lightsOk(r, e) { return !(r.tr.sabo && r.tr.sabo.k === 'lights') || e.trole === 't'; }
 function startMeeting(r, by, bodyId, now) {
-  const tr = r.tr, g = GM();
+  const tr = r.tr, g = cfg(r);
   const b = bodyId ? tr.bodies.get(bodyId) : null;
   tr.phase = 'meeting'; tr.sabo = null;
   tr.meeting = { by: by.id, body: b ? b.v : 0, kind: b ? 'report' : 'button', at: now, voteAt: now + g.discuss * 1000, endAt: now + (g.discuss + g.vote) * 1000, votes: new Map(), res: null };
@@ -147,6 +186,7 @@ function tally(r, now) {
     r.ev(['die', out.id, 'eject', 0, 1, Math.round(out.x), Math.round(out.y)]);
   }
   mt.res.left = traitorsAlive(r).length;
+  if (!cfg(r).confirm) { mt.res.was = null; mt.res.left = null; }
   mt.ejectAt = now; r.tr.phase = 'eject';
   r.teamsDirty = true; r.tr.dirty = true;
   if (out) sendMe(r, out);
@@ -154,7 +194,7 @@ function tally(r, now) {
 function endMeeting(r, now) {
   const tr = r.tr; tr.phase = 'play'; tr.meeting = null;
   tr.btnAt = now + 15000; tr.saboCdAt = now + 20000;
-  for (const e of alive(r)) { e.voted = false; if (e.trole === 't') e.killAt = now + GM().killCd * 1000; sendMe(r, e); }
+  for (const e of alive(r)) { e.voted = false; if (e.trole === 't') e.killAt = now + cfg(r).killCd * 1000; if (e.tsub === 'sheriff') e.shootAt = now + cfg(r).killCd * 1000; sendMe(r, e); }
   tr.dirty = true;
 }
 function startSabo(r, e, k, now) {
@@ -191,6 +231,20 @@ export function onMsg(r, e, m, now) {
     if (v && !v.dead && !v.elim && v.trole === 'c' && dist(v, e) < KILL_R) kill(r, e, v, now);
     return true;
   }
+  if (t === 'trshoot') {
+    if (!canAct(r, e) || e.tsub !== 'sheriff' || e.vent >= 0 || now < e.shootAt) return true;
+    const v = r.ents.get(m.id | 0);
+    if (!v || v === e || v.dead || v.elim || v.vent >= 0 || dist(v, e) > SHOOT_R) return true;
+    r.ev(['tshot', e.id, v.id]);
+    if (v.trole === 't') kill(r, e, v, now, true); else misfire(r, e, now);
+    return true;
+  }
+  if (t === 'trvitals') {
+    if (!canAct(r, e) || e.tsub !== 'scientist' || now < e.vitAt) return true;
+    e.vitAt = now + VITALS_CD;
+    if (e.conn) { A.send(e.conn, { t: 'trvit', list: vitals(r), at: now }); sendMe(r, e); }
+    return true;
+  }
   if (t === 'trreport') {
     if (!canAct(r, e) || e.vent >= 0) return true;
     const b = tr.bodies.get(m.b | 0); if (b && dist(b, e) < REPORT_R) startMeeting(r, e, b.id, now);
@@ -202,7 +256,7 @@ export function onMsg(r, e, m, now) {
     e.btn--; startMeeting(r, e, 0, now); return true;
   }
   if (t === 'trvent') {
-    if (!canAct(r, e) || e.trole !== 't') return true;
+    if (!canAct(r, e) || (e.trole !== 't' && e.tsub !== 'engineer')) return true;
     const vs = r.map.trVents;
     if (m.op === 'in' && e.vent < 0) { const v = vs.find((q) => dist(q, e) < VENT_R); if (v) { e.vent = v.id; e.x = v.x; e.y = v.y; e.tdo = null; r.ev(['tvent', 0, 1, v.id]); sendMe(r, e); } }
     else if (m.op === 'out' && e.vent >= 0) { const v = vs[e.vent]; e.vent = -1; r.ev(['tvent', 0, 0, v.id]); if (e.conn) A.send(e.conn, { t: 'pos', x: Math.round(e.x), y: Math.round(e.y) }); sendMe(r, e); }
@@ -286,7 +340,7 @@ export function checkEnd(r, now) {
 }
 export function isWinner(r, e, winner) { return winner === 1 ? e.trole === 't' : e.trole === 'c'; }
 export function reward(r, e, win) { const s = e.stats; return 15 + (win ? 90 : 0) + Math.min(40, s.tasks * 6) + s.kills * 12 + (e.trole === 't' ? 10 : 0); }
-export function endInfo(r) { return { traitors: [...r.ents.values()].filter((e) => e.trole === 't').map((e) => e.id), reason: r.tr ? r.tr.reason : '' }; }
+export function endInfo(r) { return { subs: [...r.ents.values()].filter((e) => e.tsub).map((e) => [e.id, e.tsub]), traitors: [...r.ents.values()].filter((e) => e.trole === 't').map((e) => e.id), reason: r.tr ? r.tr.reason : '' }; }
 export function adminInfo(r) { const tt = taskTotals(r); return (r.tr ? r.tr.phase : '') + ' · tasks ' + tt.done + '/' + tt.total + ' · ' + crewAlive(r).length + ' crew, ' + traitorsAlive(r).length + ' traitor(s) left'; }
 export function state(r, e) { return { tr: pubState(r, Date.now()), me: e ? meMsg(r, e) : null }; }
 export function extra(r, e) { return (e.vent >= 0 ? 1 : 0); }
@@ -344,6 +398,11 @@ function bot(r, e, now) {
     ai.seeAt = now + 700;
     const lightsOut = tr.sabo && tr.sabo.k === 'lights' && e.trole !== 't';
     for (const o of r.ents.values()) { if (o === e || o.dead || o.elim || o.vent >= 0) continue; if (dist(o, e) < (lightsOut ? 2.5 : 6.5) * T && A.clearLine(r, e, o)) ai.trSeen.set(o.id, { at: now, x: o.x, y: o.y }); }
+  }
+  if (e.tsub === 'sheriff' && now >= e.shootAt && e.ai.trWitness && now - e.ai.trWitness.at < 120000) {
+    const w = r.ents.get(e.ai.trWitness.id);
+    if (w && !w.dead && !w.elim && w.vent < 0 && dist(w, e) < SHOOT_R - 6 && A.clearLine(r, e, w)) { r.ev(['tshot', e.id, w.id]); if (w.trole === 't') kill(r, e, w, now, true); else misfire(r, e, now); return; }
+    if (w && !w.dead && !w.elim && w.vent < 0 && dist(w, e) < 9 * T) { if (!e.ai.chaseAt || now - e.ai.chaseAt > 900) { e.ai.chaseAt = now; goTile(r, e, w.x, w.y); } walk(r, e, now); return; }
   }
   if (e.trole === 't') traitorBot(r, e, now); else crewBot(r, e, now);
 }

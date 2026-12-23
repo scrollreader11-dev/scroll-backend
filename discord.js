@@ -773,7 +773,7 @@ export async function serveDiscordFile(req, res, url) {
 // ============================================================
 // WebSocket: live messages + WebRTC voice signaling.
 // ============================================================
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 const conns = new Set();               // all live sockets
 const staffNames = new Set();          // lowercased usernames seen with a staff role
 const voiceRooms = new Map();          // channelId -> Set(conn)
@@ -787,6 +787,43 @@ function voiceRoster(cid) {
   if (!set) return [];
   return [...set].map((c) => { const cc = cosFull(c.uid); return { peer: c.peerId, uid: c.uid, name: c.uname, color: cc.color, avatarFx: cc.avatarFx, avatar: cc.avatar }; });
 }
+// ---- call relay through this server ----
+// When two people's networks can't reach each other directly (school Wi-Fi, strict firewalls) and no
+// TURN relay gets through, their browsers fall back to sending small audio packets and JPEG video
+// frames over this same WebSocket. It works anywhere the site itself loads.
+// Frames from the client: [kind][payload]. To the client: [kind][id length][sender peer id][payload].
+const RELAY_MAX_FRAME = 96 * 1024, RELAY_BUDGET = 600 * 1024;   // bytes per second per sender
+function relayWant(ws, d) {
+  const set = ws.voiceCid && voiceRooms.get(ws.voiceCid); if (!set || typeof d.peer !== 'string') return;
+  for (const c of set) {
+    if (c.peerId !== d.peer || c === ws) continue;
+    c.relayTo = c.relayTo || new Set();
+    if (d.on) c.relayTo.add(ws.peerId); else c.relayTo.delete(ws.peerId);
+    try { c.send(JSON.stringify({ t: 'voice-relay', peer: ws.peerId, on: !!d.on })); } catch {}
+    break;
+  }
+}
+function relayDrop(ws, cid) {
+  const set = cid && voiceRooms.get(cid); if (!set) return;
+  for (const c of set) if (c.relayTo) c.relayTo.delete(ws.peerId);
+  ws.relayTo = null;
+}
+function relayMedia(ws, raw) {
+  if (!ws.voiceCid || !ws.relayTo || !ws.relayTo.size) return;
+  const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+  if (buf.length < 2 || buf.length > RELAY_MAX_FRAME) return;
+  const now = Date.now();
+  if (!ws.rlAt || now - ws.rlAt > 1000) { ws.rlAt = now; ws.rlBytes = 0; }
+  if ((ws.rlBytes += buf.length) > RELAY_BUDGET) return;
+  const set = voiceRooms.get(ws.voiceCid); if (!set) return;
+  const id = Buffer.from(ws.peerId);
+  const out = Buffer.concat([buf.subarray(0, 1), Buffer.from([id.length]), id, buf.subarray(1)]);
+  for (const c of set) {
+    if (c === ws || c.readyState !== 1 || !ws.relayTo.has(c.peerId)) continue;
+    if (c.bufferedAmount > 1024 * 1024) continue;   // live media: drop a frame rather than fall behind
+    try { c.send(out, { binary: true }); } catch {}
+  }
+}
 function voiceBroadcast(cid, obj, except) {
   const set = voiceRooms.get(cid); if (!set) return;
   const s = JSON.stringify(obj);
@@ -799,7 +836,7 @@ function hasPass(cid, uid) { const m = callPass.get(cid); const t = m && m.get(u
 function canJoinCall(cid, uid) { return canAccessChannel(cid, uid) || hasPass(cid, uid); }
 function leaveVoice(conn) {
   if (!conn.voiceCid) return;
-  const cid = conn.voiceCid; conn.voiceCid = null;
+  const cid = conn.voiceCid; relayDrop(conn, cid); conn.voiceCid = null;
   const set = voiceRooms.get(cid);
   if (set) { set.delete(conn); if (!set.size && !hasPending(cid)) voiceRooms.delete(cid); }
   voiceBroadcast(cid, { t: 'voice-leave', peer: conn.peerId });
@@ -812,7 +849,7 @@ const pendingLeaves = new Map(); // peerId -> { timer, cid, uid }
 function hasPending(cid) { for (const v of pendingLeaves.values()) if (v.cid === cid) return true; return false; }
 function leaveVoiceGraceful(conn) {
   if (!conn.voiceCid) return;
-  const cid = conn.voiceCid, pid = conn.peerId, uid = conn.uid; conn.voiceCid = null;
+  const cid = conn.voiceCid, pid = conn.peerId, uid = conn.uid; relayDrop(conn, cid); conn.voiceCid = null;
   const set = voiceRooms.get(cid);
   if (set) set.delete(conn);
   const timer = setTimeout(() => {
@@ -845,7 +882,8 @@ export function handleDiscordUpgrade(req, socket, head) {
       ws.uid = auth.id; ws.uname = auth.username; ws.peerId = rid(10); ws.subs = new Set(); ws.voiceCid = null; ws.staff = !!auth.role;
       conns.add(ws);
       ws.send(JSON.stringify({ t: 'hello', peer: ws.peerId }));
-      ws.on('message', (raw) => {
+      ws.on('message', (raw, isBinary) => {
+        if (isBinary) { relayMedia(ws, raw); return; }
         let d; try { d = JSON.parse(raw.toString()); } catch { return; }
         if (d.t === 'sub' && typeof d.channel === 'string') {
           if (canAccessChannel(d.channel, ws.uid)) ws.subs.add(d.channel);
@@ -875,6 +913,7 @@ export function handleDiscordUpgrade(req, socket, head) {
           { const cc = cosFull(ws.uid); voiceBroadcast(d.channel, { t: 'voice-join', peer: ws.peerId, uid: ws.uid, name: ws.uname, color: cc.color, avatarFx: cc.avatarFx, avatar: cc.avatar }, ws); }
           roomUpdate(d.channel);
         } else if (d.t === 'voice-leave') { leaveVoice(ws); }
+        else if (d.t === 'voice-relay') { relayWant(ws, d); }
         else if (d.t === 'signal' && d.to) {
           // relay WebRTC offer/answer/ICE to the target peer in the same room
           const set = ws.voiceCid && voiceRooms.get(ws.voiceCid);

@@ -130,7 +130,7 @@
     if (t === 'pong') { var r = Date.now() - m.c; rtt = r; if (r <= bestRtt * 1.3 || !offset) { bestRtt = Math.min(bestRtt, r); offset = m.n + r / 2 - Date.now(); } return; }
     if (t === 'me') return onMe(m);
     if ((t === 'rgme' || t === 'rgmsg' || t === 'rgout' || t === 'kb') && S.game === 'royale' && RG.msg(m)) return;
-    if ((t === 'trme' || t === 'trs' || t === 'trsay' || t === 'trkill') && window.TR && TR.msg(m)) return;
+    if ((t === 'trme' || t === 'trs' || t === 'trsay' || t === 'trkill' || t === 'trvit') && window.TR && TR.msg(m)) return;
     if (t === 'kb') { if (P && !P.dead) { P.vx += m.vx; P.vy += m.vy; } return; }
     if (t === 'pos') { if (P) { P.x = m.x; P.y = m.y; if (m.spawn) { P.dead = false; P.falling = 0; P.vx = P.vy = 0; } } return; }
     if (t === 'slow') { S.slowUntil = now() + m.ms; toast('You triggered a trap!', 2200); return; }
@@ -566,7 +566,8 @@
     if (!host && r.mapName) $('wHint').innerHTML += '<br><svg class="ui-i" aria-hidden="true"><use href="#ui-map"/></svg> Map: <b>' + esc(r.mapName) + '</b>';
     $('wHint').innerHTML = (rg !== 'bw' ? '<b>' + md.icon + ' ' + esc(md.desc) + '</b><br>' : '') + (r.kind === 'private' && (rg === 'bw' || rg === 'ctf') ? 'Stand on a colored pad to join that team' : r.kind === 'practice' ? 'Bots are getting ready…' : 'Empty slots get filled with bots');
     var html = '';
-    if (rg === 'spleef' || rg === 'hide' || rg === 'duel' || rg === 'murder' || rg === 'build' || rg === 'royale' || rg === 'race') {
+    if (window.TR) TR.lobby(r, host);
+    if (rg === 'spleef' || rg === 'hide' || rg === 'duel' || rg === 'murder' || rg === 'build' || rg === 'royale' || rg === 'race' || rg === 'traitor') {
       var row2 = ''; for (var k2 = 0; k2 < (r.slots || r.cap || 8); k2++) { var mm = r.members[k2]; row2 += mm ? '<span class="wp' + (mm.cid === r.you ? ' you' : '') + '">' + esc(mm.nick) + '</span>' : '<span class="wp bot">' + (r.bots === false ? '·' : '') + '</span>'; }
       $('wRoster').innerHTML = '<div class="wt">' + row2 + '</div>' + (rg === 'hide' ? '<div class="whint">Seekers are picked at random when the round starts</div>' : rg === 'murder' ? '<div class="whint">The murderer and detective are secret!</div>' : '');
       r.members.forEach(function (m) { var e = S.ents.get(m.pid); if (e) e.team = rg === 'spleef' || rg === 'duel' ? m.team : -1; });

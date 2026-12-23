@@ -99,7 +99,8 @@
     try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/dc-ws?t=' + encodeURIComponent(Hub.token())); } catch (e) { return; }
     S.ws = ws;
     ws.onopen = function () { S.wsOpen = true; wsTry = 0; subAll(); };
-    ws.onmessage = function (ev) { var d; try { d = JSON.parse(ev.data); } catch (e) { return; } onWs(d); };
+    try { ws.binaryType = 'arraybuffer'; } catch (e) {}
+    ws.onmessage = function (ev) { if (typeof ev.data !== 'string') { try { relayIn(ev.data); } catch (e) {} return; } var d; try { d = JSON.parse(ev.data); } catch (e) { return; } onWs(d); };
     ws.onclose = function () { S.ws = null; S.wsOpen = false; clearTimeout(wsTimer); if (Hub.me.kind === 'user') wsTimer = setTimeout(connect, Math.min(15000, 1200 * Math.pow(1.6, wsTry++))); };
     ws.onerror = function () { try { ws.close(); } catch (e) {} };
     if (!window.__dcPing) window.__dcPing = setInterval(function () { if (S.wsOpen) try { S.ws.send('{"t":"ping"}'); } catch (e) {} }, 25000);
@@ -502,7 +503,7 @@
   function leaveVoice() {
     var v = S.voice; if (!v) return; wsSend({ t: 'voice-leave' });
     if (S.call) { var cl = S.call; S.call = null; clearTimeout(cl.timer); if (cl.ringing) wsSend({ t: 'call-cancel', toUid: cl.uid, dmId: cl.dmId }); }
-    Object.keys(v.peers).forEach(function (k) { try { v.peers[k].pc.close(); } catch (e) {} }); if (v.stream) v.stream.getTracks().forEach(function (t) { t.stop(); }); if (v.audioBox.parentNode) v.audioBox.parentNode.removeChild(v.audioBox); if (v.ctx) try { v.ctx.close(); } catch (e) {} clearInterval(v.tick);
+    relayClean(v); Object.keys(v.peers).forEach(function (k) { clearTimeout(v.peers[k].rlyT); try { v.peers[k].pc.close(); } catch (e) {} }); if (v.stream) v.stream.getTracks().forEach(function (t) { t.stop(); }); if (v.audioBox.parentNode) v.audioBox.parentNode.removeChild(v.audioBox); if (v.ctx) try { v.ctx.close(); } catch (e) {} clearInterval(v.tick);
     S.voice = null; if (Hub.parse().name === 'discord') { paintChannels(); paintMembers(); var ch0 = chan(guild(), S.cid); if (ch0 && ch0.type === 'voice') paintChat(); } callBar();
   }
   function toggleMute() { var v = S.voice; if (!v || !v.stream) return; v.muted = !v.muted; v.stream.getAudioTracks().forEach(function (t) { t.enabled = !v.muted; }); wsSend({ t: 'voice-mute', muted: v.muted }); paintChannels(); }
@@ -511,7 +512,7 @@
     try { v.ctx = v.ctx || new (window.AudioContext || window.webkitAudioContext)(); var an = v.ctx.createAnalyser(); an.fftSize = 256; v.ctx.createMediaStreamSource(stream).connect(an); entry.an = an; entry.buf = new Uint8Array(an.frequencyBinCount); } catch (e) { return; }
     if (!v.tick) v.tick = setInterval(function () { var ch = false, rm = v.rooms[v.cid] || []; rm.forEach(function (p) { if (!p.an) return; p.an.getByteFrequencyData(p.buf); var s = 0; for (var i = 0; i < p.buf.length; i++) s += p.buf[i]; var sp = (s / p.buf.length) > 14 && !(p.me && v.muted); if (sp !== p.speaking) { p.speaking = sp; ch = true; } }); if (ch) { rings(); if (Hub.parse().name === 'discord') paintChannels(); } }, 220);
   }
-  function liveVideo(st) { return !!(st && st.getVideoTracks().some(function (t) { return t.readyState === 'live' && !t.muted; })); }
+  function liveVideo(st) { return !!(st && st.getVideoTracks().some(function (t) { return t.readyState === 'live' && !t.muted && t.enabled !== false; })); }
   function mkPeer(id, name, initiator) {
     var v = S.voice; if (!v || v.peers[id]) return v && v.peers[id];
     var pc = new RTCPeerConnection({ iceServers: v.ice }), entry = { pc: pc, name: name, making: false, ignore: false, started: false, polite: String(S.peer) < String(id) };
@@ -531,7 +532,8 @@
       entry.making = true;
       pc.setLocalDescription().then(function () { wsSend({ t: 'signal', to: id, data: { sdp: pc.localDescription } }); }).catch(function () {}).then(function () { entry.making = false; });
     };
-    pc.onconnectionstatechange = function () { if (pc.connectionState === 'failed') { try { pc.close(); } catch (e) {} } };
+    pc.onconnectionstatechange = function () { if (pc.connectionState === 'connected') { clearTimeout(entry.rlyT); } else if (pc.connectionState === 'failed') { relayFallback(id, 'failed'); } };
+    entry.rlyT = setTimeout(function () { if (S.voice === v && v.peers[id] === entry && pc.connectionState !== 'connected') relayFallback(id, 'timeout'); }, 9000);
     if (initiator) pc.createOffer().then(function (o) { return pc.setLocalDescription(o).then(function () { entry.started = true; wsSend({ t: 'signal', to: id, data: { sdp: pc.localDescription } }); }); });
     return entry;
   }
@@ -540,7 +542,8 @@
     var v = S.voice; if (!v || !v.connected) return;
     if (d.t === 'voice-peers') { setRoom((d.peers || []).map(function (p) { return { peer: p.peer, uid: p.uid, name: p.name, avatar: p.avatar, speaking: false }; })); }
     else if (d.t === 'voice-join') { var rm = (v.rooms[v.cid] || []).filter(function (p) { return p.peer !== d.peer; }); rm.push({ peer: d.peer, uid: d.uid, name: d.name, avatar: d.avatar, speaking: false }); v.rooms[v.cid] = rm; mkPeer(d.peer, d.name, true); if (S.call && S.call.ringing) { S.call.ringing = false; clearTimeout(S.call.timer); } callBar(); if (Hub.parse().name === 'discord') paintChannels(); }
-    else if (d.t === 'voice-leave') { var e = v.peers[d.peer]; if (e) { try { e.pc.close(); } catch (x) {} if (e.audio && e.audio.parentNode) e.audio.parentNode.removeChild(e.audio); delete v.peers[d.peer]; } v.rooms[v.cid] = (v.rooms[v.cid] || []).filter(function (p) { return p.peer !== d.peer; }); if (S.call && !S.call.ringing && String(v.cid).indexOf('dm:') === 0 && v.rooms[v.cid].length <= 1) { Hub.toast('Call ended'); leaveVoice(); return; } if (Hub.parse().name === 'discord') paintChannels(); callBar(); }
+    else if (d.t === 'voice-relay') { relayOut(d.peer, !!d.on); }
+    else if (d.t === 'voice-leave') { relayOut(d.peer, false); var e = v.peers[d.peer]; if (e) { clearTimeout(e.rlyT); if (e.rx) { clearInterval(e.rx.vTimer); if (e.rx.vt) e.rx.vt.stop(); } try { e.pc.close(); } catch (x) {} if (e.audio && e.audio.parentNode) e.audio.parentNode.removeChild(e.audio); delete v.peers[d.peer]; } v.rooms[v.cid] = (v.rooms[v.cid] || []).filter(function (p) { return p.peer !== d.peer; }); if (S.call && !S.call.ringing && String(v.cid).indexOf('dm:') === 0 && v.rooms[v.cid].length <= 1) { Hub.toast('Call ended'); leaveVoice(); return; } if (Hub.parse().name === 'discord') paintChannels(); callBar(); }
     else if (d.t === 'voice-state') { (v.rooms[v.cid] || []).forEach(function (p) { if (p.peer === d.peer) p.screen = !!d.screen; }); callBar(); }
     else if (d.t === 'signal') {
       var ent = v.peers[d.from] || mkPeer(d.from, '', false); if (!ent) return; var pc = ent.pc, data = d.data || {};
@@ -550,6 +553,117 @@
         pc.setRemoteDescription(data.sdp).then(function () { if (data.sdp.type === 'offer') return pc.setLocalDescription().then(function () { ent.started = true; wsSend({ t: 'signal', to: d.from, data: { sdp: pc.localDescription } }); }); }).catch(function () {});
       } else if (data.candidate) { if (!ent.ignore) pc.addIceCandidate(data.candidate).catch(function () {}); }
     }
+  }
+
+  // ---------- call relay through ScrollHub's own server ----------
+  // A direct (WebRTC) connection fails on networks that block it, and the free TURN relay is often
+  // blocked too. Then both sides switch to sending the call over this WebSocket: 16 kHz mu-law audio
+  // in 40 ms packets and small JPEG frames for video. It works wherever the site itself loads.
+  var RLY = { AUDIO: 1, VIDEO: 2, RATE: 16000 };
+  function muEnc(x) { var s = x < 0 ? 0x80 : 0; x = Math.min(1, Math.abs(x)) * 32635 + 132; var e = 7; for (var m = 0x4000; (x & m) === 0 && e > 0; m >>= 1) e--; return ~(s | (e << 4) | ((x >> (e + 3)) & 15)) & 255; }
+  var MU = new Float32Array(256); (function () { for (var i = 0; i < 256; i++) { var u = ~i & 255, s = u & 0x80, e = (u >> 4) & 7, m = u & 15, x = (((m << 3) + 132) << e) - 132; MU[i] = (s ? -x : x) / 32768; } })();
+  function relayFallback(id, why) {
+    var v = S.voice, ent = v && v.peers[id]; if (!ent || ent.relay) return;
+    ent.relay = true; try { ent.pc.close(); } catch (e) {}
+    wsSend({ t: 'voice-relay', peer: id, on: true });
+    if (!v.relayNote) { v.relayNote = true; Hub.toast('Direct connection blocked here. Your call is now going through ScrollHub instead.', {}); }
+    relayRx(id); callBar();
+  }
+  function relayRx(id) {
+    var v = S.voice, ent = v && v.peers[id]; if (!ent) return null;
+    if (ent.rx) return ent.rx;
+    var ctx = v.rctx || (v.rctx = new (window.AudioContext || window.webkitAudioContext)());
+    var dest = ctx.createMediaStreamDestination(), gain = ctx.createGain(); gain.connect(dest);
+    var cv = document.createElement('canvas'); cv.width = 320; cv.height = 240;
+    var g2 = cv.getContext('2d'); g2.fillStyle = '#000'; g2.fillRect(0, 0, 320, 240);
+    var vt = cv.captureStream ? cv.captureStream(15).getVideoTracks()[0] : null;
+    var st = new MediaStream(dest.stream.getAudioTracks().concat(vt ? [vt] : []));
+    var rx = ent.rx = { ctx: ctx, gain: gain, next: 0, cv: cv, g: g2, vt: vt, stream: st, lastV: 0, busy: false };
+    if (vt) vt.enabled = false;   // no camera picture until a frame arrives
+    ent.stream = st;
+    var a = ent.audio || (ent.audio = h('audio', { autoplay: true, playsinline: true })); a.srcObject = st; if (!a.parentNode) v.audioBox.appendChild(a); a.play && a.play().catch(function () {});
+    var r = (v.rooms[v.cid] || []).filter(function (p) { return p.peer === id; })[0]; if (r && !r.an) watch(st, r);
+    a.muted = isMutedUser((r && r.name) || ent.name);
+    ctx.resume && ctx.resume().catch(function () {});
+    rx.vTimer = setInterval(function () { if (rx.vt && rx.vt.enabled && Date.now() - rx.lastV > 2500) { rx.vt.enabled = false; callBar(); } }, 1000);
+    return rx;
+  }
+  function relayIn(buf) {
+    var v = S.voice; if (!v || !v.connected) return;
+    var u8 = new Uint8Array(buf); if (u8.length < 3) return;
+    var kind = u8[0], n = u8[1], id = ''; for (var i = 0; i < n; i++) id += String.fromCharCode(u8[2 + i]);
+    var ent = v.peers[id]; if (!ent) return;
+    if (!ent.relay) relayFallback(id, 'incoming');
+    var rx = relayRx(id), body = u8.subarray(2 + n);
+    if (kind === RLY.AUDIO) {
+      var f = new Float32Array(body.length); for (var k = 0; k < body.length; k++) f[k] = MU[body[k]];
+      var ab = rx.ctx.createBuffer(1, f.length, RLY.RATE); ab.copyToChannel ? ab.copyToChannel(f, 0) : ab.getChannelData(0).set(f);
+      var src = rx.ctx.createBufferSource(); src.buffer = ab; src.connect(rx.gain);
+      var t = rx.ctx.currentTime; if (rx.next < t + 0.04 || rx.next > t + 0.45) rx.next = t + 0.09;   // small jitter buffer, never drift behind
+      src.start(rx.next); rx.next += ab.duration;
+    } else if (kind === RLY.VIDEO && !rx.busy && window.createImageBitmap) {
+      rx.busy = true;
+      createImageBitmap(new Blob([body], { type: 'image/jpeg' })).then(function (bm) {
+        if (rx.cv.width !== bm.width || rx.cv.height !== bm.height) { rx.cv.width = bm.width; rx.cv.height = bm.height; }
+        rx.g.drawImage(bm, 0, 0); bm.close && bm.close(); rx.lastV = Date.now();
+        if (rx.vt && !rx.vt.enabled) { rx.vt.enabled = true; callBar(); }
+      }).catch(function () {}).then(function () { rx.busy = false; });
+    }
+  }
+  function relayOut(peer, on) {
+    var v = S.voice; if (!v || !v.stream) return;
+    var tx = v.tx || (v.tx = { to: {}, n: 0 });
+    if (on && !tx.to[peer]) { tx.to[peer] = 1; tx.n++; } else if (!on && tx.to[peer]) { delete tx.to[peer]; tx.n--; }
+    if (tx.n > 0 && !tx.on) relayStart(); else if (tx.n <= 0 && tx.on) relayStop();
+  }
+  function relaySend(kind, bytes) {
+    var ws = S.ws; if (!S.wsOpen || !ws || ws.bufferedAmount > (kind === RLY.AUDIO ? 512 * 1024 : 160 * 1024)) return;
+    var out = new Uint8Array(bytes.length + 1); out[0] = kind; out.set(bytes, 1);
+    try { ws.send(out.buffer); } catch (e) {}
+  }
+  function relayStart() {
+    var v = S.voice, tx = v.tx; tx.on = true;
+    // audio: mic -> 16 kHz mu-law, 40 ms packets
+    try {
+      var ctx = v.ctx || (v.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      var srcN = ctx.createMediaStreamSource(v.stream), sp = ctx.createScriptProcessor(2048, 1, 1), sink = ctx.createGain(); sink.gain.value = 0;
+      var ratio = ctx.sampleRate / RLY.RATE, acc = [], pos = 0;
+      sp.onaudioprocess = function (e) {
+        if (v.muted) return;
+        var inp = e.inputBuffer.getChannelData(0);
+        for (; pos < inp.length; pos += ratio) { var a0 = inp[pos | 0], a1 = inp[Math.min(inp.length - 1, (pos | 0) + 1)]; acc.push(muEnc(a0 + (a1 - a0) * (pos % 1))); }
+        pos -= inp.length;
+        while (acc.length >= 640) relaySend(RLY.AUDIO, Uint8Array.from(acc.splice(0, 640)));
+      };
+      srcN.connect(sp); sp.connect(sink); sink.connect(ctx.destination);
+      ctx.resume && ctx.resume().catch(function () {});
+      tx.audio = { src: srcN, sp: sp, sink: sink };
+    } catch (e) {}
+    // video: whatever camera or screen track is live, as JPEG frames
+    var vid = document.createElement('video'); vid.muted = true; vid.playsInline = true;
+    var cv = document.createElement('canvas'), g = cv.getContext('2d');
+    tx.video = { el: vid, track: null };
+    tx.vTimer = setInterval(function () {
+      var tr = v.stream && v.stream.getVideoTracks().filter(function (t) { return t.readyState === 'live' && t.enabled; })[0];
+      if (!tr) return;
+      if (tx.video.track !== tr) { tx.video.track = tr; vid.srcObject = new MediaStream([tr]); vid.play && vid.play().catch(function () {}); }
+      if (!vid.videoWidth || tx.vBusy) return;
+      var screen = v.vkind === 'screen', W = screen ? 640 : 320, H = Math.round(W * vid.videoHeight / vid.videoWidth);
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      g.drawImage(vid, 0, 0, W, H); tx.vBusy = true;
+      cv.toBlob(function (b) { tx.vBusy = false; if (!b) return; b.arrayBuffer().then(function (ab) { relaySend(RLY.VIDEO, new Uint8Array(ab)); }); }, 'image/jpeg', screen ? 0.6 : 0.55);
+    }, 110);
+  }
+  function relayStop() {
+    var v = S.voice, tx = v && v.tx; if (!tx || !tx.on) return; tx.on = false;
+    clearInterval(tx.vTimer);
+    if (tx.audio) { try { tx.audio.src.disconnect(); tx.audio.sp.disconnect(); tx.audio.sink.disconnect(); } catch (e) {} tx.audio = null; }
+    if (tx.video) { try { tx.video.el.srcObject = null; } catch (e) {} tx.video = null; }
+  }
+  function relayClean(v) {
+    if (!v) return; if (v.tx) relayStop();
+    Object.keys(v.peers).forEach(function (k) { var rx = v.peers[k].rx; if (rx) { clearInterval(rx.vTimer); if (rx.vt) rx.vt.stop(); } });
+    if (v.rctx) try { v.rctx.close(); } catch (e) {}
   }
 
   // ---------- 1:1 voice calls in direct messages ----------
@@ -627,6 +741,8 @@
   function vcJoin(g, c, video) {
     joinVoice(g, c, { video: !!video, label: (g && !g.builtin ? g.name + ' / ' : '') + c.name, onJoined: function () { S.call = { dmId: c.id, uid: null, name: c.name, ringing: false, timer: 0, video: !!video, room: true, vc: true }; callBar(); if (S.cid === c.id) paintChat(); } });
   }
+  // test hook (only when a test page sets window.__DC_TEST before this script runs)
+  try { if (window.__DC_TEST) window.__DC_TEST.api = { get S() { return S; }, vcJoin: vcJoin, leave: function () { leaveVoice(); } }; } catch (e) {}
   function paintStage(c, g, ch) {
     var back = h('button', { type: 'button', class: 'iconbtn dc-back', 'aria-label': 'Back to channels', onclick: function () { setPane('list'); } }, icon('arrow-left'));
     c.appendChild(h('div', { class: 'dc-top' }, [back, h('span', { class: 'hs' }, icon('volume-2')), h('h2', { text: ch.name }), h('span', { class: 'tp', text: 'Voice channel' }), h('span', { class: 'grow' }), h('button', { type: 'button', class: 'iconbtn only-m2', 'aria-label': 'Members', onclick: function () { dom.root.classList.toggle('show-mem'); } }, icon('users'))]));
