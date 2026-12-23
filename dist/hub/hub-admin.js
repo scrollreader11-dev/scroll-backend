@@ -63,7 +63,7 @@
   Hub.views.admin = function (a) {
     var v = h('div', { class: 'adm' });
     if (!role()) { v.appendChild(Hub.emptyState('shield', 'Staff only', 'This area is only for owners and moderators.', h('a', { class: 'btn primary', href: '#/home', text: 'Back to Home' }))); return v; }
-    var tab = a[0] || 'overview', tabs = TABS.filter(function (t) { return !t[3] || isOwner(); });
+    var tab = a[0] || 'overview', tabs = TABS.filter(function (t) { return (!t[3] || isOwner()) && (t[3] !== 2 || (Hub.adminKit.consoleOk && Hub.adminKit.consoleOk())); });
     if (!tabs.some(function (t) { return t[0] === tab; })) tab = 'overview';
     var own = isOwner();
     var hero = h('div', { class: 'adm-hero' }, [
@@ -690,7 +690,7 @@
   function openPalette() {
     if (!role() || palOpen) return; palOpen = true;
     var q = h('input', { class: 'input', type: 'search', placeholder: 'Jump to a panel...', 'aria-label': 'Jump to a panel', autocomplete: 'off', spellcheck: 'false' }), list = h('div', { class: 'pal-list', role: 'listbox' }), sel = 0, rows = [], m;
-    function items() { var t = q.value.trim().toLowerCase(); return TABS.filter(function (x) { return (!x[3] || isOwner()) && (!t || (x[1] + ' ' + x[5] + ' ' + x[4]).toLowerCase().indexOf(t) >= 0); }); }
+    function items() { var t = q.value.trim().toLowerCase(); return TABS.filter(function (x) { return (!x[3] || isOwner()) && (x[3] !== 2 || (Hub.adminKit.consoleOk && Hub.adminKit.consoleOk())) && (!t || (x[1] + ' ' + x[5] + ' ' + x[4]).toLowerCase().indexOf(t) >= 0); }); }
     function go(x) { m.close(); location.hash = '#/admin/' + x[0]; }
     function paint() {
       Hub.clear(list); rows = items(); if (sel >= rows.length) sel = Math.max(0, rows.length - 1);

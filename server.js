@@ -2,7 +2,7 @@ import './kvguard.js';   // must stay first: guards and meters every database ca
 import { realIp } from './ip.js';
 import { randomBytes, createHash } from 'node:crypto';
 import * as nfs from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, hostname as osHostname } from 'node:os';
 // ============================================================
 // SCROLL UNBLOCKER — all-in-one server
 // Serves the website (dist/) + Wisp proxy (same-origin) and
@@ -1154,6 +1154,16 @@ async function handleStaff(req, res) {
   const trueOwner = who.role === 'owner';                          // only the owner changes roles or acts on owners
   const action = String(body.action || '');
   const needOwner = () => sendJson(res, 403, { error: 'owner only' });
+  // Command console: only the site's own owner account (CONSOLE_OWNER, default scrollreader11) can open it,
+  // and anything sent from it is refused for everyone else even if they copy the request.
+  const consoleOk = who.role === 'owner' && String(who.username || '').toLowerCase() === String(process.env.CONSOLE_OWNER || 'scrollreader11').toLowerCase();
+  if ((body.via === 'console' || action.startsWith('console.')) && !consoleOk) return sendJson(res, 403, { error: 'denied', message: 'This console only opens for the site owner.' });
+  if (action === 'console.hello') {
+    const now = Date.now(); let online = 0; for (const p of players.values()) if (now - p.lastSeen < PLAYER_TTL) online++;
+    let rooms = 0; try { rooms = bwAdminRooms().rooms.length; } catch {}
+    audit(who, 'console.open', '', '');
+    return sendJson(res, 200, { ok: true, user: who.username, node: process.version, up: Math.round(process.uptime()), mem: Math.round(process.memoryUsage().rss / 1048576), online, rooms, host: osHostname() });
+  }
   // Co-owners can do almost everything, but never act on the owner, and never on another co-owner.
   if (trueOwner === false && owner && body.username && /^(player\.(ban|coins|item|streak|dailyReset|resetProfile|signout|op)|dc\.op)$/.test(action) && (action !== 'dc.op' || ['mute', 'purgeuser', 'kickuser'].includes(String(body.op)))) {
     const tr0 = await roleForName(String(body.username)).catch(() => null);
