@@ -168,7 +168,7 @@ function makeRoom(kind, mode, diff, host, game) {
 // ---- School mode (set from the site admin panel): up to 30 players per game + quiz power-ups
 function seasonCfg() { try { return globalThis.SH_SEASON ? globalThis.SH_SEASON() : 'xmas'; } catch (e) { return ''; } }
 function schoolCfg() { try { return globalThis.SH_SCHOOL ? globalThis.SH_SCHOOL() : null; } catch (e) { return null; } }
-const SCHOOL_CAP = { bw: [4, 25, 100], ctf: [2, 50, 100], hide: [2, 100, 100], spleef: [100, 1, 100], murder: [100, 1, 100], build: [4, 25, 100], royale: [100, 1, 100] }; // [teams, per team, max] — lobbies hold (practically) everyone
+const SCHOOL_CAP = { traitor: [16, 1, 16], bw: [4, 25, 100], ctf: [2, 50, 100], hide: [2, 100, 100], spleef: [100, 1, 100], murder: [100, 1, 100], build: [4, 25, 100], royale: [100, 1, 100] }; // [teams, per team, max] — lobbies hold (practically) everyone
 function autoPer(n, biggest) { const p = n <= 4 ? 1 : n <= 8 ? 2 : n <= 16 ? 4 : Math.ceil(n / 4); return Math.max(p, biggest || 0); }
 function autoModeName(p) { return p === 1 ? 'Solo' : p === 2 ? 'Duos' : p === 4 ? 'Squads' : 'Teams of ' + p; }
 function basePer(r) { return r.game !== 'bw' ? MG.GAMES[r.game].per : r.autoPer || BW.MODES[r.mode].per; }
@@ -532,7 +532,7 @@ function classAnswer(c, m) {
   send(c, { t: 'qr', ok, ans: cq.ans, gain, en: e && e.quiz ? Math.ceil(e.energy) : -1, qz: e && e.quiz ? e.qz : { right: 0, wrong: 0, streak: 0 }, cq: 1 });
 }
 // ---- class game vote (owner starts it; everyone not mid-match votes; winner launches a room with everyone in it)
-const VOTE_GAMES = ['bw', 'ctf', 'spleef', 'hide', 'murder', 'build', 'duel', 'royale', 'race'];
+const VOTE_GAMES = ['bw', 'ctf', 'spleef', 'hide', 'murder', 'build', 'duel', 'royale', 'race', 'traitor'];
 function voteCounts() { const n = {}; VOTE_GAMES.forEach((g) => { n[g] = 0; }); if (CLASS.vote) for (const g of CLASS.vote.votes.values()) n[g]++; return n; }
 function voteTargets() { return [...conns].filter((c) => !c.spectator && !(c.room && c.room.state === 'play')); }
 function voteVoters() { const out = {}; if (!CLASS.vote) return out; for (const c of conns) { const g = c.cid && CLASS.vote.votes.get(c.cid); if (!g) continue; (out[g] || (out[g] = [])).length < 12 && out[g].push({ n: c.nick, l: c.look }); } return out; }
@@ -1090,7 +1090,7 @@ function stepPath(r, e, now) {
       if (now >= ai.placeAt) { ai.placeAt = now + sk.place * (0.8 + rnd() * 0.4); if (!place(r, e, i, key)) { ai.fails = (ai.fails || 0) + 1; if (ai.fails > 4) { ai.fails = 0; ai.path = null; } } else ai.fails = 0; }
       return 'go';
     }
-    if (e.held !== 'sword' && !(ai.goal && ai.goal.type === 'attack') && r.game !== 'hide' && r.game !== 'murder' && r.game !== 'build') e.held = 'sword';
+    if (e.held !== 'sword' && !(ai.goal && ai.goal.type === 'attack') && r.game !== 'hide' && r.game !== 'murder' && r.game !== 'build' && r.game !== 'traitor') e.held = 'sword';
     const d = moveToward(r, e, c.x, c.y, DT);
     if (d < 6) ai.pi++;
     // stuck?
@@ -1405,6 +1405,7 @@ function onMsg(c, m, now) {
     const rr = chatSay({ scope: 'games', cid: c.cid, nick: c.nick, ip: c.ip, st: c.cst, staff: !!c.staff }, m.text, now);
     if (!rr.ok) { if (rr.err) send(c, { t: 'sayerr', msg: rr.err }); return; }
     const r0 = c.room;
+    if (r0 && r0.state === 'play' && r0.game === 'traitor' && c.ent && c.ent.conn === c && MINI.trSay(r0, c.ent, rr.text, c.nick)) return;
     if (r0 && r0.state === 'play') { const e0 = c.ent; if (e0 && e0.conn === c) r0.ev(['say', e0.id, rr.text, c.nick]); else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true }); }
     else if (r0 && r0.state === 'lobby') { for (const mb of r0.members) if (mb.conn) send(mb.conn, { t: 'say', nick: c.nick, text: rr.text }); }
     else if (c.space) c.space.events.push(['say', c.pid, rr.text, c.nick]);

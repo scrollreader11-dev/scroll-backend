@@ -130,6 +130,7 @@
     if (t === 'pong') { var r = Date.now() - m.c; rtt = r; if (r <= bestRtt * 1.3 || !offset) { bestRtt = Math.min(bestRtt, r); offset = m.n + r / 2 - Date.now(); } return; }
     if (t === 'me') return onMe(m);
     if ((t === 'rgme' || t === 'rgmsg' || t === 'rgout' || t === 'kb') && S.game === 'royale' && RG.msg(m)) return;
+    if ((t === 'trme' || t === 'trs' || t === 'trsay') && window.TR && TR.msg(m)) return;
     if (t === 'kb') { if (P && !P.dead) { P.vx += m.vx; P.vy += m.vy; } return; }
     if (t === 'pos') { if (P) { P.x = m.x; P.y = m.y; if (m.spawn) { P.dead = false; P.falling = 0; P.vx = P.vy = 0; } } return; }
     if (t === 'slow') { S.slowUntil = now() + m.ms; toast('You triggered a trap!', 2200); return; }
@@ -643,7 +644,7 @@
   function startGame(m) {
     S.ended = null; closeShop(); closeModals(); if (window.BWV) BWV.reset();
     S.game = m.game || 'bw';
-    ['bw', 'ctf', 'spleef', 'hide', 'duel', 'murder', 'build', 'royale', 'race'].forEach(function (g) { document.body.classList.toggle('g-' + g, g === S.game); });
+    ['bw', 'ctf', 'spleef', 'hide', 'duel', 'murder', 'build', 'royale', 'race', 'traitor'].forEach(function (g) { document.body.classList.toggle('g-' + g, g === S.game); });
     document.body.classList.toggle('mg', isMini());
     if (m.cfg && MG.GAMES[S.game]) Object.assign(MG.GAMES[S.game], m.cfg);
     S.custom = m.custom || null;
@@ -659,6 +660,7 @@
     if (S.game === 'duel') { S.score = m.score || [0, 0]; S.endAt = m.endAt; }
     if (S.game === 'murder') { S.endAt = m.endAt; S.det = m.det || 0; S.mrole = m.mrole || ''; S.golds = new Map(); (m.golds || []).forEach(function (q) { S.golds.set(q[0], q[1]); }); }
     if (S.game === 'royale') { S.endAt = m.endAt; RG.init(m, map); } else if (window.RG) RG.reset();
+    if (S.game === 'traitor' && window.TR) TR.init(m, map); else if (window.TR) TR.reset();
     if (S.game === 'build') { S.phase = m.phase; S.theme = m.theme; S.buildEnd = m.buildEnd; S.plotOwners = m.plotOwners || []; S.votePlot = m.votePlot != null ? m.votePlot : -1; S.voted = false; S.bbSel = { lay: 'g', v: 1 }; (m.bb || []).forEach(function (q) { bbApplyLocal(q[0], q[1], q[2], q[3], map); }); }
     S.map = map; D.resetChunks();
     bbUISync();
@@ -717,7 +719,7 @@
       if (!e) { if ((S.screen === 'hub' || S.screen === 'wait') && Date.now() - (S.whoAt || 0) > 2000) { S.whoAt = Date.now(); send({ t: 'who' }); } continue; }
       var f = a[4];
       e.flags = f; e.hp = a[6];
-      if (a.length > 7) { var x7 = a[7]; if (S.game === 'spleef') { if (e.id !== S.myId) e.z = x7 & 3; e.spFall = !!(x7 & 4); } else if (S.game === 'hide') e.prop = x7 ? MG.PROP_KINDS[x7 - 1] : ''; else if (S.game === 'ctf') e.carry = x7 ? x7 - 1 : -1; else if (S.game === 'royale') RG.extra(e, x7); }
+      if (a.length > 7) { var x7 = a[7]; if (S.game === 'spleef') { if (e.id !== S.myId) e.z = x7 & 3; e.spFall = !!(x7 & 4); } else if (S.game === 'hide') e.prop = x7 ? MG.PROP_KINDS[x7 - 1] : ''; else if (S.game === 'ctf') e.carry = x7 ? x7 - 1 : -1; else if (S.game === 'royale') RG.extra(e, x7); else if (S.game === 'traitor' && window.TR) TR.extra(e, x7); }
       if (e.id !== S.myId) {
         e.held = HELD[a[5]] || 'sword';
         e.buf.push([ts, a[1], a[2], a[3] / 100]); if (e.buf.length > 30) e.buf.shift();
@@ -744,6 +746,7 @@
   function nameHtml(e) { return e ? '<b style="color:' + teamCol(e.team) + '">' + esc(e.nick) + '</b>' : '?'; }
   function onEvent(ev) {
     var k = ev[0], e, p, i;
+    if (S.game === 'traitor' && window.TR && S.screen === 'game' && TR.event(ev)) return;
     if (S.screen === 'game' && !S.replay) potgEv(ev);
     if (k === 'pj') { if (S.screen !== 'hub' && S.screen !== 'wait') return; var fresh = !S.ents.has(ev[1]); var ne = addSpacePlayer({ id: ev[1], nick: ev[2], look: ev[3], x: ev[4], y: ev[5], team: ev[6] }); if (fresh && ev[1] !== S.myId) { ne.x = ev[4]; ne.y = ev[5]; D.burst('magic', ev[4], ev[5] - 20, 10, '#c4b5fd'); } updateOnline(); return; }
     if (k === 'pl') { var le = S.ents.get(ev[1]); if (le && ev[1] !== S.myId && (S.screen === 'hub' || S.screen === 'wait')) { D.burst('smoke', le.x, le.y - 16, 6); S.ents.delete(ev[1]); updateOnline(); } return; }
@@ -888,6 +891,7 @@
     if (S.quizOpen) { if (/^[1-4]$/.test(k)) quizPick(+k - 1); if (k === 'escape' || k === 'g') closeQuiz(); e.preventDefault(); return; }
     if (k === 'g' && S.screen === 'game' && S.en >= 0) { openQuiz(); return; }
     if (k === 'escape' && S.game === 'royale' && S.screen === 'game' && RG.key(k, e)) return;
+    if (k === 'escape' && S.game === 'traitor' && S.screen === 'game' && window.TR && TR.key(k, e)) return;
     if (k === 'escape') { closeShop(); closeModals(); $('qcMenu').classList.add('hidden'); return; }
     if (S.screen !== 'game' && S.screen !== 'hub' && S.screen !== 'wait') return;
     if (anyModal()) return;
@@ -906,7 +910,7 @@
     if (k === 'v' && window.BWV && BWV.on) { BWV.setMuted(!BWV.muted); voiceSync(); toast(BWV.muted ? 'Mic muted (press V to talk again)' : 'Mic on', 1300); }
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(k) >= 0) e.preventDefault();
   });
-  addEventListener('keyup', function (e) { var k = e.key.toLowerCase(); keys[k] = false; if (k === 'tab') showScore(false); });
+  addEventListener('keyup', function (e) { var k = e.key.toLowerCase(); keys[k] = false; if (S.game === 'traitor' && window.TR) TR.keyUp(k); if (k === 'tab') showScore(false); });
   addEventListener('blur', function () { keys = {}; mouse.l = mouse.r = false; });
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   addEventListener('mousemove', function (e) { mouse.x = e.clientX; mouse.y = e.clientY; var ch = $('crosshair'); ch.style.left = e.clientX + 'px'; ch.style.top = e.clientY + 'px'; });
@@ -1101,10 +1105,11 @@
     if (S.replay) { potgTick(dt, t); return; }
     screenToWorld();
     if (window.RG) RG.update(dt);
+    if (window.TR && S.game === 'traitor' && S.screen === 'game') TR.update(dt);
     if (!P) return;
     var me = S.ents.get(S.myId);
     var inGame = S.screen === 'game';
-    var locked = S.frozen || (inGame && snow() < S.goAt) || S.screen === 'end' || S.screen === 'loading' || anyModal() || (inGame && S.game === 'hide' && S.team === 1 && snow() < S.seekAt);
+    var locked = S.frozen || (inGame && snow() < S.goAt) || S.screen === 'end' || S.screen === 'loading' || anyModal() || (inGame && S.game === 'hide' && S.team === 1 && snow() < S.seekAt) || (inGame && S.game === 'traitor' && window.TR && TR.locked());
     if (me) me.hopT = P.hopT;
     if (!P.dead && !S.dead && !P.falling && !locked) {
       var ix = 0, iy = 0;
@@ -1363,6 +1368,7 @@
     if (S.game === 'ctf' && map.game === 'ctf') mgCtfDrawables(list, t);
     else if (S.game === 'murder') murderDrawables(list, t);
     else if (S.game === 'royale') RG.drawables(list, t);
+    else if (S.game === 'traitor' && window.TR) TR.drawables(list, t);
     else if (S.game === 'build') buildDrawables(list, t);
     var ents = Array.from(S.ents.values());
     ents.forEach(function (e) { if (spDrawn && ((e.id === S.myId ? (P.z || 0) : e.z || 0) !== vz)) return; if (e.x > L - 80 && e.x < L + vw + 80 && e.y > Tp - 120 && e.y < Tp + vh + 120) list.push({ k: 'ent', y: e.y, e: e }); });
@@ -1371,6 +1377,7 @@
     var near = inGame ? nearNpc() : nearObj();
     for (var q = 0; q < list.length; q++) {
       var d = list[q];
+      if (d.k.charAt(0) === 't' && d.k.charAt(1) === 'r' && window.TR && TR.drawItem(d, t)) continue;
       if (d.k === 'w') { var pa2 = S.placeAnim[d.i], sc2 = pa2 ? D.ease.back(Math.min(1, (tnow - pa2) / 180)) : 1; D.wallBlock(c, map.w[d.i], map.wc[d.i], d.x * T, d.ty * T, sc2); if (S.cracks[d.i] != null) D.cracks(c, d.x * T, d.ty * T, S.cracks[d.i], D.WALLH); }
       else if (d.k === 'rock') D.rock(c, d.x, d.by, t);
       else if (d.k === 'obj') drawObj(d.o, t, near === d.o);
@@ -1634,6 +1641,7 @@
   }
   function drawEnt(e, t) {
     if (S.game === 'royale' && S.screen === 'game' && RG.skipEnt(e)) return;
+    if (S.game === 'traitor' && window.TR && TR.skipEnt(e)) return;
     var tn = now(), x = e.x, y = e.y, sc = 1, rot = 0, alpha = 1;
     if (e.id === S.myId && P) { x = P.x; y = P.y; }
     var dead = e.dead || e.elim || (e.id === S.myId && (P.dead || S.dead));
@@ -1896,6 +1904,7 @@
   function drawTag(e, t) {
     var dead = e.dead || e.elim; if (dead) return;
     if (S.game === 'royale' && S.screen === 'game' && RG.hideTag(e)) return;
+    if (S.game === 'traitor' && window.TR && TR.skipEnt(e)) return;
     if (S.game === 'murder' && e.id === S.det) D.tag(c, 'DETECTIVE', e.x, e.y - 74, { size: 10, color: '#fff', bg: '#1d5fa8' });
     if ((e.flags || 0) & 1024 && e.id !== S.myId && !S.owner) return;
     if (S.game === 'hide' && S.screen === 'game' && e.prop) { if (S.team === 0 && e.id !== S.myId) D.tag(c, e.nick, e.x, e.y - 50, { size: 11, color: 'rgba(181,245,207,.85)' }); if (!(window.BWV && BWV.hearing && BWV.isTalking(e.id))) return; }
@@ -1913,7 +1922,7 @@
       var tag = (e.bot ? '' : '') + e.nick + (e.dc ? ' (AFK)' : '');
       D.tag(c, tag, x, y - 72, { size: 12, color: teamCol(e.team) });
       var hp = clamp(e.hp / 20, 0, 1);
-      if (S.game === 'spleef') return;
+      if (S.game === 'spleef' || S.game === 'traitor') return;
       A.rr(c, x - 18, y - 62, 36, 6, 3); c.fillStyle = 'rgba(15,10,40,.85)'; c.fill();
       A.rr(c, x - 17, y - 61, 34 * hp, 4, 2); c.fillStyle = hp > 0.5 ? '#2bd576' : hp > 0.25 ? '#ffd166' : '#ff5c6c'; c.fill();
     }
@@ -2414,8 +2423,8 @@
     clearTimeout(S.cqT); S.cqT = setTimeout(function () { if (S.qMode === 'cq') closeQuiz(true); }, (m.secs || 45) * 1000);
   }
   // ---- class game vote (cards are little live scenes: each game's portal, with everyone who voted for it lined up in front)
-  var VNAME = { bw: ['BED', 'WARS'], ctf: ['CAPTURE', 'FLAG'], spleef: ['TNT', 'SPLEEF'], hide: ['PROP', 'HUNT'], murder: ['MURDER', 'MYSTERY'], build: ['BUILD', 'BATTLE'], duel: ['', 'DUELS'], royale: ['SCROLL', 'ROYAL'], race: ['SCROLL', 'RACING'] };
-  var VGROUND = { bw: ['#5ccf62', '#52c45a'], ctf: ['#5ccf62', '#52c45a'], spleef: ['#cfe9ff', '#bfe0fb'], hide: ['#8fd16a', '#84c661'], murder: ['#b48a5a', '#a87f50'], build: ['#c8a46a', '#bd9a61'], duel: ['#9aa3b5', '#8e97aa'], royale: ['#7fb35a', '#74a850'], race: ['#6f7a8c', '#657084'] };
+  var VNAME = { traitor: ['STARSHIP', 'TRAITOR'], bw: ['BED', 'WARS'], ctf: ['CAPTURE', 'FLAG'], spleef: ['TNT', 'SPLEEF'], hide: ['PROP', 'HUNT'], murder: ['MURDER', 'MYSTERY'], build: ['BUILD', 'BATTLE'], duel: ['', 'DUELS'], royale: ['SCROLL', 'ROYAL'], race: ['SCROLL', 'RACING'] };
+  var VGROUND = { traitor: ['#4a5670', '#56637f'], bw: ['#5ccf62', '#52c45a'], ctf: ['#5ccf62', '#52c45a'], spleef: ['#cfe9ff', '#bfe0fb'], hide: ['#8fd16a', '#84c661'], murder: ['#b48a5a', '#a87f50'], build: ['#c8a46a', '#bd9a61'], duel: ['#9aa3b5', '#8e97aa'], royale: ['#7fb35a', '#74a850'], race: ['#6f7a8c', '#657084'] };
   function onVote(m) {
     var box = $('voteBox');
     if (m.done) {
@@ -2435,7 +2444,7 @@
       requestAnimationFrame(voteDraw);
     }
     S.voteEnd = now() + (m.left || 0); S.vote = m;
-    var games = m.games || ['bw', 'ctf', 'spleef', 'hide', 'murder', 'build', 'duel', 'royale', 'race'], top = 0;
+    var games = m.games || ['bw', 'ctf', 'spleef', 'hide', 'murder', 'build', 'duel', 'royale', 'race', 'traitor'], top = 0;
     games.forEach(function (g) { top = Math.max(top, m.counts[g] || 0); });
     if (!S.voteCards || S.voteCards.join() !== games.join()) {
       S.voteCards = games.slice();
@@ -2786,6 +2795,7 @@
   function mgWorldTop(t) {
     var tn = now();
     if (S.game === 'royale') RG.top(t);
+    if (S.game === 'traitor' && window.TR) TR.top(t);
     if (S.game === 'hide') {
       var m = S.map;
       if (snow() < S.seekAt && m.cage) { // the seekers' cage
@@ -2824,6 +2834,7 @@
   function mgScreen(t, z) {
     if (!P) return;
     if (S.game === 'royale') { RG.screen(t); return; }
+    if (S.game === 'traitor' && window.TR) { TR.screen(t, z); return; }
     var me = S.ents.get(S.myId);
     if (S.game === 'ctf' && S.flags.length) {
       var my = S.flags[S.team], en = S.flags[1 - S.team], b = S.map.bases[S.team];
@@ -2880,6 +2891,7 @@
   }
   function mgPrimary(it) {
     if (S.game === 'royale') return RG.click();
+    if (S.game === 'traitor') return true;
     if (S.game === 'duel') return false;
     if (S.game === 'murder') { if (it === 'bow') return false; doSwing(); return true; }
     if (S.game === 'build') { if (S.phase === 'build') bbPlaceAt(cursorTileFloor(), false); return true; }
@@ -2893,12 +2905,14 @@
   }
   function mgHold(it) {
     if (S.game === 'royale') return RG.hold();
+    if (S.game === 'traitor') return true;
     if (S.game === 'spleef') { if (it === 'shovel' && !touch) digTile(cursorTileFloor()); return true; }
     if (S.game === 'hide') { if (S.team === 1 && it === 'sword' && now() - (S.lastHoldSwing || 0) > 300) { doSwing(); S.did.swingSeek = true; } return true; }
     return false;
   }
   function mgSecondary() {
     if (S.game === 'royale') return true;
+    if (S.game === 'traitor') return true;
     if (S.game === 'duel') return true;
     if (S.game === 'murder') { if (S.mrole === 'm') toggleKnife(); return true; }
     if (S.game === 'build') { if (S.phase === 'build') bbPlaceAt(cursorTileFloor(), true); return true; }
@@ -2907,6 +2921,7 @@
     return false;
   }
   function mgKey(k) {
+    if (S.game === 'traitor' && window.TR) return TR.key(k);
     if (S.game === 'murder' && S.mrole === 'm' && (k === 'f' || k === 'q')) { toggleKnife(); return true; }
     if (S.game === 'build' && S.phase === 'build' && k === 'r') { bbCycle(); return true; }
     if (S.game === 'hide') {
@@ -2920,6 +2935,7 @@
   function mgTouch(btn) {
     if (!P || P.dead) return true;
     if (S.game === 'royale') return RG.touch(btn);
+    if (S.game === 'traitor' && window.TR) return TR.touch(btn);
     if (S.game === 'duel') { if (btn === 'atk') { var en2 = enemyClose(); if (en2) P.ang = Math.atan2(en2.y - P.y, en2.x - P.x); doSwing(); } return true; }
     if (S.game === 'murder') {
       if (btn === 'atk') { if (S.mrole === 'm' && S.held !== 'knife') { toggleKnife(); return true; } var en3 = enemyClose(); if (en3) P.ang = Math.atan2(en3.y - P.y, en3.x - P.x); doSwing(); return true; }
@@ -2946,7 +2962,7 @@
     $('mgTop').classList.toggle('hidden', !isMini());
     $('blind').classList.add('hidden');
     var ic = { bw: ['swords', 'brick-wall', 'sparkles'], ctf: ['swords', 'brick-wall', 'sparkles'], spleef: ['pickaxe', 'arrow-up', 'snowflake'], hide: S.team === 0 ? ['drama', 'music', ''] : ['swords', '', 'radar'],
-      duel: ['swords', '', ''], murder: S.mrole === 'm' ? ['sword', 'hand', ''] : ['hand', '', 'target'], build: ['brick-wall', 'eraser', ''], royale: ['crosshair', 'package', 'refresh-cw'], race: ['swords', '', ''] }[S.game];
+      duel: ['swords', '', ''], murder: S.mrole === 'm' ? ['sword', 'hand', ''] : ['hand', '', 'target'], build: ['brick-wall', 'eraser', ''], royale: ['crosshair', 'package', 'refresh-cw'], race: ['swords', '', ''], traitor: ['hand', '', ''] }[S.game];
     if (S.game === 'murder' && S.mrole === 'm') ic = ['sword', 'hand', ''];
     $('mgRole').classList.toggle('hidden', S.game !== 'hide' && S.game !== 'murder');
     if (S.game === 'murder') $('mgRole').innerHTML = S.mrole === 'm' ? '<span class="ic"></span><div>MURDERER<small>Hold the knife to strike · don’t get seen</small></div>' : S.mrole === 'd' ? '<span class="ic"></span><div>DETECTIVE<small>Shoot the murderer · don’t miss</small></div>' : '<span class="ic"></span><div>INNOCENT<small>Collect 10 for a bow · survive</small></div>';
@@ -2962,6 +2978,7 @@
     else if (S.game === 'spleef') { tm.textContent = B.fmtTime(el); nx.textContent = sn < S.sdAt ? 'Sudden death in ' + B.fmtTime((S.sdAt - sn) / 1000) : 'SUDDEN DEATH'; }
     else if (S.game === 'duel') { tm.textContent = B.fmtTime((S.endAt - sn) / 1000); nx.textContent = 'First to ' + MG.GAMES.duel.wins + ' kills'; }
     else if (S.game === 'murder') { tm.textContent = B.fmtTime((S.endAt - sn) / 1000); nx.textContent = 'Innocents survive in'; }
+    else if (S.game === 'traitor') { tm.textContent = ''; nx.textContent = ''; }
     else if (S.game === 'royale') { var zt = RG.zone(); if (zt) { tm.textContent = B.fmtTime(zt.left / 1000); nx.textContent = zt.shrink ? 'Storm closing' : 'Storm closes in'; } }
     else if (S.game === 'build') { if (S.phase === 'build') { tm.textContent = B.fmtTime((S.buildEnd - sn) / 1000); nx.textContent = '' + S.theme; } else { tm.textContent = S.phase === 'vote' ? 'VOTE' : 'DONE'; nx.textContent = S.theme; } }
   }
@@ -2987,6 +3004,8 @@
     } else if (S.game === 'murder') {
       var alive2 = 0; S.ents.forEach(function (e) { if (!e.dead && !e.elim) alive2++; });
       h = '<span class="pill"><svg class="ui-i" aria-hidden="true"><use href="#ui-users"/></svg> ' + alive2 + ' alive</span>' + (S.mrole === 'm' ? '<span class="pill hot">you are the murderer</span>' : '<span class="pill" style="color:#ffd166">' + (S.gold || 0) + (S.inv && S.inv.bow ? '</span><span class="pill">' + (S.inv.arrows || 0) : '/10') + '</span>');
+    } else if (S.game === 'traitor' && window.TR) {
+      h = TR.hudPills();
     } else if (S.game === 'build') {
       h = '<span class="pill" style="color:#ffd166">' + esc(S.theme) + '</span>' + (S.phase === 'build' ? '<span class="pill">build on YOUR plot</span>' : S.phase === 'vote' ? '<span class="pill hot">VOTING</span>' : '<span class="pill"><svg class="ui-i" aria-hidden="true"><use href="#ui-trophy"/></svg> results</span>');
     }
@@ -2994,11 +3013,13 @@
     tutTick();
   }
   function mgPrompt(pr) {
+    if (S.game === 'traitor') return true;
     if (S.game === 'royale' && P && !P.dead) return RG.prompt(pr, touch);
     if (S.game === 'hide' && S.team === 0 && P && !P.dead) { var p = nearProp(P.x, P.y); if (p) { pr.classList.remove('hidden'); pr.textContent = (touch ? 'Tap to become a ' : 'E · Become a ') + MG.PROPS[p.kind].name; return true; } }
     return false;
   }
   function mgDeath(d, killer, final, kind) {
+    if (S.game === 'traitor') { d.classList.add('hidden'); return true; }
     if (S.game === 'royale') return RG.death(d, killer, kind);
     if (S.game === 'duel') {
       d.innerHTML = '<div class="big">SLAIN!</div><div class="sub">' + (killer ? '<span style="color:' + teamCol(killer.team) + '">' + esc(killer.nick) + '</span> got you · ' : '') + '<b>' + S.score[0] + ' – ' + S.score[1] + '</b></div><div class="sub" style="margin:0">Back in</div><div class="cd" id="deathCd">3</div>';
@@ -3069,6 +3090,7 @@
     if (m.game === 'murder') { var mm2 = (m.stats || []).find(function (x) { return x.id === m.murderer; }); $('eSub').innerHTML = (m.winner === 1 ? 'The murderer wins!' : 'The innocents win!') + (mm2 ? ' The murderer was <b style="color:#ff5c6c">' + esc(mm2.nick) + '</b>' : ''); }
     if (m.game === 'royale') { try { RG.end(m); } catch (e9) {} var rw = (m.stats || []).find(function (x) { return x.team === m.winner; }); $('eSub').innerHTML = (rw ? '<span style="color:' + teamCol(rw.team) + '">' + esc(rw.nick) + '</span> wins the match!' : 'Nobody survived!') + ' · You placed <b style="color:#ffd166">#' + (me.place || '?') + '</b>'; }
     if (m.game === 'race') { var rw2 = (m.stats || []).find(function (x) { return x.team === m.winner; }); $('eSub').innerHTML = (rw2 ? '<span style="color:' + teamCol(rw2.team) + '">' + esc(rw2.nick) + '</span> wins on ' + esc(m.trackName || 'the track') : 'Race over') + ' · You placed <b style="color:#ffd166">#' + (me.place || '?') + '</b>'; }
+    if (m.game === 'traitor' && window.TR) $('eSub').innerHTML = TR.end(m);
     if (m.game === 'build') { var r1 = m.results && m.results[0]; $('eSub').innerHTML = 'Theme: <b>' + esc(m.theme || '') + '</b>' + (r1 ? ' · <span style="color:#ffd166">' + esc(r1.nick) + '</span> won with ' + r1.avg + '' : ''); }
     void win;
   }
@@ -3081,6 +3103,7 @@
     else if (m.game === 'murder') { st.sort(function (a, b) { return (b.role === 'm' ? 5 : 0) + b.kills - ((a.role === 'm' ? 5 : 0) + a.kills); }); head = '<th>Role</th><th>Kills</th><th>Gold</th><th>Survived</th>'; row = function (s) { return '<td>' + (s.role === 'm' ? 'Murderer' : s.role === 'd' ? 'Detective' : 'Innocent') + '</td><td>' + s.kills + '</td><td>' + (s.gold || 0) + '</td><td>' + (s.survived ? '' : '–') + '</td>'; }; }
     else if (m.game === 'royale') { st.sort(function (a, b) { return (a.place || 99) - (b.place || 99); }); head = '<th>Place</th><th>Eliminations</th><th>Shots</th>'; row = function (s) { return '<td>' + (['1st', '2nd', '3rd'][s.place - 1] || '#' + (s.place || '?')) + '</td><td>' + s.kills + '</td><td>' + (s.shots || 0) + '</td>'; }; }
     else if (m.game === 'race') { st.sort(function (a, b) { return (a.place || 99) - (b.place || 99); }); head = '<th>Place</th><th>Time</th>'; row = function (s) { return '<td>' + (['1st', '2nd', '3rd'][s.place - 1] || '#' + (s.place || '?')) + '</td><td>' + (s.ft ? fmtRace(s.ft) : 'DNF') + '</td>'; }; }
+    else if (m.game === 'traitor' && window.TR) { var tt9 = TR.endTable(st); head = tt9.head; row = tt9.row; }
     else if (m.game === 'build') { st.sort(function (a, b) { return (a.place || 9) - (b.place || 9); }); head = '<th>Place</th><th>Stars</th><th>Pieces</th>'; row = function (s) { return '<td>' + (['1st', '2nd', '3rd'][s.place - 1] || '#' + (s.place || '?')) + '</td><td>' + (s.score || '–') + '</td><td>' + (s.placed || 0) + '</td>'; }; }
     else { st.sort(function (a, b) { return (b.finds * 3 + b.taunts + (b.survived ? 5 : 0)) - (a.finds * 3 + a.taunts + (a.survived ? 5 : 0)); }); head = '<th>Started as</th><th>Found</th><th>Taunts</th><th>Survived</th>'; row = function (s) { return '<td>' + (s.team === 0 || s.survived ? '' : '') + '</td><td>' + (s.finds || 0) + '</td><td>' + (s.taunts || 0) + '</td><td>' + (s.survived ? '' : '–') + '</td>'; }; }
     return '<tr><th>#</th><th>Player</th>' + head + '</tr>' + st.map(function (s, i) { return '<tr' + (s.id === m.you ? ' class="you"' : '') + '><td>' + (i + 1) + '</td><td><b style="color:' + (m.game === 'hide' ? (s.team === 0 ? '#2bd576' : '#ff8b98') : teamCol(s.team)) + '">' + (s.bot ? '' : '') + esc(s.nick) + '</b></td>' + row(s) + '</tr>'; }).join('');
@@ -3092,6 +3115,7 @@
     if (S.game === 'hide') return S.team === 0 ? ['You are a', 'HIDER', '#2bd576', 'Copy a prop and hide! The seekers come out in ' + MG.GAMES.hide.hideSec + 's'] : ['You are a', 'SEEKER', '#ff5c6c', 'Hiders are disguised as props. Hit the fakes!'];
     if (S.game === 'duel') { var rk3 = MG.rankOf(S.myElo); return ['1v1 · first to ' + MG.GAMES.duel.wins, 'DUEL', rk3.color, 'Sprint for knockback, jump for crits. Don’t fall off!']; }
     if (S.game === 'murder') return S.mrole === 'm' ? ['Shhh… you are the', 'MURDERER', '#ff5c6c', 'F draws your knife. One hit kills. Don’t get seen!'] : S.mrole === 'd' ? ['You are the', 'DETECTIVE', '#3fa9ff', 'You have a bow. Find the murderer and don’t miss!'] : ['You are', 'INNOCENT', '#2bd576', 'Collect 10 for a bow. Stay with people you trust…'];
+    if (S.game === 'traitor' && window.TR) return TR.intro();
     if (S.game === 'royale') return ['Welcome to', 'SCROLL ROYALE', '#ffb02e', 'Jump from the bus · loot chests · beat the storm · last one standing wins!'];
     if (S.game === 'build') return ['Build this theme:', (S.theme || '???').toUpperCase() + '', '#ffd166', MG.GAMES.build.buildSec + ' seconds on your plot — then everyone votes!'];
     return ['You are on the', tm.name.toUpperCase() + ' TEAM', tm.color, 'Protect your bed · Destroy the others'];
@@ -3420,6 +3444,12 @@
     { h: 'Climb the ranks', p: 'Public duels are <b>ranked</b>: Bronze → Silver → Gold → Diamond. Winning against stronger players earns more points.', art: function (x, t) { artBg(x); MG.RANKS.forEach(function (r2, k) { x.fillStyle = r2.color; x.beginPath(); x.arc(60 + k * 60, 150 + Math.sin(t * 2 + k) * 8, 20, 0, 7); x.fill(); x.strokeStyle = '#1b1636'; x.lineWidth = 4; x.stroke(); }); } },
     { h: 'The void is a weapon', p: 'The edge has no rails. A well-timed knockback hit wins a round without doing a single heart of damage.', keys: '<kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump · <kbd>Left click</kbd> swing', tk: 'Full joystick = sprint · jump · swing', art: function (x, t) { artBg(x, '#1d3a6a'); D.spTile(x, 'sand', 60, 170, 3, true); D.spTile(x, 'sand', 100, 170, 4, true); var u = (t % 1.3) / 1.3; gimAt(x, 160 + u * 90, 185 + u * u * 60, { skin: 'bear', body: '#2bd576' }, t); } },
   ] };
+  HELP.traitor = { name: 'Starship Traitor', icon: '', pages: [
+    { h: 'Someone aboard is a traitor', p: 'Up to 16 players on a spaceship. Most are <b style="color:#3fa9ff">crew</b>. 1 to 3 are <b style="color:#ff5c6c">traitors</b>. Nobody knows who.', art: function (x, t) { artBg(x, '#101a33'); [['cat', '#ff922b'], ['ninja', '#4a4f6a'], ['duck', '#ffd166'], ['bear', '#8a5a3b']].forEach(function (q, k) { gimAt(x, 60 + k * 80, 210, { skin: q[0], body: q[1] }, t + k); }); } },
+    { h: 'Crew: do your tasks', p: 'Walk to the glowing yellow consoles and press <kbd>E</kbd>. Each one is a small job: hold a button, join wires, type a code. When every task is done, the crew wins.', art: function (x, t) { artBg(x, '#14304a'); gimAt(x, 150, 210, YOU(), t); } },
+    { h: 'Traitors: don’t get caught', p: 'Press <kbd>Q</kbd> next to someone to kill them. Hide in vents with <kbd>E</kbd>. <kbd>F</kbd> sabotages: lights out, or a reactor meltdown that needs two people to fix.', art: function (x, t) { artBg(x, '#4a1424'); gimAt(x, 150, 210, { skin: 'skeleton', body: '#eef2ff' }, t); } },
+    { h: 'Meetings', p: 'Find a body? Press <kbd>R</kbd>. Or press the red button on the table. Everyone talks, then votes. Most votes gets thrown out of the airlock. You can only talk in meetings, so watch closely.', art: function (x, t) { artBg(x, '#2a2a4a'); gimAt(x, 100, 210, YOU(), t); } },
+  ] };
   HELP.murder = { name: 'Murder Mystery', icon: '', pages: [
     { h: 'Trust no one', p: '8 players. One is the <b style="color:#ff5c6c">murderer</b>, one is the <b style="color:#3fa9ff">detective</b> with a bow. Everyone else is innocent.', art: function (x, t) { artBg(x, '#2a1a5e'); [['cat', '#ff922b'], ['ninja', '#4a4f6a'], ['duck', '#ffd166'], ['bear', '#2bd576']].forEach(function (q, k) { gimAt(x, 60 + k * 60, 215, { skin: q[0], body: q[1] }, t + k); }); x.font = '30px system-ui'; x.textAlign = 'center'; x.fillText('', 150, 70); } },
     { h: 'The knife', p: 'The murderer draws the knife with <kbd>F</kbd> — one stab kills. But anyone nearby <b>sees</b> the knife and will run, scream and shoot.', art: function (x, t) { artBg(x, '#5a1a3a'); gimAt(x, 150, 210, { skin: 'skeleton', body: '#eef2ff' }, t); itemAt(x, 'knife', 200, 140, 3); } },
@@ -3444,7 +3474,7 @@
   var help = { g: 'bw', i: 0, raf: 0 };
   function openHelp(g) {
     help.g = HELP[g] ? g : 'bw'; help.i = 0; S.helpGame = help.g;
-    $('hGames').innerHTML = ['bw', 'ctf', 'spleef', 'hide', 'duel', 'murder', 'build', 'royale', 'race'].map(function (k) { return '<button data-hg="' + k + '"' + (k === help.g ? ' class="on"' : '') + '>' + HELP[k].icon + ' ' + HELP[k].name + '</button>'; }).join('');
+    $('hGames').innerHTML = ['bw', 'ctf', 'spleef', 'hide', 'duel', 'murder', 'build', 'royale', 'race', 'traitor'].map(function (k) { return '<button data-hg="' + k + '"' + (k === help.g ? ' class="on"' : '') + '>' + HELP[k].icon + ' ' + HELP[k].name + '</button>'; }).join('');
     openModal('mHelp'); helpRender();
     cancelAnimationFrame(help.raf); (function loop() { if ($('mHelp').classList.contains('hidden')) return; var cvh = $('hArt'); if (cvh) { var x = cvh.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 300, 300); try { HELP[help.g].pages[help.i].art(x, now() / 1000); } catch (e) {} } help.raf = requestAnimationFrame(loop); })();
   }
@@ -3471,6 +3501,7 @@
   // debug hook for automated tests
   D.gunCol = function (e) { return S.game === 'royale' && window.MG && MG.RRAR[e.rrar | 0] ? MG.RRAR[e.rrar | 0].c : null; };
   if (window.RMP) RMP.attach({ S: S, send: send, toast: toast });
+  if (window.TR) TR.attach({ S: S, getP: function () { return P; }, ctx: c, cam: cam, send: send, now: now, snow: snow, toast: toast, toastBig: toastBig, edgeArrow: edgeArrow, shake: function (v) { S.shake = Math.max(S.shake, v); }, get touch() { return touch; } });
   if (window.RG) RG.attach({ S: S, getP: function () { return P; }, ctx: c, cam: cam, send: send, now: now, snow: snow, toast: toast, toastBig: toastBig, mouse: mouse, keys: keys, entPos: entPos, playAgain: playAgain, shake: function (v) { S.shake = Math.max(S.shake, v); }, get touch() { return touch; } });
   window.BWG = { openHelp: function (g) { openHelp(g); }, skinShop: function () { openSkinShop(); }, viewZ: function () { return viewZ(); }, dbg: function () { return { ct: cursorTile(), act: canAct(), r: mouse.r, wx: mouse.wx, wy: mouse.wy }; }, S: S, get P() { return P; }, send: send, cam: cam, mouse: mouse, keys: keys, openShop: openShop, selectSlot: selectSlot };
 

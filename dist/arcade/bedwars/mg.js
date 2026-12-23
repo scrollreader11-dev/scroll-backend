@@ -39,6 +39,8 @@
       desc: 'Drop from the bus, loot, outlast the storm', tag: 'Battle royale' },
     race: { key: 'race', name: 'Scroll Racing', short: 'RACING', icon: '', teams: 8, per: 1, max: 8, mins: 9,
       desc: 'Kart race with up to 8 racers. Drift, grab items, cross the line first', tag: 'Kart racing' },
+    traitor: { key: 'traitor', name: 'Starship Traitor', short: 'TRAITOR', icon: '', teams: 8, per: 1, max: 8, killCd: 24, discuss: 25, vote: 30, tasks: 5,
+      desc: 'Fix the ship, find the traitor, vote them out', tag: 'Social deduction' },
   };
   // ================================================================ SCROLL ROYALE data (shared by server + client)
   // Health and shield are 0–100. dmg = per bullet, rate = ms between shots, mag = clip, rl = reload ms, sp = spread (rad),
@@ -100,7 +102,7 @@
   M.GUNS = {}; M.GUN_ORDER = [];
   M.RW_KEYS.forEach(function (k) { var w = M.RW[k]; M.GUNS[k] = { n: w.n, a: w.am, r: w.rate || 500, d: w.dmg || 0, p: w.pel || 1 }; M.GUN_ORDER.push(k); if (B.HOTBAR_ORDER.indexOf(k) < 0) B.HOTBAR_ORDER.push(k); B.ITEM_NAMES[k] = w.n; });
   if (B.HOTBAR_ORDER.indexOf('pickaxe') < 0) B.HOTBAR_ORDER.push('pickaxe'); B.ITEM_NAMES.pickaxe = 'Pickaxe';
-  M.isMini = function (g) { return g === 'ctf' || g === 'spleef' || g === 'hide' || g === 'duel' || g === 'murder' || g === 'build' || g === 'royale' || g === 'race'; };
+  M.isMini = function (g) { return g === 'ctf' || g === 'spleef' || g === 'hide' || g === 'duel' || g === 'murder' || g === 'build' || g === 'royale' || g === 'race' || g === 'traitor'; };
   M.RANKS = [
     { key: 'bronze', name: 'Bronze', at: 0, color: '#c67b4e' },
     { key: 'silver', name: 'Silver', at: 1100, color: '#c5cfe2' },
@@ -434,6 +436,101 @@
     for (var t = 0; t < 8; t++) { var s = spots[t % spots.length]; m.bases.push({ team: t, cx: Math.floor(s.x / T), cy: Math.floor(s.y / T), spawn: s, inward: [0, 1], right: [1, 0], rect: [0, 0, 0, 0] }); }
     return m;
   };
+
+  // ================================================================ STARSHIP TRAITOR
+  // A spaceship: rooms joined by corridors, walls wherever floor meets space. Shared by server and client.
+  // m.trRoom[i] = room index (or 255 in a corridor). m.trSt = task stations, m.trVents, m.trTable, m.trSpawns.
+  M.TR_ROOMS = [
+    { k: 'mess', n: 'Mess Hall', r: [27, 9, 44, 23], c: '#5c6f86' },
+    { k: 'med', n: 'Med Bay', r: [16, 11, 25, 21], c: '#4f8a83' },
+    { k: 'comms', n: 'Comms', r: [46, 11, 55, 21], c: '#6a6390' },
+    { k: 'engine', n: 'Engine Room', r: [4, 27, 15, 40], c: '#8a6a4f' },
+    { k: 'bridge', n: 'Bridge', r: [56, 27, 67, 40], c: '#4f6e9a' },
+    { k: 'reactor', n: 'Reactor', r: [4, 45, 14, 58], c: '#8a4f5c' },
+    { k: 'elec', n: 'Electrical', r: [19, 46, 28, 57], c: '#857a3f' },
+    { k: 'storage', n: 'Storage', r: [31, 44, 41, 60], c: '#6b6b6b' },
+    { k: 'oxygen', n: 'Oxygen', r: [44, 46, 53, 56], c: '#3f8564' },
+    { k: 'shields', n: 'Shields', r: [57, 45, 67, 57], c: '#5a5f99' },
+  ];
+  // task kinds: hold = keep the button held, wires = join matching colours, dial = stop the needle in the zone,
+  // code = type the number shown, taps = press every glowing cell. sec = the shortest time it can honestly take.
+  M.TR_KINDS = {
+    hold: { sec: 4 }, wires: { sec: 3 }, dial: { sec: 3 }, code: { sec: 3 }, taps: { sec: 3 },
+  };
+  M.TR_TASKS = [
+    ['mess', 'hold', 'Empty the garbage', 30, 10], ['mess', 'wires', 'Fix wiring', 42, 10],
+    ['med', 'hold', 'Run a body scan', 20, 12], ['med', 'code', 'Log medicine stock', 24, 20],
+    ['comms', 'hold', 'Download data', 50, 12], ['comms', 'dial', 'Tune the antenna', 54, 18],
+    ['engine', 'hold', 'Refuel the engine', 6, 29], ['engine', 'dial', 'Align engine output', 6, 38],
+    ['bridge', 'dial', 'Chart the course', 65, 30], ['bridge', 'hold', 'Upload flight data', 65, 38],
+    ['reactor', 'code', 'Start the reactor', 9, 46],
+    ['elec', 'wires', 'Fix wiring', 20, 47], ['elec', 'dial', 'Calibrate the power', 27, 47],
+    ['storage', 'hold', 'Fill fuel cans', 32, 59], ['storage', 'taps', 'Sort the cargo', 40, 59],
+    ['oxygen', 'taps', 'Clean the air filter', 45, 55], ['oxygen', 'code', 'Check O2 levels', 52, 47],
+    ['shields', 'taps', 'Prime the shields', 62, 56], ['shields', 'wires', 'Fix wiring', 66, 46],
+  ];
+  M.TR_VENTS = [ // groups: a traitor in a vent can hop to the other vents of the same group
+    [[12, 29], [12, 55], [22, 19]],        // engine, reactor, med bay
+    [[25, 55], [38, 46], [50, 53]],        // electrical, storage, oxygen
+    [[53, 19], [59, 29], [64, 49]],        // comms, bridge, shields
+  ];
+  // furniture: [kind, tx, ty, w, h, solid]. Solid pieces block walking (bots path around them too).
+  M.TR_DECO = [
+    ['table', 30, 19, 2, 2, 1], ['table', 41, 19, 2, 2, 1],
+    ['bed', 17, 14, 1, 2, 1], ['bed', 17, 17, 1, 2, 1], ['scanpad', 20, 15, 2, 2, 0],
+    ['rack', 46, 12, 1, 2, 1], ['rack', 46, 19, 1, 2, 1], ['dish', 51, 15, 2, 2, 0],
+    ['engine', 9, 32, 3, 3, 1],
+    ['navdesk', 62, 33, 2, 2, 1], ['window', 67, 30, 1, 8, 0],
+    ['core', 8, 50, 3, 3, 1],
+    ['generator', 26, 51, 2, 2, 1], ['hazard', 21, 54, 3, 1, 0],
+    ['crate', 32, 48, 2, 2, 1], ['crate', 39, 50, 2, 2, 1], ['crate', 35, 54, 2, 2, 1], ['crate', 33, 53, 1, 1, 1],
+    ['tank', 45, 48, 1, 2, 1], ['plants', 49, 49, 3, 2, 0],
+    ['emitter', 61, 50, 3, 3, 0],
+  ];
+  M.genTraitor = function () {
+    var m = blank(); m.game = 'traitor';
+    var room = new Uint8Array(N); for (var i = 0; i < N; i++) room[i] = 254;
+    function fl(x0, y0, x1, y1, rk) { for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) { var j = y * W + x; m.g[j] = G.FLOOR; if (rk != null) room[j] = rk; else if (room[j] === 254) room[j] = 255; } }
+    M.TR_ROOMS.forEach(function (q, k) { fl(q.r[0], q.r[1], q.r[2], q.r[3], k); });
+    // corridors (3 wide)
+    fl(15, 33, 56, 35);                 // main east-west corridor
+    fl(34, 23, 37, 33);                 // mess hall -> corridor
+    fl(34, 35, 37, 44);                 // corridor -> storage
+    fl(25, 15, 27, 17);                 // med bay <-> mess hall
+    fl(44, 15, 46, 17);                 // mess hall <-> comms
+    fl(20, 21, 22, 33);                 // med bay -> corridor
+    fl(49, 21, 51, 33);                 // comms -> corridor
+    fl(8, 40, 10, 45);                  // engine -> reactor
+    fl(22, 35, 24, 46);                 // corridor -> electrical
+    fl(47, 35, 49, 46);                 // corridor -> oxygen
+    fl(60, 40, 62, 45);                 // bridge -> shields
+    fl(53, 50, 57, 52);                 // oxygen <-> shields
+    fl(14, 50, 19, 52);                 // reactor <-> electrical
+    // walls: every empty tile touching a floor tile
+    var walls = [];
+    for (var y = 1; y < H - 1; y++) for (var x = 1; x < W - 1; x++) {
+      var j = y * W + x; if (m.g[j]) continue;
+      var touch = false; for (var dy = -1; dy <= 1 && !touch; dy++) for (var dx = -1; dx <= 1; dx++) if (m.g[(y + dy) * W + x + dx] === G.FLOOR) { touch = true; break; }
+      if (touch) walls.push(j);
+    }
+    walls.forEach(function (j) { m.g[j] = G.FLOOR; m.w[j] = 4; room[j] = 253; });
+    for (i = 0; i < N; i++) { m.noBuild[i] = 1; m.noMine[i] = 1; }
+    m.trRoom = room;
+    // the meeting table in the mess hall (solid); the emergency button sits on it
+    m.trTable = { x: tcx(35.5) , y: tcx(16), tiles: [] };
+    for (y = 15; y <= 17; y++) for (x = 34; x <= 37; x++) { m.obj[y * W + x] = 9; m.trTable.tiles.push(y * W + x); }
+    m.trTable.x = 36 * T; m.trTable.y = 16 * T + T / 2;
+    m.trDeco = M.TR_DECO.map(function (d) { for (var yy = d[2]; yy < d[2] + d[4]; yy++) for (var xx = d[1]; xx < d[1] + d[3]; xx++) if (d[5]) m.obj[yy * W + xx] = 9; return { k: d[0], tx: d[1], ty: d[2], w: d[3], h: d[4], solid: !!d[5], x: d[1] * T, y: d[2] * T }; });
+    // stations: stand next to them (they're against a wall, so the tile itself stays walkable)
+    m.trSt = M.TR_TASKS.map(function (t, k) { return { id: k, room: t[0], kind: t[1], name: t[2], tx: t[3], ty: t[4], x: tcx(t[3]), y: tcx(t[4]) }; });
+    m.trFix = { lights: { x: tcx(24), y: tcx(56), tx: 24, ty: 56 }, reactor: [{ x: tcx(5), y: tcx(51), tx: 5, ty: 51 }, { x: tcx(13), y: tcx(51), tx: 13, ty: 51 }] };
+    m.trVents = []; M.TR_VENTS.forEach(function (g, gi) { g.forEach(function (v) { m.trVents.push({ id: m.trVents.length, g: gi, tx: v[0], ty: v[1], x: tcx(v[0]), y: tcx(v[1]) }); }); });
+    // spawns around the table
+    m.trSpawns = []; for (var a = 0; a < 16; a++) { var an = (a % 2 ? a + 8 : a) / 16 * Math.PI * 2; m.trSpawns.push({ x: m.trTable.x + Math.cos(an) * 3.5 * T, y: m.trTable.y + Math.sin(an) * 2.9 * T }); }
+    m.bases = []; for (var t2 = 0; t2 < 8; t2++) { var s2 = m.trSpawns[t2]; m.bases.push({ team: t2, cx: Math.floor(s2.x / T), cy: Math.floor(s2.y / T), spawn: s2, inward: [0, 1], right: [1, 0], rect: [0, 0, 0, 0] }); }
+    return m;
+  };
+  M.trRoomAt = function (m, x, y) { var tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= W || ty >= H) return null; var k = m.trRoom[ty * W + tx]; return k < M.TR_ROOMS.length ? M.TR_ROOMS[k] : null; };
   // ================================================================ SCROLL ROYALE MAP
   // An island with towns (houses with roofs), a farm, a quarry, a park, roads, forests and destructible stuff.
   // Destructibles: m.rgObjs [{id, i, kind}] (tile is solid via m.obj = 9). Houses: m.houses [{x0,y0,x1,y1}] (roofs drawn by the client).
@@ -575,7 +672,7 @@
   };
   M.inPlot = function (m, plot, i) { var p = m.plots[plot]; if (!p) return false; var x = i % W, y = (i / W) | 0; return x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1; };
 
-  M.genMap = function (game, seed, custom) { if (game !== 'royale' && game !== 'bw') B.setDims(72, 72); if (custom) return M.buildCustom(custom); return game === 'ctf' ? M.genCTF(seed) : game === 'spleef' ? M.genSpleef(seed) : game === 'hide' ? M.genHide(seed) : game === 'duel' ? M.genDuel(seed) : game === 'murder' ? M.genMurder(seed) : game === 'build' ? M.genBuild(seed) : game === 'royale' ? M.genRoyale(seed) : game === 'race' ? M.genDuel(seed) : B.genMap(); };
+  M.genMap = function (game, seed, custom) { if (game !== 'royale' && game !== 'bw') B.setDims(72, 72); if (custom) return M.buildCustom(custom); return game === 'ctf' ? M.genCTF(seed) : game === 'spleef' ? M.genSpleef(seed) : game === 'hide' ? M.genHide(seed) : game === 'duel' ? M.genDuel(seed) : game === 'murder' ? M.genMurder(seed) : game === 'build' ? M.genBuild(seed) : game === 'royale' ? M.genRoyale(seed) : game === 'race' ? M.genDuel(seed) : game === 'traitor' ? M.genTraitor(seed) : B.genMap(); };
 
   // Hotbar per game.
   M.hotbar = function (game, inv, role) {
@@ -586,6 +683,7 @@
     if (game === 'build') return ['fists'];
     if (game === 'royale') return ['pickaxe'];
     if (game === 'race') return ['fists'];
+    if (game === 'traitor') return ['fists'];
     return B.hotbar(inv);
   };
   root.MG = M;
