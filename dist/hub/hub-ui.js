@@ -484,6 +484,12 @@
     act.appendChild(more); info.appendChild(act);
     if (st.k === 'dl') { var pr = h('div', { class: 'gp-prog' }, [h('div', { class: 'row2' }, [h('span', { text: st.update ? 'Updating' : 'Downloading' }), h('span', { class: 'slot', 'data-g': g.id, 'data-mode': 'rec' })]), h('div', { class: 'mini-bar' }, h('i', { 'data-gprog': g.id, style: 'width:' + Math.round(st.pct) + '%' }))]); info.appendChild(pr); }
     v.appendChild(h('div', { class: 'gp-head' }, [cover, info]));
+    if (g.trailer) {
+      // the game's trailer: loads only when played, so the page stays light
+      var vid = h('video', { controls: true, preload: 'none', playsinline: true, poster: g.poster || g.art, style: 'width:100%;display:block;border-radius:14px;background:#000;aspect-ratio:16/9' });
+      vid.appendChild(h('source', { src: g.trailer, type: 'video/mp4' }));
+      v.appendChild(h('div', { class: 'panel', style: 'margin-top:18px' }, [h('h3', { text: 'Trailer' }), vid]));
+    }
     var stats = h('div', { class: 'stats' });
     function stat(k, val) { stats.appendChild(h('div', { class: 'stat' }, [h('div', { class: 'k', text: k }), h('div', { class: 'v', text: val })])); }
     stat('Version', 'v' + g.v + (g.rev ? ' / ' + g.rev : '')); stat('Status', upd ? 'Update available' : inst ? 'Installed' : 'Not installed'); stat('Players', g.players || (g.cats.indexOf('Multiplayer') >= 0 ? 'Multiplayer' : 'Single player')); stat('Installed size', rec ? Hub.bytes(rec.size || 0) : 'Not installed'); stat('Updated', g.ts ? Hub.dateShort(g.ts) : 'Launch version'); v.appendChild(stats);

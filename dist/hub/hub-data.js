@@ -59,7 +59,7 @@
   };
   function origGame(o) {
     var x = (Hub.manifest.versions || {})[o.id] || {};
-    return { id: o.id, kind: 'original', title: o.title, dev: o.dev, tagline: o.tagline, desc: o.desc, art: o.art, url: o.url, entry: o.entry, tags: o.tags, cats: genresOf(o.tags), players: o.players, v: o.v || '1.0.0', rev: o.rev || '', ts: o.ts || 0, notes: o.notes || '', hist: x.hist || [], files: o.files || [], casino: !!o.casino, accent: o.accent };
+    return { id: o.id, kind: 'original', title: o.title, dev: o.dev, tagline: o.tagline, desc: o.desc, art: o.art, url: o.url, entry: o.entry, tags: o.tags, cats: genresOf(o.tags), players: o.players, v: o.v || '1.0.0', rev: o.rev || '', ts: o.ts || 0, notes: o.notes || '', hist: x.hist || [], files: o.files || [], casino: !!o.casino, accent: o.accent, trailer: o.trailer || '', poster: o.poster || '' };
   }
   var ART_LOCAL = /^\/(storage|arcade|hub|casino)\//;
   function webGame(g, id) {
