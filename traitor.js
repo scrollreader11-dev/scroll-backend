@@ -47,6 +47,8 @@ export function start(r, addBot) {
     e.stats = { kills: 0, finals: 0, beds: 0, deaths: 0, tasks: 0, role: e.trole };
     e.ai.trSeen = new Map(); e.ai.trGoal = null; e.ai.trDo = 0;
   });
+  // filming only: TR_FILM=1 keeps the traitor bots from killing for the first 100s
+  if (process.env.TR_FILM) for (const e of r.ents.values()) if (e.bot && e.trole === 't') e.killAt = r.goAt + 100000;
   for (const e of r.ents.values()) sendMe(r, e);
   r.tr.dirty = true;
 }
@@ -321,6 +323,7 @@ function bot(r, e, now) {
   if (tr.phase === 'meeting') {
     if (now >= tr.meeting.voteAt && !tr.meeting.votes.has(e.id) && now >= (ai.voteAt || 0)) {
       let id = 0;
+      if (process.env.TR_FILM) { for (const [vid, tgt] of tr.meeting.votes) { const v = r.ents.get(vid); if (v && !v.bot && tgt && tgt !== e.id) id = tgt; } if (!id) return; }   // filming only: follow the player's vote
       if (ai.accuse) { const x = r.ents.get(ai.accuse); if (x && !x.dead && !x.elim) id = x.id; }
       if (!id && e.trole === 't' && rnd() < 0.45) { const c = pick(crewAlive(r)); if (c) id = c.id; }
       if (!id && e.trole === 'c' && rnd() < 0.3) {   // go with the crowd
