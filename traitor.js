@@ -19,6 +19,8 @@ const pick = (a) => a[(rnd() * a.length) | 0];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const GM = () => MG.GAMES.traitor;
+const BOT_PETS = ['pup', 'kitty', 'bunny', 'ducky', 'fox', 'frog', 'penguin', 'panda', 'owl', 'axolotl', 'robot', 'slime'];
+const BOT_TRAILS = ['fire', 'galaxy', 'petals', 'pixels', 'rainbow', 'snow', 'lightning'];
 const NEAR_ST = 1.5 * T, KILL_R = 1.9 * T, REPORT_R = 2.6 * T, TABLE_R = 3.6 * T, VENT_R = 1.4 * T;
 const EJECT_MS = 6500, LIGHTS_MS = 60000, REACTOR_MS = 40000, MAX_MS = 20 * 60000;
 
@@ -46,6 +48,8 @@ export function start(r, addBot) {
     e.killAt = r.goAt + 12000; e.btn = 1; e.vent = -1; e.voted = false;
     e.stats = { kills: 0, finals: 0, beds: 0, deaths: 0, tasks: 0, role: e.trole };
     e.ai.trSeen = new Map(); e.ai.trGoal = null; e.ai.trDo = 0;
+    // some bots show off shop items (pets and trails), so the ship looks like real players are aboard
+    if (e.bot && !e.trDressed) { e.trDressed = true; e.look = { ...(e.look || {}) }; if (rnd() < 0.4) e.look.pet = pick(BOT_PETS); if (rnd() < 0.25) e.look.trail = pick(BOT_TRAILS); }
   });
   // filming only: TR_FILM=1 keeps the traitor bots from killing for the first 100s
   if (process.env.TR_FILM) for (const e of r.ents.values()) if (e.bot && e.trole === 't') e.killAt = r.goAt + 100000;

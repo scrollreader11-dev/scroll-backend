@@ -50,7 +50,7 @@
   TR.attach = function (api) { X = api; c = api.ctx; S = api.S; wrapDraw(); buildUi(); };
   TR.reset = function () { st = null; var u = $('trUi'); if (u) u.classList.add('hidden'); closeTask(); hideMeeting(); };
   TR.init = function (m, map) {
-    st = { map: map, me: (m.me || null), pub: m.tr || null, vis: null, visAt: 0, bodies: new Map(), ventOpen: {}, say: [], seenMeet: 0, eject: null, task: null, saboMenu: false, deadAt: 0, lastBodyNear: 0 };
+    st = { pets: {}, parts: [], lastPos: {}, map: map, me: (m.me || null), pub: m.tr || null, vis: null, visAt: 0, bodies: new Map(), ventOpen: {}, say: [], seenMeet: 0, eject: null, task: null, saboMenu: false, deadAt: 0, lastBodyNear: 0 };
     if (st.pub) setBodies(st.pub.bodies);
     chunkCache = {}; chunkOrder = [];
     $('trUi').classList.remove('hidden');
@@ -389,12 +389,21 @@
     m.trSt.forEach(function (q) { if (inView(q.x, q.y)) list.push({ k: 'trs', y: q.y + 6, q: q }); });
     m.trVents.forEach(function (v) { if (inView(v.x, v.y)) list.push({ k: 'trv', y: v.y - 30, v: v }); });
     st.bodies.forEach(function (b) { if (canSeePt(b)) list.push({ k: 'trb', y: b.y - 2, b: b }); });
+    // pets follow their owners (the casino's pet art); only for players you can see
+    var A2 = window.SC && SC.art, pn = performance.now();
+    if (A2 && A2.petFollow && A2.drawPet) S.ents.forEach(function (e) {
+      if (!e.look || !e.look.pet || TR.skipEnt(e)) return;
+      var px = st.pets[e.id] || (st.pets[e.id] = { look: e.look, dir: 2 });
+      px.look = e.look; px.x = e.x; px.y = e.y; if (Math.abs(Math.cos(e.ang || 0)) > 0.3) px.dir = Math.cos(e.ang) > 0 ? 2 : 1;
+      var pet = A2.petFollow(px, pn); if (pet) list.push({ k: 'trp', y: pet.y, pet: pet, look: e.look });
+    });
     var sb = st.pub && st.pub.sabo;
     list.push({ k: 'trf', y: m.trFix.lights.y + 6, p: m.trFix.lights, label: 'FIX LIGHTS', on: sb && sb.k === 'lights' });
     m.trFix.reactor.forEach(function (p, k) { list.push({ k: 'trf', y: p.y + 6, p: p, label: (sb && sb.held && sb.held[k] ? 'HELD' : 'HOLD HERE'), on: sb && sb.k === 'reactor' }); });
   };
   TR.drawItem = function (d, t) {
     if (d.k === 'trd') { drawDeco(d.d, t); return true; }
+    if (d.k === 'trp') { try { SC.art.drawPet(c, d.pet.x, d.pet.y, d.look.pet, { t: t + d.pet.seed, dir: d.pet.face, moving: d.pet.moving, seed: d.pet.seed }); } catch (er) {} return true; }
     if (d.k === 'trs') { drawStation(d.q, t); return true; }
     if (d.k === 'trv') { drawVent(d.v, t); return true; }
     if (d.k === 'trb') { drawBody(d.b, t); return true; }
@@ -404,6 +413,17 @@
   // world-space layer above everything: the darkness outside your vision
   TR.top = function (t) {
     if (!st || S.screen !== 'game') return;
+    var A3 = window.SC && SC.art;
+    if (A3 && A3.spawnTrail && A3.drawParticles) {
+      var tn = now() / 1000, dtp = Math.min(0.05, tn - (st.partAt || tn)); st.partAt = tn;
+      S.ents.forEach(function (e) {
+        if (!e.look || !e.look.trail || TR.skipEnt(e)) return;
+        var lp = st.lastPos[e.id], moved = lp ? Math.hypot(e.x - lp[0], e.y - lp[1]) : 0; st.lastPos[e.id] = [e.x, e.y];
+        if (moved > 0.6 && (e._trT = (e._trT || 0) + dtp) > 0.045) { e._trT = 0; A3.spawnTrail(st.parts, e.look.trail, e.x, e.y, tn); }
+      });
+      if (st.parts.length > 400) st.parts.splice(0, st.parts.length - 400);
+      try { A3.drawParticles(c, st.parts, dtp); } catch (er) {}
+    }
     var p = myPos();
     // interaction ring on the thing you'd use
     var tg = useTarget();
