@@ -47,6 +47,7 @@ import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminM
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { handleDbSwitch } from './dbswitch.js';
 import { kvUsage, setKvLimits } from './kvguard.js';
+import { track as healthTrack, noteError as healthError, initHealth, report as siteHealthReport, onBad as healthOnBad, saveHealthNow } from './sitehealth.js';
 import { startEvent as c2StartEvent, stopEvents as c2StopEvents, eventKinds as c2EventKinds, activeEvents as c2ActiveEvents } from './casino2events.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans, setBanAppealFn } from './auth.js';
@@ -225,6 +226,7 @@ const slowMode = {};     // channelId -> seconds (0 = off)
 const _origErr = console.error.bind(console);
 console.error = (...a) => {
   errorLog.push({ ts: Date.now(), msg: a.map(String).join(' ').slice(0, 500) });
+  try { healthError(a.map((x) => (x && x.message) || String(x)).join(' ')); } catch (e) {}
   if (errorLog.length > 100) errorLog.shift();
   _origErr(...a);
 };
@@ -1147,9 +1149,9 @@ async function staffTarget(username) {
   if (!acct) return null;
   return acct;
 }
-async function handleStaff(req, res) {
-  const body = await readBody(req);
-  const who = await resolveSession(req).catch(() => null);
+async function handleStaff(req, res, inj) {
+  const body = inj ? inj.body : await readBody(req);
+  const who = inj ? inj.who : await resolveSession(req).catch(() => null);
   if (!who || !who.role) return sendJson(res, 403, { error: 'staff only' });
   const owner = who.role === 'owner' || who.role === 'coowner';   // full tools
   const trueOwner = who.role === 'owner';                          // only the owner changes roles or acts on owners
@@ -1163,6 +1165,35 @@ async function handleStaff(req, res) {
   if (action === 'c2.events') return sendJson(res, 200, { ok: true, kinds: c2EventKinds(), live: c2ActiveEvents() });
   if (action === 'c2.event') { const r = c2StartEvent(String(body.kind || ''), { by: who.username }); if (r.ok) audit(who, 'c2.event', String(body.kind), ''); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'c2.stop') { audit(who, 'c2.stop', '', ''); return sendJson(res, 200, c2StopEvents()); }
+  if (action === 'maint.get') return sendJson(res, 200, { ok: true, maint: admin.settings.maint || { on: false } });
+  if (action === 'maint.set') {
+    if (!owner) return needOwner();
+    const on = !!body.on, mins = Math.max(0, Math.min(1440, Number(body.mins) || 0));
+    admin.settings.maint = on ? { on: true, msg: String(body.msg || '').slice(0, 300), until: mins ? Date.now() + mins * 60000 : 0, by: who.username, at: Date.now() } : { on: false };
+    try { await saveState(); } catch (e) {}
+    audit(who, 'maint.set', on ? 'on' : 'off', admin.settings.maint.msg || '');
+    if (on) kickNonStaffSockets();
+    return sendJson(res, 200, { ok: true, maint: admin.settings.maint });
+  }
+  if (action === 'sched.list') { if (!owner) return needOwner(); return sendJson(res, 200, { ok: true, jobs: schedJobs(), kinds: SCHED_KINDS }); }
+  if (action === 'sched.add') {
+    if (!owner) return needOwner();
+    const what = body.what || {}, k = SCHED_KINDS[what.action];
+    if (!k) return sendJson(res, 400, { error: 'bad', message: 'That can’t be scheduled. Pick one of: ' + Object.keys(SCHED_KINDS).join(', ') });
+    const at = Number(body.at) || 0; if (at < Date.now() - 60000) return sendJson(res, 400, { error: 'bad', message: 'Pick a time in the future.' });
+    const every = ['day', 'week'].includes(body.every) ? body.every : '';
+    const job = { id: Math.random().toString(36).slice(2, 8), at, every, what: k.clean(what), label: String(body.label || '').slice(0, 60) || k.label(k.clean(what)), by: who.username, made: Date.now(), runs: 0 };
+    (admin.settings.sched = admin.settings.sched || []).push(job); if (admin.settings.sched.length > 50) admin.settings.sched.shift();
+    try { await saveState(); } catch (e) {}
+    audit(who, 'sched.add', job.label, new Date(at).toISOString());
+    return sendJson(res, 200, { ok: true, job });
+  }
+  if (action === 'sched.cancel') {
+    if (!owner) return needOwner();
+    const L = admin.settings.sched || [], i = L.findIndex((j) => j.id === String(body.id)); if (i < 0) return sendJson(res, 404, { error: 'missing', message: 'No scheduled job with that id.' });
+    const [j] = L.splice(i, 1); try { await saveState(); } catch (e) {} audit(who, 'sched.cancel', j.label, ''); return sendJson(res, 200, { ok: true, job: j });
+  }
+  if (action === 'health.get') { if (!owner) return needOwner(); return sendJson(res, 200, siteHealthReport(String(body.range || '1h'))); }
   if (action === 'console.hello') {
     const now = Date.now(); let online = 0; for (const p of players.values()) if (now - p.lastSeen < PLAYER_TTL) online++;
     let rooms = 0; try { rooms = bwAdminRooms().rooms.length; } catch {}
@@ -2978,10 +3009,75 @@ async function chatChannel(req, res) {
 
 const siteops = createSiteOps({ setRole, roleForName, accountByName, setAccountBan, dcUnmute, worldKick, staffAlert, admin, saveState, resolveSession, sendJson, readBody, clientIp, audit, logEvent, durable: kvEnabled, onlineCount: () => { const now = Date.now(); let n = 0; for (const p of players.values()) if (now - p.lastSeen < PLAYER_TTL) n++; return n; } });
 
+let openSockets = 0;
+// ---------- maintenance mode ----------
+// While it's on, players get a "be right back" page and can't open game connections. Staff use the
+// site as normal (they sign in on the hub with ?staff). It turns itself off at the end time, if one was set.
+function maintOn() { const m = admin.settings.maint; if (!m || !m.on) return false; if (m.until && Date.now() > m.until) { admin.settings.maint = { on: false }; saveState().catch(() => {}); return false; } return true; }
+const isStaffRole = (r) => r === 'owner' || r === 'coowner' || r === 'mod';
+function maintPage() {
+  const m = admin.settings.maint || {}, esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ScrollHub · back soon</title><meta http-equiv="refresh" content="60">' +
+    '<style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(1200px 700px at 50% 30%,#2a1458,#0b0618 70%);color:#ece6ff;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;box-sizing:border-box}' +
+    'main{max-width:520px;text-align:center}.ic{width:84px;height:84px;margin:0 auto 18px;border-radius:24px;display:grid;place-items:center;background:#ffd166;color:#1b1636;font-size:44px;box-shadow:0 10px 0 #1b1636,0 0 50px rgba(255,209,102,.35);animation:b 2.4s ease-in-out infinite}@keyframes b{50%{transform:translateY(-8px) rotate(-6deg)}}' +
+    'h1{font-size:34px;line-height:1.1;margin:0 0 10px}p{margin:0 0 8px;color:#c9bff0}.eta{display:inline-block;margin-top:12px;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.08);font-weight:700;color:#ffd166}a{color:#9fb3ff;font-size:13px}footer{margin-top:28px}</style></head><body><main><div class="ic">🛠</div>' +
+    '<h1>ScrollHub is getting an upgrade</h1><p>' + esc(m.msg || 'We’re making things better. Hang tight, it won’t be long.') + '</p>' + (m.until ? '<div class="eta" id="eta"></div>' : '') +
+    '<footer><a href="/hub/?staff=1">Staff sign in</a></footer></main>' + (m.until ? '<script>var u=' + Number(m.until) + ';function f(){var s=Math.max(0,Math.round((u-Date.now())/1000));document.getElementById("eta").textContent=s?"Back in about "+(s>=3600?Math.floor(s/3600)+"h ":"")+Math.ceil(s%3600/60)+" min":"Any second now";if(!s)setTimeout(function(){location.reload()},4000)}f();setInterval(f,1000)</script>' : '') + '</body></html>';
+}
+async function maintBlocks(req, url, parsed) {
+  if (!maintOn() || req.method !== 'GET' || url.startsWith('/api/') || parsed.searchParams.has('staff')) return false;
+  if (looksLikeFile(url) && !/\.html?$/i.test(url)) return false;
+  if (!/text\/html/.test(req.headers.accept || '')) return false;
+  const a = await resolveSession(req).catch(() => null);
+  return !(a && isStaffRole(a.role));
+}
+function kickNonStaffSockets() { /* open game sockets close themselves: every upgrade is checked, and the hub reloads into the page */ }
+
+// ---------- scheduler ----------
+// Owner actions that can be set to run at a time (once, daily or weekly). Each runs through handleStaff
+// as the owner who scheduled it, so the same checks and the audit log apply.
+const SCHED_KINDS = {
+  'c2.event': { clean: (w) => ({ action: 'c2.event', kind: String(w.kind || '').slice(0, 20) }), label: (w) => 'Casino event: ' + w.kind },
+  'announce': { clean: (w) => ({ action: 'announce', title: String(w.title || '').slice(0, 120), content: String(w.content || '').slice(0, 2000) }), label: (w) => 'Announcement: ' + w.title },
+  'broadcast': { clean: (w) => ({ action: 'broadcast', text: String(w.text || '').slice(0, 300) }), label: (w) => w.text ? 'Banner: ' + w.text : 'Remove the banner' },
+  'fun.party': { clean: () => ({ action: 'fun.party' }), label: () => 'Party' },
+  'fun.rain': { clean: (w) => ({ action: 'fun.rain', amount: Math.max(1, Math.min(10000000, Math.floor(Number(w.amount) || 0))) }), label: (w) => 'Scroll rain: ' + w.amount + ' each' },
+  'boost.set': { clean: (w) => ({ action: 'boost.set', mult: [1.5, 2, 3, 5].includes(Number(w.mult)) ? Number(w.mult) : 2, mins: Math.max(5, Math.min(1440, Number(w.mins) || 60)), label: String(w.label || '').slice(0, 40) }), label: (w) => 'x' + w.mult + ' boost for ' + w.mins + ' min' },
+  'live.countdown': { clean: (w) => ({ action: 'live.countdown', label: String(w.label || '').slice(0, 60), mins: Math.max(1, Math.min(1440, Number(w.mins) || 10)) }), label: (w) => 'Countdown: ' + w.label + ' (' + w.mins + ' min)' },
+  'maint.set': { clean: (w) => ({ action: 'maint.set', on: !!w.on, msg: String(w.msg || '').slice(0, 300), mins: Math.max(0, Math.min(1440, Number(w.mins) || 0)) }), label: (w) => w.on ? 'Maintenance on' + (w.mins ? ' for ' + w.mins + ' min' : '') : 'Maintenance off' }
+};
+function schedJobs() { return (admin.settings.sched || []).slice().sort((a, b) => a.at - b.at); }
+function fakeRes() { const r = { code: 0, body: null, writeHead(c) { r.code = c; }, setHeader() {}, getHeader() {}, end(b) { try { r.body = JSON.parse(b); } catch (e) { r.body = b; } } }; return r; }
+let schedBusy = false;
+async function schedTick() {
+  if (schedBusy) return; schedBusy = true;
+  try {
+    const L = admin.settings.sched || [], now = Date.now(); let changed = false;
+    for (const j of L.slice()) {
+      if (j.at > now) continue;
+      const who = { username: j.by, role: await roleForName(j.by).catch(() => null) };
+      if (!who.role) { j.err = 'whoever scheduled it is no longer staff'; }
+      else {
+        const body = Object.assign({}, j.what);
+        if (body.action === 'live.countdown') { body.at = now + body.mins * 60000; delete body.mins; }
+        const r = fakeRes();
+        try { await handleStaff(null, r, { body, who }); j.err = r.code >= 400 ? String((r.body && (r.body.message || r.body.error)) || r.code) : ''; } catch (e) { j.err = e.message; }
+        console.log('scheduled job ran:', j.label, j.err ? '(' + j.err + ')' : 'ok');
+      }
+      j.runs = (j.runs || 0) + 1; j.last = now; changed = true;
+      if (j.every) { const step = j.every === 'week' ? 7 * 86400000 : 86400000; while (j.at <= now) j.at += step; }
+      else L.splice(L.indexOf(j), 1);
+    }
+    if (changed) await saveState().catch(() => {});
+  } catch (e) { console.log('scheduler:', e.message); } finally { schedBusy = false; }
+}
+setInterval(schedTick, 15000).unref();
 const httpServer = createServer(async (req, res) => {
  try {
   const parsed = new URL(req.url || '/', 'http://localhost');
   const url = parsed.pathname;
+  healthTrack(req, res, url);
+  if (admin.settings.maint && admin.settings.maint.on && await maintBlocks(req, url, parsed)) { res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '120', 'cache-control': 'no-store' }); res.end(maintPage()); return; }
   { const sk = req.socket, b0 = sk ? sk.bytesWritten : 0; res.once('close', () => { try { addTraffic(url, (sk ? sk.bytesWritten : 0) - b0, res._trafficCat); } catch {} }); }
 
   // Cross-origin data access: a ScrollHub frontend hosted on ANY domain can
@@ -3433,6 +3529,8 @@ const httpServer = createServer(async (req, res) => {
 // every connection from it knocked everyone there out of Games, the casino and Discord. Signed-in
 // accounts are handled by account and device bans instead.
 httpServer.on('upgrade', (req, socket, head) => {
+  openSockets++; socket.once('close', () => { openSockets--; });
+  if (maintOn()) { resolveSession(req).then((a) => a, () => null).then((a) => { if (a && isStaffRole(a.role)) routeUpgrade(req, socket, head); else { try { socket.destroy(); } catch {} } }); return; }
   if (!banActive(clientIp(req))) return routeUpgrade(req, socket, head);
   resolveSession(req).then((a) => a, () => null).then((a) => { if (a) routeUpgrade(req, socket, head); else { try { socket.destroy(); } catch {} } });
 });
@@ -3473,6 +3571,16 @@ function routeUpgrade(req, socket, head) {
 httpServer.on('clientError', (err, socket) => { try { socket.destroy(); } catch (e) {} });
 
 const PORT = process.env.PORT || 8080;
+// site health: once-a-minute gauges, and a phone alert to owners when the site has been struggling for 3 minutes
+initHealth(() => { const now = Date.now(); let online = 0; for (const p of players.values()) if (now - p.lastSeen < PLAYER_TTL) online++; let db = null; try { const u = kvUsage(); db = { bytes: u.bytes || 0, cmds: u.cmds || 0 }; } catch (e) {} return { online, sockets: Math.max(0, openSockets), db }; });
+healthOnBad(async (v) => {
+  try {
+    const body = v.reasons.map((r) => r.text).slice(0, 2).join(' · ');
+    for (const st of await listStaff()) { if (st.role !== 'owner') continue; const acct = await accountByName(st.username); if (acct) push.send(acct.id, 'staff', { title: 'ScrollHub is struggling', body, url: '/hub/#/admin/health', tag: 'health' }); }
+    console.log('health alert:', body);
+  } catch (e) {}
+});
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { saveHealthNow(); } catch (e) {} });
 httpServer.listen(PORT, '0.0.0.0', () => {
   banner(PORT);
   console.log(`Scroll Unblocker running on port ${PORT}`);

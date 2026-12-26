@@ -309,6 +309,48 @@
     cevents: { g: 'Casino events', u: 'cevents', d: 'List the new casino floor events and what is running.', run: function (T) { return act({ action: 'c2.events' }).then(function (r) { if (!r || !r.ok) return res(T, r); table(T, ['key', 'event', 'length'], r.kinds.map(function (k) { return [k.key, k.name, k.dur + 's']; })); out(T, r.live.length ? 'Running: ' + r.live.map(function (e) { return e.kind + ' (' + e.left + 's left)'; }).join(', ') : 'Nothing running.', 'dim'); T.evKeys = r.kinds.map(function (k) { return k.key; }); }); } },
     cevent: { g: 'Casino events', u: 'cevent <key>', min: 1, d: 'Start a show on the new casino floor for everyone there.', run: function (T, a) { return act({ action: 'c2.event', kind: a[0] }).then(function (r) { res(T, r, (r && r.name) + ' started on the casino floor (' + (r && r.dur) + 's).'); }); } },
     cstop: { g: 'Casino events', u: 'cstop', d: 'Stop every casino floor event.', run: function (T) { return act({ action: 'c2.stop' }).then(function (r) { res(T, r, 'Stopped ' + (r && r.stopped || 0) + ' event(s).'); }); } },
+    health: { g: 'Server', u: 'health [15m|1h|6h|24h]', d: 'Is the site healthy? Speed, errors, load and players, with charts.', run: function (T, a) {
+      return act({ action: 'health.get', range: a[0] || '1h' }).then(function (r) {
+        if (!r || !r.ok) return res(T, r); var v = r.verdict, t = r.totals, n = r.now_ || {};
+        out(T, v.level >= 2 ? '● STRUGGLING' : v.level ? '● WARNINGS' : '● HEALTHY', v.level >= 2 ? 'bad' : v.level ? 'hi' : 'ok');
+        v.reasons.forEach(function (x) { out(T, '  ' + x.text, x.lvl >= 2 ? 'bad' : 'hi'); });
+        table(T, ['', ''], [['range', r.range + ' (' + r.minutes + ' min)'], ['requests', t.req.toLocaleString() + '  (' + Math.round(t.req / Math.max(1, r.minutes)) + '/min)'], ['answer time', 'typical ' + t.p50 + ' ms · 95% under ' + t.p95 + ' ms · 99% under ' + t.p99 + ' ms'], ['server errors', t.e5 + ' failed requests · ' + t.errs + ' logged errors'], ['now', (n.online || 0) + ' online · ' + (n.sockets || 0) + ' connections · ' + (n.rss || 0) + ' MB · CPU ' + (n.cpu || 0) + '% · stall ' + (n.lag || 0) + ' ms'], ['database', fmtB(t.dbb) + ' · ' + t.dbc.toLocaleString() + ' commands']]);
+        var S = r.series, bars = '▁▂▃▄▅▆▇█';
+        function spark(k) { var v2 = S.map(function (x) { return +x[k] || 0; }), mx = Math.max.apply(null, v2.concat([1])); return v2.slice(-60).map(function (x) { return bars[Math.min(7, Math.floor(x / mx * 7.99))]; }).join('') + '  max ' + (k === 'dbb' ? fmtB(mx) : Math.round(mx) + ({ p95: ' ms', lag: ' ms', cpu: '%', rss: ' MB' }[k] || '')); }
+        out(T, ''); [['requests  ', 'req'], ['95% time  ', 'p95'], ['stalls    ', 'lag'], ['cpu       ', 'cpu'], ['memory    ', 'rss'], ['online    ', 'online'], ['database  ', 'dbb']].forEach(function (q) { out(T, q[0] + spark(q[1]), q[1] === 'lag' || q[1] === 'p95' ? 'hi' : ''); });
+        out(T, 'Full charts: open health  (Owner panel › Site health)', 'dim');
+      });
+    } },
+    slow: { g: 'Server', u: 'slow [15m|1h|6h|24h]', d: 'The slowest pages and requests.', run: function (T, a) { return act({ action: 'health.get', range: a[0] || '1h' }).then(function (r) { if (!r || !r.ok) return res(T, r); if (!r.slow.length) return out(T, 'Not enough traffic yet.', 'dim'); table(T, ['route', 'requests', 'avg', '95% under', 'slowest', 'failed'], r.slow.map(function (x) { return [x.route, x.n, x.avg + ' ms', x.p95 + ' ms', x.max + ' ms', x.err || '']; })); }); } },
+    errors: { g: 'Server', u: 'errors [15m|1h|6h|24h]', d: 'Errors grouped by message, and failed requests.', run: function (T, a) { return act({ action: 'health.get', range: a[0] || '6h' }).then(function (r) { if (!r || !r.ok) return res(T, r); if (!r.errors.length && !r.fails.length) return out(T, 'No errors in this range. Clean run.', 'ok'); r.errors.forEach(function (e) { out(T, (e.n > 1 ? '×' + e.n + '  ' : '') + e.msg, 'bad'); out(T, '      last ' + when(e.last), 'dim'); }); if (r.fails.length) { out(T, ''); table(T, ['when', 'status', 'route', 'time'], r.fails.map(function (f) { return [when(f.ts), f.status, f.route, f.ms + ' ms']; })); } }); } },
+    maint: { g: 'Server', u: 'maint on [minutes] [message] | maint off | maint', d: 'Maintenance mode: players see a "be right back" page; staff keep access.', run: function (T, a) {
+      if (!a[0]) return act({ action: 'maint.get' }).then(function (r) { var m = r && r.maint; out(T, m && m.on ? 'Maintenance is ON' + (m.until ? ' until ' + when(m.until) : '') + (m.msg ? ' · "' + m.msg + '"' : '') : 'The site is open.', m && m.on ? 'hi' : 'ok'); });
+      if (a[0] === 'off') return act({ action: 'maint.set', on: false }).then(function (r) { res(T, r, 'The site is open again.'); });
+      if (a[0] !== 'on') return out(T, 'usage: maint on [minutes] [message] | maint off', 'bad');
+      var mins = /^\d+$/.test(a[1] || '') ? +a[1] : 0, msg = a.slice(mins ? 2 : 1).join(' ');
+      ask(T, 'Turn on maintenance' + (mins ? ' for ' + mins + ' minutes' : '') + '? Players will see the maintenance page.', function () { return act({ action: 'maint.set', on: true, mins: mins, msg: msg }).then(function (r) { res(T, r, 'Maintenance is ON' + (mins ? ' for ' + mins + ' min.' : '. Type "maint off" to open the site.')); }); });
+    } },
+    schedule: { g: 'Casino events', u: 'schedule <when> <command> [daily|weekly] | schedule | schedule cancel <id>', d: 'Run a command later. when: "in 10m", "in 2h", "23:59", "2026-12-31 23:59". Commands: cevent, announce, banner, party, rain, countdown, boost, maint.', run: function (T, a, rest) {
+      if (!a[0] || a[0] === 'list') return act({ action: 'sched.list' }).then(function (r) { if (!r || !r.ok) return res(T, r); if (!r.jobs.length) return out(T, 'Nothing scheduled.', 'dim'); table(T, ['id', 'when', 'repeat', 'what', 'by'], r.jobs.map(function (j) { return [j.id, when(j.at), j.every || 'once', j.label + (j.err ? '  (last run failed: ' + j.err + ')' : ''), j.by]; })); });
+      if (a[0] === 'cancel') return act({ action: 'sched.cancel', id: a[1] }).then(function (r) { res(T, r, 'Cancelled: ' + (r && r.job && r.job.label)); });
+      var tk = a.slice(), at = 0, now = new Date();
+      if (tk[0] === 'in' && /^\d+(m|h|d)$/.test(tk[1] || '')) { var nn = parseInt(tk[1], 10), u = tk[1].slice(-1); at = Date.now() + nn * (u === 'm' ? 60000 : u === 'h' ? 3600000 : 86400000); tk.splice(0, 2); }
+      else if (/^\d{4}-\d{2}-\d{2}$/.test(tk[0] || '') && /^\d{1,2}:\d{2}$/.test(tk[1] || '')) { at = new Date(tk[0] + 'T' + (tk[1].length === 4 ? '0' + tk[1] : tk[1])).getTime(); tk.splice(0, 2); }
+      else if (/^\d{1,2}:\d{2}$/.test(tk[0] || '')) { var hh = tk[0].split(':'), d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), +hh[0], +hh[1]); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); at = d.getTime(); tk.splice(0, 1); }
+      if (!at) return out(T, 'I couldn\'t read the time. Try "in 10m", "23:59" or "2026-12-31 23:59".', 'bad');
+      var every = ''; if (tk[tk.length - 1] === 'daily' || tk[tk.length - 1] === 'weekly') every = tk.pop() === 'daily' ? 'day' : 'week';
+      var cmd = (tk.shift() || '').toLowerCase(), txt = tk.join(' '), what = null;
+      if (cmd === 'cevent') what = { action: 'c2.event', kind: tk[0] };
+      else if (cmd === 'announce') { var pp = txt.split('|'); what = { action: 'announce', title: pp[0].trim(), content: (pp[1] || '').trim() }; }
+      else if (cmd === 'banner') what = { action: 'broadcast', text: txt === 'off' ? '' : txt };
+      else if (cmd === 'party') what = { action: 'fun.party' };
+      else if (cmd === 'rain') what = { action: 'fun.rain', amount: +tk[0] };
+      else if (cmd === 'countdown') what = { action: 'live.countdown', mins: +tk[0] || 10, label: tk.slice(1).join(' ') || 'Something big' };
+      else if (cmd === 'boost') what = { action: 'boost.set', mult: +tk[0] || 2, mins: +tk[1] || 60 };
+      else if (cmd === 'maint') what = tk[0] === 'off' ? { action: 'maint.set', on: false } : { action: 'maint.set', on: true, mins: /^\d+$/.test(tk[1] || '') ? +tk[1] : 0, msg: tk.slice(/^\d+$/.test(tk[1] || '') ? 2 : 1).join(' ') };
+      if (!what) return out(T, 'Can\'t schedule "' + cmd + '". Use cevent, announce, banner, party, rain, countdown, boost or maint.', 'bad');
+      return act({ action: 'sched.add', at: at, every: every, what: what }).then(function (r) { res(T, r, r && r.job ? 'Scheduled ' + r.job.label + ' for ' + when(r.job.at) + (every ? ', every ' + every : '') + '  (id ' + r.job.id + ')' : ''); });
+    } },
     party: { g: 'Fun', u: 'party', d: 'Confetti for everyone on the site.', run: function (T) { return act({ action: 'fun.party' }).then(function (r) { res(T, r, (r && r.message) || 'Party started.'); }); } },
     rain: { g: 'Fun', u: 'rain <amount>', min: 1, d: 'Rain scrolls on everyone online.', run: function (T, a) { var n = Math.floor(+a[0]); ask(T, 'Rain ' + n.toLocaleString() + ' scrolls on everyone online?', function () { return act({ action: 'fun.rain', amount: n }).then(function (r) { res(T, r, (r && r.message) || 'It’s raining scrolls.'); }); }); } },
     raffle: { g: 'Fun', u: 'raffle <amount> [winners]', min: 1, d: 'Pick random online winners and pay them.', run: function (T, a) { return act({ action: 'fun.raffle', amount: Math.floor(+a[0]), count: +a[1] || 1 }).then(function (r) { res(T, r, (r && r.message) || ('Winners: ' + ((r && r.winners) || []).join(', '))); }); } },
