@@ -105,6 +105,20 @@
     }
     function load() { post({ action: 'boost.get' }).then(function (r) { paint(r && r.boost); }); }
     load();
+    // New casino floor events: start one for everyone standing in the new casino
+    var ICONS = { uprising: '🕳️', giant: '🗿', scrollrain: '📜', disco: '🪩', blackout: '🔦', golden: '👑', meteor: '☄️', treasure: '🗺️', balloons: '🎈', tornado: '🌪️', dragon: '🐉', winter: '🎄', boss: '👹', wheel: '🎡', spotlight: '🔦', fireworks: '🎆' };
+    var evBox = h('div'), evNote = h('p', { class: 'hint', text: 'Loading…' });
+    host.appendChild(card('New casino events', 'Starts a show on the new casino floor. Everyone standing there sees it at the same moment, and the server pays the prizes: an end prize to everyone who was there, plus whatever each player grabs (capped per player). You can also start these from the floor with the Events button, or from the console with cevent.', [evNote, evBox]));
+    function evPaint(r) {
+      Hub.clear(evBox); if (!r || !r.ok) { evNote.textContent = (r && (r.message || r.error)) || 'Could not load the events.'; return; }
+      evNote.textContent = r.live.length ? 'Running now: ' + r.live.map(function (e) { return e.kind + ' (' + e.left + 's left)'; }).join(', ') : 'Nothing is running right now.';
+      evBox.appendChild(h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px' }, r.kinds.map(function (k) {
+        return btn((ICONS[k.key] || '') + ' ' + k.name + ' · ' + k.dur + 's', function (b) { K.busy(b, post({ action: 'c2.event', kind: k.key })).then(function (x) { Hub.toast(x && x.ok ? k.name + ' started on the casino floor.' : (x && (x.message || x.error)) || 'Could not start it.', {}); evLoad(); }); }, { ghost: true });
+      })));
+      evBox.appendChild(h('div', { class: 'adm-row', style: 'margin-top:12px' }, [btn('Stop all casino events', function (b) { K.busy(b, post({ action: 'c2.stop' })).then(function () { evLoad(); }); }, { ghost: true })]));
+    }
+    function evLoad() { post({ action: 'c2.events' }).then(evPaint); }
+    evLoad();
   };
 
   // ---------- Raffle and rain ----------

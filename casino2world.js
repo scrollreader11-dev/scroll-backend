@@ -6,6 +6,7 @@ import { WebSocketServer } from 'ws';
 import { worldIdentity, worldProfile, worldLook, getCosmetics, vipPassUntil } from './casino.js';
 import { chatSay, ipOf } from './chatguard.js';
 import { acMove, acMsg, acPendingKick, gameBanned } from './anticheat.js';
+import { initEvents, eventMsg, eventJoin, eventsForWelcome } from './casino2events.js';
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 const T = 48, WORLD_W = 72 * T, WORLD_H = 62 * T;
@@ -21,6 +22,7 @@ const players = new Map();   // id -> player
 const lastPos = new Map();   // cid -> { x, y, ts }: a reconnect puts you back where you stood
 const kickBlock = new Map(); // cid -> until
 let nextId = 1, dirty = new Set();
+initEvents({ players, broadcast, send });
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function send(ws, o) { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} }
@@ -93,7 +95,8 @@ export function handleWorld2Upgrade(req, socket, head) {
     { const ban = !staff && gameBanned(me.acw); if (ban) { send(ws, { t: 'error', code: 'kicked', msg: ban.why }); try { ws.close(4003); } catch (e) {} return; } }
     players.set(me.id, me);
     ws.on('pong', () => { me.alive = true; });
-    send(ws, { t: 'welcome', now: Date.now(), you: pub(me), emotes: C2_EMOTES, players: [...players.values()].filter((p) => p !== me).map(pub) });
+    eventJoin(me);
+    send(ws, { t: 'welcome', now: Date.now(), you: pub(me), emotes: C2_EMOTES, players: [...players.values()].filter((p) => p !== me).map(pub), events: eventsForWelcome() });
     broadcast({ t: 'join', p: pub(me) }, ws);
 
     ws.on('message', (buf, isBinary) => {
@@ -115,6 +118,7 @@ export function handleWorld2Upgrade(req, socket, head) {
         return;
       }
       if (m.t === 'ping') { send(ws, { t: 'pong', now, n: players.size }); return; }
+      if (m.t.startsWith('ev') && eventMsg(me, m, now)) return;
       if (m.t === 'say') {
         const r = chatSay({ scope: 'casino', cid, nick: me.nick, ip: me.ip, st: me.cst, staff: !!me.role }, m.text, now);
         if (r.err !== undefined && !r.ok) { if (r.err) send(ws, { t: 'sayerr', msg: r.err }); return; }

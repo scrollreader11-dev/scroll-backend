@@ -1317,7 +1317,8 @@ export function bwReward(cid, amount, st) {
   return { give, coins: p.coins, capped: give < Math.floor(amount), stats: { ...b } };
 }
 // Lets the 2D world react to every finished play (win pops + big-win feed).
-let playHook = null, tipHook = null;
+let playHook = null, tipHook = null, winBoost = null;
+export function setWinBoost(fn) { winBoost = fn; }
 export function setTipHook(fn) { tipHook = fn; }
 export function setPlayHook(fn) { playHook = fn; }
 
@@ -1369,6 +1370,8 @@ function recordPlay(p, bet, payout) {
   if (p.tut && p.tut.on && !p.tut.done && bet >= 1) p.tut.n = Math.min(99, (p.tut.n | 0) + 1); // tutorial progress
   p.stats.plays++; p.stats.wagered += bet;
   if (bet >= 1) { dqTick(p, 'play'); if (payout > bet) dqTick(p, 'win'); }
+  // owner events (Golden Hour) can multiply a real win; the extra is credited here
+  if (winBoost && payout > bet) { let m = 1; try { m = winBoost(p) || 1; } catch (e) {} if (m > 1) { const extra = Math.floor((payout - bet) * (m - 1)); p.coins += extra; payout += extra; } }
   const net = payout - bet;
   if (net > 0) p.stats.won += net;
   if (payout > p.stats.biggest) p.stats.biggest = payout;

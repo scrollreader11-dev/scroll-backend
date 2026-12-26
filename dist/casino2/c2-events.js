@@ -32,18 +32,34 @@
     golden: { name: 'Golden Hour', icon: '👑', color: '#ffb703', dur: 30, desc: 'The casino turns gold and every win pays double while it lasts.' }
   };
 
-  // Start an event at a spot (defaults to where the owner stands).
+  // Start an event at a spot (defaults to where the owner stands). On the shared floor the server
+  // runs it for everyone (E.begin below); offline (the preview) it runs on this screen only.
   E.start = function (kind, at) {
     var w = W(), k = E.KINDS[kind]; if (!k) return;
     var x = at ? at.x : w.me.x, y = at ? at.y : w.me.y;
-    var ev = { kind: kind, t: 0, dur: k.dur, x: x, y: y, by: (w.me && w.me.nick) || 'The owner', parts: [], fx: [], rings: [], look: JSON.parse(JSON.stringify((w.me && w.me.look) || {})) };
-    (SETUP[kind] || function () {})(ev);
+    if (C2.net && C2.net.online && C2.net.send) { C2.net.send({ t: 'evstart', kind: kind, x: Math.round(x), y: Math.round(y) }); return; }
+    return E.begin({ kind: kind, x: x, y: y, by: (w.me && w.me.nick) || 'The owner', look: (w.me && w.me.look) || {}, seed: (Math.random() * 2147483647) | 0 }, 0);
+  };
+  // the same seed gives every screen the same holes, meteors, presents and paths
+  function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  E.seeded = function (seed, fn) { var orig = Math.random; Math.random = mulberry(seed); try { return fn(); } finally { Math.random = orig; } };
+  // sev: the server's event { id, kind, at, dur, x, y, by, look, seed, data }; late = seconds already gone
+  E.begin = function (sev, late) {
+    var w = W(), kind = sev.kind, k = E.KINDS[kind]; if (!k || !w) return;
+    var ev = { id: sev.id || 0, kind: kind, t: 0, dur: sev.dur || k.dur, x: sev.x, y: sev.y, by: sev.by || 'The owner', parts: [], fx: [], rings: [], data: sev.data || {}, seed: sev.seed | 0, look: JSON.parse(JSON.stringify(sev.look || (w.me && w.me.look) || {})) };
+    E.seeded(ev.seed || 1, function () { (SETUP[kind] || (E.SETUP2 && E.SETUP2[kind]) || function () {})(ev); });
     E.list = E.list.filter(function (e) { return e.kind !== kind; });
     E.list.push(ev);
     if (C2.ui && C2.ui.eventBanner) C2.ui.eventBanner(ev, k);
     if (C2.ui && C2.ui.chat) C2.ui.chat('EVENT', k.name + ' started by ' + ev.by + '!', k.color, true);
+    // joined late: fast-forward quietly so the show is where everyone else's is
+    if (late > 0.2) { ev.quiet = true; var steps = Math.min(600, Math.ceil(late / 0.1)); for (var i = 0; i < steps; i++) stepEv(ev, late / steps, w); ev.quiet = false; ev.fx = []; w.shake = 0; }
     return ev;
   };
+  E.byId = function (id) { for (var i = 0; i < E.list.length; i++) if (E.list[i].id === id) return E.list[i]; return null; };
+  // a pickup: the server pays it (capped per player); offline it only counts for the local prize
+  E.grab = function (ev, tier) { if (ev.quiet) return; if (ev.id && C2.net && C2.net.online) C2.net.send({ t: 'evgrab', id: ev.id, k: tier || 'a' }); };
+  E.online = function (ev) { return !!(ev.id && C2.net && C2.net.online); };
   E.stopAll = function () { E.list.forEach(function (e) { e.t = Math.max(e.t, e.dur - 1.2); }); };
   E.active = function (kind) { for (var i = 0; i < E.list.length; i++) if (E.list[i].kind === kind) return E.list[i]; return null; };
   E.winMult = function () { return E.active('golden') ? 2 : 1; };
@@ -75,15 +91,19 @@
   E.update = function (dt) {
     var w = W(); if (!w || !w.me) return;
     for (var i = E.list.length - 1; i >= 0; i--) {
-      var ev = E.list[i]; ev.t += dt;
-      (UPDATE[ev.kind] || function () {})(ev, dt, w);
-      // shared particles
-      for (var j = ev.fx.length - 1; j >= 0; j--) { var f = ev.fx[j]; f.life -= dt; if (f.life <= 0) { ev.fx.splice(j, 1); continue; } f.vz -= 900 * dt; f.z += f.vz * dt; f.x += f.vx * dt; f.y += f.vy * dt; if (f.z < 0) { f.z = 0; f.vz *= -.35; f.vx *= .6; f.vy *= .6; } f.rot += f.vr * dt; }
-      CLONE_UPDATE(ev, dt, W());
-      if (ev.t >= ev.dur) { E.list.splice(i, 1); if (C2.ui && C2.ui.eventBanner) C2.ui.eventBanner(null); givePrize(ev); }
+      var ev = E.list[i];
+      stepEv(ev, dt, w);
+      if (ev.t >= ev.dur) { E.list.splice(i, 1); if (C2.ui && C2.ui.eventBanner) C2.ui.eventBanner(null); if (!E.online(ev)) givePrize(ev); }
     }
     R_amb();
   };
+  function stepEv(ev, dt, w) {
+    ev.t += dt;
+    (UPDATE[ev.kind] || (E.UPDATE2 && E.UPDATE2[ev.kind]) || function () {})(ev, dt, w);
+      // shared particles
+      for (var j = ev.fx.length - 1; j >= 0; j--) { var f = ev.fx[j]; f.life -= dt; if (f.life <= 0) { ev.fx.splice(j, 1); continue; } f.vz -= 900 * dt; f.z += f.vz * dt; f.x += f.vx * dt; f.y += f.vy * dt; if (f.z < 0) { f.z = 0; f.vz *= -.35; f.vx *= .6; f.vy *= .6; } f.rot += f.vr * dt; }
+      CLONE_UPDATE(ev, dt, W());
+  }
   function dirt(ev, x, y, n, col) { for (var i = 0; i < n; i++) { var a = Math.random() * TAU, s = rnd(60, 240); ev.fx.push({ k: 'dirt', x: x, y: y, z: rnd(0, 10), vx: Math.cos(a) * s, vy: Math.sin(a) * s * .5, vz: rnd(250, 600), life: rnd(.8, 1.6), rot: rnd(0, 6), vr: rnd(-10, 10), s: rnd(3, 7), col: col || pick(['#7a4a22', '#8a5a2b', '#5a3418', '#a0703c']) }); } }
   function confetti(ev, x, y, n) { for (var i = 0; i < n; i++) { var a = Math.random() * TAU, s = rnd(80, 340); ev.fx.push({ k: 'conf', x: x, y: y, z: rnd(20, 60), vx: Math.cos(a) * s, vy: Math.sin(a) * s * .5, vz: rnd(300, 700), life: rnd(1.4, 2.6), rot: rnd(0, 6), vr: rnd(-14, 14), s: rnd(4, 7), col: pick(['#ffd166', '#ff4fd8', '#4cc9f0', '#2bd576', '#ff6b3d', '#c77dff']) }); } }
   function scrollsPop(ev, x, y, n) { for (var i = 0; i < n; i++) { var a = Math.random() * TAU, s = rnd(60, 220); ev.fx.push({ k: 'scroll', x: x, y: y, z: 40, vx: Math.cos(a) * s, vy: Math.sin(a) * s * .5, vz: rnd(350, 650), life: rnd(1.6, 2.4), rot: rnd(0, 6), vr: rnd(-8, 8), s: 1 }); } }
@@ -108,12 +128,12 @@
         if (g.phase === 'sink' && ev.t - g.s0 > .6) g.phase = 'gone';
       });
       // Scrolls thrown at the end land near players: the local player grabs what lands close
-      ev.fx.forEach(function (f) { if (f.k === 'scroll' && f.z === 0 && !f.taken && Math.hypot(f.x - w.me.x, f.y - w.me.y) < 60) { f.taken = true; ev.caught = (ev.caught || 0) + 1; f.life = Math.min(f.life, .15); if (C2.ui) { w.float(w.me.x, w.me.y, '+' + C2.ui.fmt(25000), '#ffd166'); } } });
+      ev.fx.forEach(function (f) { if (f.k === 'scroll' && f.z === 0 && !f.taken && Math.hypot(f.x - w.me.x, f.y - w.me.y) < 60) { f.taken = true; ev.caught = (ev.caught || 0) + 1; E.grab(ev, 'a'); f.life = Math.min(f.life, .15); if (C2.ui) { w.float(w.me.x, w.me.y, '+' + C2.ui.fmt(25000), '#ffd166'); } } });
     },
     giant: function (ev, dt, w) { if (ev.t < 2.4) w.shake = Math.max(w.shake || 0, 4 + ev.t * 3); if (ev.t > 2.4 && !ev.burst) { ev.burst = true; dirt(ev, ev.cx, ev.cy, 60, null); w.shake = 18; } if (ev.t > ev.dur - 3 && !ev.sinkFx) { ev.sinkFx = true; dirt(ev, ev.cx, ev.cy, 40); w.shake = 10; } },
     scrollrain: function (ev, dt, w) {
       if (ev.t < ev.dur - 3) { ev.spawnAcc += dt * 9; while (ev.spawnAcc > 1) { ev.spawnAcc--; var x = w.me.x + rnd(-700, 700), y = w.me.y + rnd(-420, 420); if (walk(x, y)) ev.parts.push({ x: x, y: y, z: rnd(500, 800), vz: 0, rot: rnd(0, 6), vr: rnd(-3, 3), land: 0, life: 6 }); } }
-      ev.parts.forEach(function (s) { if (s.z > 0) { s.vz -= 1400 * dt; s.z += s.vz * dt; s.rot += s.vr * dt; if (s.z <= 0) { s.z = 0; s.vz = 0; s.land = ev.t; s.vr = 0; } } else { s.life -= dt; if (!s.taken && Math.hypot(s.x - w.me.x, s.y - w.me.y) < 46) { s.taken = true; s.life = .25; ev.got++; w.float(w.me.x, w.me.y, '+' + C2.ui.fmt(50000), '#ffd166'); } } });
+      ev.parts.forEach(function (s) { if (s.z > 0) { s.vz -= 1400 * dt; s.z += s.vz * dt; s.rot += s.vr * dt; if (s.z <= 0) { s.z = 0; s.vz = 0; s.land = ev.t; s.vr = 0; } } else { s.life -= dt; if (!s.taken && Math.hypot(s.x - w.me.x, s.y - w.me.y) < 46) { s.taken = true; s.life = .25; ev.got++; E.grab(ev, 'a'); if (!ev.quiet) w.float(w.me.x, w.me.y, '+' + C2.ui.fmt(50000), '#ffd166'); } } });
       ev.parts = ev.parts.filter(function (s) { return s.life > 0; });
     },
     disco: function (ev, dt, w) { w.discoT = ev.t; },

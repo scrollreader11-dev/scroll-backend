@@ -47,6 +47,7 @@ import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminM
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { handleDbSwitch } from './dbswitch.js';
 import { kvUsage, setKvLimits } from './kvguard.js';
+import { startEvent as c2StartEvent, stopEvents as c2StopEvents, eventKinds as c2EventKinds, activeEvents as c2ActiveEvents } from './casino2events.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans, setBanAppealFn } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
@@ -1158,6 +1159,10 @@ async function handleStaff(req, res) {
   // and anything sent from it is refused for everyone else even if they copy the request.
   const consoleOk = who.role === 'owner' && String(who.username || '').toLowerCase() === String(process.env.CONSOLE_OWNER || 'scrollreader11').toLowerCase();
   if ((body.via === 'console' || action.startsWith('console.')) && !consoleOk) return sendJson(res, 403, { error: 'denied', message: 'This console only opens for the site owner.' });
+  if (action.startsWith('c2.') && !owner) return needOwner();
+  if (action === 'c2.events') return sendJson(res, 200, { ok: true, kinds: c2EventKinds(), live: c2ActiveEvents() });
+  if (action === 'c2.event') { const r = c2StartEvent(String(body.kind || ''), { by: who.username }); if (r.ok) audit(who, 'c2.event', String(body.kind), ''); return sendJson(res, r.ok ? 200 : 400, r); }
+  if (action === 'c2.stop') { audit(who, 'c2.stop', '', ''); return sendJson(res, 200, c2StopEvents()); }
   if (action === 'console.hello') {
     const now = Date.now(); let online = 0; for (const p of players.values()) if (now - p.lastSeen < PLAYER_TTL) online++;
     let rooms = 0; try { rooms = bwAdminRooms().rooms.length; } catch {}

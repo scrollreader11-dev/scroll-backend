@@ -53,9 +53,9 @@
     chatLog.scrollTop = chatLog.scrollHeight; row.dataset.t = Date.now();
   };
   // Event prize: a glass card that counts the prize up, then the wallet catches it
-  U.prize = function (K, amt) {
+  U.prize = function (K, amt, sub) {
     if (!amt) return;
-    var cardEl = el('div', 'prizecard lg', '<div class="pz-ic">' + K.icon + '</div><div class="pz-tx"><small>Event prize · ' + U.esc(K.name) + '</small><b>+0</b><span>Scrolls for everyone who was here</span></div>', root);
+    var cardEl = el('div', 'prizecard lg', '<div class="pz-ic">' + K.icon + '</div><div class="pz-tx"><small>Event prize · ' + U.esc(K.name) + '</small><b>+0</b><span>' + U.esc(sub || 'Scrolls for everyone who was here') + '</span></div>', root);
     cardEl.style.setProperty('--acc', K.color);
     var b = cardEl.querySelector('b'), t0 = performance.now();
     (function run() { var k = Math.min(1, (performance.now() - t0) / 1400), e = 1 - Math.pow(1 - k, 3); b.textContent = '+' + U.fmt(Math.round(amt * e)); if (k < 1) requestAnimationFrame(run); })();
@@ -119,13 +119,13 @@
   U.acts = U.acts || {};
   U.acts.events = function () {
     if (!W().me.owner) return U.toast('Only the owner can start events.');
-    var pn = U.panel('Owner events', 'evpanel', { sub: 'Only you can see this' }), grid = el('div', 'evgrid', null, pn.body);
+    var pn = U.panel('Owner events', 'evpanel', { sub: 'Everyone on the floor sees what you start' }), grid = el('div', 'evgrid', null, pn.body);
     Object.keys(C2.events.KINDS).forEach(function (k) {
       var K = C2.events.KINDS[k], card = el('div', 'evcard lg', '<div class="evc-ic">' + K.icon + '</div><h3>' + U.esc(K.name) + '</h3><p>' + U.esc(K.desc) + '</p><div class="evc-ft"><span>' + K.dur + ' seconds</span></div>', grid);
       card.style.setProperty('--acc', K.color);
       var go = el('button', 'btn', 'Start', card.querySelector('.evc-ft')); go.onclick = function () { pn.close(); setTimeout(function () { C2.events.start(k); }, 200); };
     });
-    var ft = el('div', 'evfoot', null, pn.body), stop = el('button', 'btn ghost', 'Stop all events', ft); stop.onclick = function () { C2.events.stopAll(); pn.close(); };
+    var ft = el('div', 'evfoot', null, pn.body), stop = el('button', 'btn ghost', 'Stop all events', ft); stop.onclick = function () { if (C2.net && C2.net.online && C2.net.send) C2.net.send({ t: 'evstop' }); else C2.events.stopAll(); pn.close(); };
   };
   var SONGS = ['Neon Nights', 'Jackpot Jazz', 'Lucky Seven Swing', 'Gim Funk', 'High Roller Disco'];
   U.acts.jukebox = function () { U.toast('Now playing: ' + SONGS[Math.floor(Math.random() * SONGS.length)], 'good'); };

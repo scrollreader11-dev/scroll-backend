@@ -8,6 +8,7 @@
   function W() { return C2.world; }
   function U() { return C2.ui; }
   function send(o) { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(o)); } catch (e) {} } }
+  N.send = send;
 
   N.connect = function () {
     if (stopped || (ws && ws.readyState < 2)) return;
@@ -26,6 +27,7 @@
     if (m.t === 'welcome') {
       N.online = true; tries = 0; N.myId = m.you.id; if (m.emotes) EMO = m.emotes;
       w.others = {}; (m.players || []).forEach(function (p) { w.others[p.id] = person(p); });
+      if (m.events && C2.events) m.events.forEach(function (ev) { if (!C2.events.byId(ev.id)) C2.events.begin(ev, Math.max(0, (m.now - ev.at) / 1000)); });
       // the server is the referee for where you stand (a reconnect puts you back where you were)
       if (Math.hypot(m.you.x - w.me.x, m.you.y - w.me.y) > 400 && !(C2.reveal && C2.reveal.active)) { w.me.x = m.you.x; w.me.y = m.you.y; }
       lastX = 0; sentStill = false; N.sendMove(w.me, true);
@@ -33,6 +35,12 @@
       if (U()) U().chat('Scrolls Casino', N.count > 1 ? 'You are on the floor with ' + (N.count - 1) + ' other player' + (N.count === 2 ? '' : 's') + '. Say hi!' : 'You are the first one here. Others will appear as they walk in.', '#ffd166', true);
       return;
     }
+    if (m.t === 'ev' && C2.events) { var late = Math.max(0, ((m.now || Date.now()) - m.ev.at) / 1000); if (m.ev.at > (m.now || 0)) setTimeout(function () { C2.events.begin(m.ev, 0); }, m.ev.at - m.now); else C2.events.begin(m.ev, late); return; }
+    if (m.t === 'evstop' && C2.events) { C2.events.stopAll(); return; }
+    if (m.t === 'evpay') { if (U() && m.bal != null) U().setBalance(m.bal); return; }
+    if (m.t === 'evboss' && C2.events && C2.events.bossHp) { C2.events.bossHp(m); return; }
+    if (m.t === 'evprize' && C2.events) { var K = C2.events.KINDS[m.kind] || { name: m.name, icon: '🎉', color: '#ffd166' }; if (C2.events.prizeMsg) C2.events.prizeMsg(m, K); else if (U()) U().prize(K, m.amt); if (U() && m.bal != null) setTimeout(function () { U().setBalance(m.bal); }, 1500); return; }
+    if (m.t === 'evend') return;
     if (m.t === 'snap') { m.ps.forEach(function (e) { var o = w.others[e[0]]; if (!o) return; o.tx = e[1]; o.ty = e[2]; o.dir = e[3]; o.mv = o.moving = !!e[4]; }); return; }
     if (m.t === 'join') { w.others[m.p.id] = person(m.p); N.count++; setBadge(); if (C2.phone && C2.phone.notify && (m.p.own || m.p.staff)) C2.phone.notify('👑', m.p.own ? 'The owner is here' : 'Staff on the floor', m.p.nick + ' just walked in', '#ffd166'); return; }
     if (m.t === 'leave') { if (w.others[m.id]) { delete w.others[m.id]; N.count = Math.max(1, N.count - 1); setBadge(); } return; }
