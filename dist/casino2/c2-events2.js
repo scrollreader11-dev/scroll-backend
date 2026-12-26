@@ -24,7 +24,9 @@
   function back(p) { p = Math.max(0, Math.min(1, p)); var s = 1.9; return 1 + (s + 1) * Math.pow(p - 1, 3) + s * Math.pow(p - 1, 2); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function walk(x, y) { var tx = Math.floor(x / T), ty = Math.floor(y / T); return M.walkable(tx, ty) && !M.hitsBox(x, y, 16); }
-  function spotNear(cx, cy, rx, ry, tries) { for (var i = 0; i < (tries || 30); i++) { var a = Math.random() * TAU, r = Math.sqrt(Math.random()), x = cx + Math.cos(a) * rx * r, y = cy + Math.sin(a) * ry * r; if (walk(x, y)) return { x: x, y: y }; } return null; }
+  // a walkable spot near (cx, cy) in the same room, so a show stays where it was started
+  function sameRoom(x, y, cx, cy) { if (!M.zoneAt) return true; var z0 = M.zoneAt(cx, cy), z = M.zoneAt(x, y); return !z0 || z === z0 || (z && z0 && z.id != null && z.id === z0.id); }
+  function spotNear(cx, cy, rx, ry, tries) { var n = tries || 30; for (var i = 0; i < n * 2; i++) { var a = Math.random() * TAU, r = Math.sqrt(Math.random()), x = cx + Math.cos(a) * rx * r, y = cy + Math.sin(a) * ry * r; if (walk(x, y) && (i >= n || sameRoom(x, y, cx, cy))) return { x: x, y: y }; } return null; }
   function fade(ev, inS, outS) { return Math.min(1, ev.t / (inS || 1)) * (ev.t > ev.dur - (outS || 1.5) ? Math.max(0, (ev.dur - ev.t) / (outS || 1.5)) : 1); }
   function near(w, x, y, R) { return Math.hypot(w.me.x - x, w.me.y - y) < R; }
   function shakeAt(w, x, y, amt) { var d = Math.hypot(w.me.x - x, w.me.y - y); if (d < 1100) w.shake = Math.max(w.shake || 0, amt * (1 - d / 1100)); }
@@ -179,7 +181,7 @@
   // ================================================================ DRAGON PARADE
   SETUP.dragon = function (ev) {
     var pts = [], n = 7;
-    for (var i = 0; i < n; i++) { var a = i / n * TAU + rnd(-.25, .25), s = null; for (var k = 0; k < 12 && !s; k++) { var r = rnd(.55, 1), x = ev.x + Math.cos(a) * 720 * r, y = ev.y + Math.sin(a) * 430 * r; if (walk(x, y)) s = { x: x, y: y }; } pts.push(s || { x: ev.x + Math.cos(a) * 300, y: ev.y + Math.sin(a) * 180 }); }
+    for (var i = 0; i < n; i++) { var a = i / n * TAU + rnd(-.25, .25), s = null; for (var k = 0; k < 16 && !s; k++) { var r = rnd(.4, 1), x = ev.x + Math.cos(a) * 720 * r, y = ev.y + Math.sin(a) * 430 * r; if (walk(x, y) && sameRoom(x, y, ev.x, ev.y)) s = { x: x, y: y }; } pts.push(s || { x: ev.x + Math.cos(a) * 300, y: ev.y + Math.sin(a) * 180 }); }
     ev.path = pts; ev.len = pathLen(ev);
     ev.drops = [];
     for (var j = 0; j < 26; j++) { var td = 3 + j * 1.05, pos = dragonPos(ev, td, 6 + (j % 5) * 3); var s2 = spotNear(pos.x, pos.y, 120, 70, 10) || pos; var gold = j === 22; ev.drops.push(td); pk(ev, s2.x, s2.y, gold ? 'b' : 'a', td + .9, { env: true, sx: pos.x, sy: pos.y, td: td, until: td + 10 }); }
