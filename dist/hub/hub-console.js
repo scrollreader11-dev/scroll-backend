@@ -344,12 +344,26 @@
       else if (cmd === 'announce') { var pp = txt.split('|'); what = { action: 'announce', title: pp[0].trim(), content: (pp[1] || '').trim() }; }
       else if (cmd === 'banner') what = { action: 'broadcast', text: txt === 'off' ? '' : txt };
       else if (cmd === 'party') what = { action: 'fun.party' };
+      else if (cmd === 'boss') what = { action: 'boss.start', hp: +tk[0] || 5000, hours: +tk[1] || 24 };
       else if (cmd === 'rain') what = { action: 'fun.rain', amount: +tk[0] };
       else if (cmd === 'countdown') what = { action: 'live.countdown', mins: +tk[0] || 10, label: tk.slice(1).join(' ') || 'Something big' };
       else if (cmd === 'boost') what = { action: 'boost.set', mult: +tk[0] || 2, mins: +tk[1] || 60 };
       else if (cmd === 'maint') what = tk[0] === 'off' ? { action: 'maint.set', on: false } : { action: 'maint.set', on: true, mins: /^\d+$/.test(tk[1] || '') ? +tk[1] : 0, msg: tk.slice(/^\d+$/.test(tk[1] || '') ? 2 : 1).join(' ') };
       if (!what) return out(T, 'Can\'t schedule "' + cmd + '". Use cevent, announce, banner, party, rain, countdown, boost or maint.', 'bad');
       return act({ action: 'sched.add', at: at, every: every, what: what }).then(function (r) { res(T, r, r && r.job ? 'Scheduled ' + r.job.label + ' for ' + when(r.job.at) + (every ? ', every ' + every : '') + '  (id ' + r.job.id + ')' : ''); });
+    } },
+    boss: { g: 'Fun', u: 'boss | boss start <hp> [hours] | boss stop', d: 'King Bust attacks the whole site; every win anywhere hits him.', run: function (T, a) {
+      if (a[0] === 'start') { var hp = +a[1] || 5000, hr = +a[2] || 24; return act({ action: 'boss.start', hp: hp, hours: hr }).then(function (r) { res(T, r, 'King Bust escaped the casino with ' + hp.toLocaleString() + ' HP. ' + hr + 'h on the clock.'); if (r && r.ok && window.SHBoss) SHBoss.refresh(); }); }
+      if (a[0] === 'stop') { return new Promise(function (done) { ask(T, 'Stop King Bust without paying anyone?', function () { return act({ action: 'boss.stop' }).then(function (r) { res(T, r, 'He is gone.'); done(); }); }); done(); }); }
+      return act({ action: 'boss.get' }).then(function (r) {
+        if (!r || !r.ok) return res(T, r);
+        if (!r.on) return out(T, r.result ? 'No boss right now. Last time: ' + (r.result.won ? 'defeated by ' + r.result.fighters + ' players.' : r.result.stopped ? 'stopped.' : 'he got away.') : 'No boss right now. Try: boss start 5000 24', 'dim');
+        var p = r.hp / r.max, n = 30, f = Math.round(p * n);
+        out(T, 'KING BUST  [' + '█'.repeat(f) + '░'.repeat(n - f) + ']  ' + r.hp.toLocaleString() + ' / ' + r.max.toLocaleString() + ' HP', 'bad');
+        out(T, r.fighters + ' fighters · ' + r.hits + ' hits · ends ' + when(r.endsAt), 'dim');
+        if (r.top.length) table(T, ['#', 'fighter', 'damage'], r.top.map(function (t, i) { return [i + 1, t.name, t.dmg]; }));
+        if (r.recent.length) r.recent.slice(0, 5).forEach(function (x) { out(T, '  ' + x.name + ' hit for ' + x.dmg + ' (' + x.src + ')', 'dim'); });
+      });
     } },
     party: { g: 'Fun', u: 'party', d: 'Confetti for everyone on the site.', run: function (T) { return act({ action: 'fun.party' }).then(function (r) { res(T, r, (r && r.message) || 'Party started.'); }); } },
     rain: { g: 'Fun', u: 'rain <amount>', min: 1, d: 'Rain scrolls on everyone online.', run: function (T, a) { var n = Math.floor(+a[0]); ask(T, 'Rain ' + n.toLocaleString() + ' scrolls on everyone online?', function () { return act({ action: 'fun.rain', amount: n }).then(function (r) { res(T, r, (r && r.message) || 'It’s raining scrolls.'); }); }); } },

@@ -837,6 +837,7 @@ function endMatch(r, winner) {
     const amount = (r.game !== 'bw' ? MINI.reward(r, e, win) : 15 + (win ? 100 : 0) + e.stats.kills * 3 + e.stats.finals * 8 + e.stats.beds * 25) * mult * GMS.rewardMult();
     let rew = null; try { rew = bwReward(e.cid, amount, { win, nick: e.nick, kills: e.stats.kills | 0, finals: e.stats.finals | 0, beds: e.stats.beds | 0, deaths: e.stats.deaths | 0 }); } catch (err) {}
     try { if (r.kind === 'public') GMS.recordResult(e.cid, e.nick, r.game, win, e.stats); } catch (err) {}
+    try { if (globalThis.SH_BOSS_HIT) { const scale = r.kind === 'public' ? 1 : r.kind === 'private' ? .75 : .4, long = Date.now() - (r.goAt || 0) > 60000, base = win ? (r.game === 'bw' ? 40 : r.game === 'traitor' ? 32 : 24) : (long ? 3 : 0); if (base) globalThis.SH_BOSS_HIT(e.cid, e.nick, Math.max(1, Math.round(base * scale)), r.game === 'bw' ? 'bedwars' : r.game, win ? 'won' : 'played'); } } catch (err) {}
     if (e.conn) send(e.conn, { t: 'end', game: r.game, winner, win, you: e.id, team: e.team, stats, reward: rew, mins: Math.max(0, (Date.now() - r.goAt) / 60000), ...extra });
   }
   if (r.watchers) for (const w of r.watchers) { send(w, { t: 'end', game: r.game, winner, win: false, watch: true, you: -1, team: -1, stats, reward: null, mins: Math.max(0, (Date.now() - r.goAt) / 60000), ...extra }); }

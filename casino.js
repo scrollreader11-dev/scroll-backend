@@ -250,10 +250,12 @@ function who(req) {
   let nick = 'Guest'; try { nick = c.sh_nick ? decodeURIComponent(c.sh_nick) : 'Guest'; } catch (e) {}
   return { cid, nick: String(nick).slice(0, 40) };
 }
+const CID_OF = new WeakMap();
 function profileOf(cid) {
   if (!cid) return null;
   if (!casino.users[cid]) { casino.users[cid] = blankProfile(); save(); }
-  return casino.users[cid];
+  const p = casino.users[cid]; if (!CID_OF.has(p)) CID_OF.set(p, cid);
+  return p;
 }
 // Cosmetics the chat system reads to decorate a player's name.
 export function getCosmetics(cid) {
@@ -1381,6 +1383,8 @@ function recordPlay(p, bet, payout) {
   ensureWeek(p); p.weekNet = (p.weekNet || 0) + net;
   if (rigPlays) rigPlays.push({ bet, payout });
   if (playHook) { if (rigDry) rigPending.push(() => playHook(p, bet, payout)); else { try { playHook(p, bet, payout); } catch (e) {} } }
+  // a winning play hits the site boss (bigger wins hit harder, capped per player in siteboss.js)
+  if (payout > bet && globalThis.SH_BOSS_HIT) { const net = payout - bet, d = Math.max(1, Math.min(12, 1 + Math.floor(Math.log10(Math.max(1, net / 1000)) * 3))), cid = CID_OF.get(p), hit = () => { try { globalThis.SH_BOSS_HIT(cid, p.nick || 'Player', d, 'casino', 'won ' + net); } catch (e) {} }; if (rigDry) rigPending.push(hit); else hit(); }
 }
 
 const roundRate = new Map();   // cid -> { last, win, n }

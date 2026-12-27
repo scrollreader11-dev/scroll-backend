@@ -139,6 +139,30 @@
     load(); timer = setInterval(function () { if (!document.body.contains(host)) return clearInterval(timer); load(); }, 30000);
   };
 
+  // ---------- Site boss (on Boosts and events) ----------
+  var evPane = P.events;
+  P.events = function (host) {
+    css(); var box = h('div');
+    host.insertBefore(card('Site boss: King Bust', 'He escapes the casino and attacks the whole site. Every win anywhere hits him: Games, Starship Traitor and the casino. Beat him before time runs out and everyone who fought is paid by damage (top 3 get big bonuses). Every page shows his health bar.', box), host.firstChild);
+    function paint(r) {
+      Hub.clear(box);
+      if (r && r.on) {
+        var p = Math.round(r.hp / r.max * 100);
+        box.appendChild(h('div', { class: 'mt-state on' }, [h('div', { style: 'flex:1' }, [h('b', { text: 'King Bust is attacking: ' + r.hp.toLocaleString() + ' / ' + r.max.toLocaleString() + ' HP (' + p + '%)' }), h('div', { class: 'hint', text: r.fighters + ' players have hit him ' + r.hits + ' times · ends ' + new Date(r.endsAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + (r.top[0] ? ' · leading: ' + r.top[0].name + ' (' + r.top[0].dmg + ')' : '') })]),
+          btn('Stop him', function (b) { K.confirmBox('Stop King Bust?', 'He disappears without anyone getting the reward.', 'Stop him').then(function (ok) { if (ok) K.busy(b, post({ action: 'boss.stop' })).then(load); }); }, { danger: true })]));
+        return;
+      }
+      var hp = inp('HP', { type: 'number', inputmode: 'numeric', value: '5000' }), hrs = inp('Hours', { type: 'number', inputmode: 'numeric', value: '24' });
+      if (r && r.result && !r.result.stopped) box.appendChild(h('p', { class: 'hint', text: 'Last time: ' + (r.result.won ? 'defeated by ' + r.result.fighters + ' players' : 'he got away') + '.' }));
+      box.appendChild(h('div', { class: 'sc-grid' }, [field('Health', hp), field('Time limit (hours)', hrs)]));
+      box.appendChild(h('p', { class: 'hint', text: 'Rough guide: a Bedwars win does 40 damage, so 5,000 HP is about 125 wins. Raise it if lots of people are on.' }));
+      box.appendChild(h('div', { class: 'adm-row', style: 'margin-top:10px' }, [btn('Release King Bust', function (b) { K.busy(b, post({ action: 'boss.start', hp: +hp.value, hours: +hrs.value })).then(function (x) { if (!x || !x.ok) return toastErr(x); Hub.toast('King Bust escaped the casino!', {}); load(); if (window.SHBoss) SHBoss.refresh(); }); }, { primary: true })]));
+    }
+    function load() { post({ action: 'boss.get' }).then(paint); }
+    load();
+    if (evPane) evPane(host);
+  };
+
   // ---------- Scheduler ----------
   var KIND_UI = [
     ['c2.event', 'Casino event', [['kind', 'Event', 'select', ['fireworks', 'boss', 'wheel', 'spotlight', 'meteor', 'treasure', 'balloons', 'tornado', 'dragon', 'winter', 'uprising', 'giant', 'scrollrain', 'disco', 'blackout', 'golden']]]],
@@ -148,6 +172,7 @@
     ['boost.set', 'Scroll boost', [['mult', 'Multiplier', 'select', ['2', '1.5', '3', '5']], ['mins', 'Minutes', 'number']]],
     ['fun.rain', 'Scroll rain', [['amount', 'Scrolls each', 'number']]],
     ['fun.party', 'Party', []],
+    ['boss.start', 'Release King Bust', [['hp', 'Health', 'number'], ['hours', 'Hours', 'number']]],
     ['maint.set', 'Maintenance', [['on', 'Turn it', 'select', ['on', 'off']], ['msg', 'Message for players', 'text'], ['mins', 'Minutes (0 = until you turn it off)', 'number']]]
   ];
   function toLocalInput(t) { var d = new Date(t), p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }

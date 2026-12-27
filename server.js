@@ -47,6 +47,7 @@ import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminM
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { handleDbSwitch } from './dbswitch.js';
 import { kvUsage, setKvLimits } from './kvguard.js';
+import { initBoss, startBoss, stopBoss, hitBoss, bossState } from './siteboss.js';
 import { track as healthTrack, noteError as healthError, initHealth, report as siteHealthReport, onBad as healthOnBad, saveHealthNow } from './sitehealth.js';
 import { startEvent as c2StartEvent, stopEvents as c2StopEvents, eventKinds as c2EventKinds, activeEvents as c2ActiveEvents } from './casino2events.js';
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
@@ -606,7 +607,35 @@ function schoolBlocked(url, req) {
 function teacherKey() { if (!admin.settings.teacherKey) { admin.settings.teacherKey = randomBytes(9).toString('base64url'); saveState().catch(() => {}); } return admin.settings.teacherKey; }
 globalThis.SH_TEACHER_KEY = () => teacherKey();
 globalThis.SH_NEW_TEACHER_KEY = () => { admin.settings.teacherKey = randomBytes(9).toString('base64url'); saveState().catch(() => {}); return admin.settings.teacherKey; };
-globalThis.SH_SEASON = () => (admin.settings.season == null ? 'xmas' : admin.settings.season || '');
+// Seasons. 'auto' (the default) follows the calendar in the site's time zone; an owner can pin one.
+// The site skin (seasonal.js) gets the finer value; older decorations (Bedwars, the home tile) get the classic list.
+function easterOf(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da); }
+function seasonByDate(now) {
+  const tz = process.env.SITE_TZ || 'America/Chicago';
+  let d; try { d = new Date(new Date(now || Date.now()).toLocaleString('en-US', { timeZone: tz })); } catch (e) { d = new Date(now || Date.now()); }
+  const m = d.getMonth() + 1, day = d.getDate(), md = m * 100 + day, y = d.getFullYear();
+  const ea = easterOf(y), eaMd = (ea.getMonth() + 1) * 100 + ea.getDate(), wkBefore = new Date(ea.getTime() - 7 * 86400000), ebMd = (wkBefore.getMonth() + 1) * 100 + wkBefore.getDate();
+  if (md >= 1231 || md <= 102) return 'newyear';
+  if (md >= 1201) return 'xmas';
+  if (md >= 1101 && md <= 1130) return 'thanksgiving';
+  if (m === 10) return 'halloween';
+  if (md >= 208 && md <= 214) return 'valentines';
+  if (md >= 310 && md <= 317) return 'stpatricks';
+  if (md >= ebMd && md <= eaMd) return 'easter';
+  if (md >= 701 && md <= 705) return 'july4';
+  if (md >= 615 && md <= 831) return 'summer';
+  if (m <= 2 || (m === 3 && day < 10)) return 'winter';
+  if (m >= 3 && m <= 5) return 'spring';
+  if (m === 9 || md >= 1106) return 'fall';
+  return '';
+}
+function siteSkin() {
+  // one time: whatever was pinned before becomes 'auto', so the skin starts following the calendar (owners can pin one again)
+  if (!admin.settings.seasonAuto) { admin.settings.seasonAuto = 1; admin.settings.season = 'auto'; saveState().catch(() => {}); }
+  const v = admin.settings.season; return v == null || v === 'auto' ? seasonByDate() : v;
+}
+globalThis.SH_SKIN = siteSkin;
+globalThis.SH_SEASON = () => { const v = siteSkin(); return ['winter', 'spring', 'fall'].includes(v) ? '' : v; };
 globalThis.SH_SET_SEASON = async (v) => { admin.settings.season = v ? String(v) : ''; try { await saveState(); } catch (e) {} };
 globalThis.SH_SCHOOL = () => (admin.settings.schoolMode ? { set: admin.settings.schoolSet || 'blooket', until: admin.settings.schoolUntil || 0, gamble: !!admin.settings.schoolGamble, quiz: admin.settings.schoolQuiz !== false } : null);
 globalThis.SH_SET_SQUIZ = async (v) => { admin.settings.schoolQuiz = !!v; logEvent('admin', 'admin', '📝 School Mode questions ' + (v ? 'ON' : 'OFF')); try { await saveState(); } catch (e) {} };
@@ -738,7 +767,7 @@ async function handleAdmin(req, res, body, who) {
     if (s.schoolMode === false) admin.settings.schoolUntil = 0;
     if (typeof s.schoolQuiz === 'boolean') { admin.settings.schoolQuiz = s.schoolQuiz; logEvent('admin', 'admin', '📝 School Mode questions ' + (s.schoolQuiz ? 'ON' : 'OFF')); }
     if (typeof s.schoolGamble === 'boolean') { admin.settings.schoolGamble = s.schoolGamble; logEvent('admin', 'admin', '🎰 School Mode gambling ' + (s.schoolGamble ? 'UNLOCKED' : 'locked')); }
-    if (typeof s.season === 'string' && ['', 'xmas', 'halloween', 'thanksgiving', 'newyear', 'valentines', 'stpatricks', 'easter', 'july4', 'summer'].includes(s.season)) { admin.settings.season = s.season; logEvent('admin', 'admin', '🎄 Season decorations ' + (s.season ? 'ON (' + s.season + ')' : 'OFF')); }
+    if (typeof s.season === 'string' && ['', 'auto', 'winter', 'spring', 'fall', 'xmas', 'halloween', 'thanksgiving', 'newyear', 'valentines', 'stpatricks', 'easter', 'july4', 'summer'].includes(s.season)) { admin.settings.season = s.season; logEvent('admin', 'admin', '🎄 Season decorations ' + (s.season ? 'ON (' + s.season + ')' : 'OFF')); }
     if (typeof s.schoolSet === 'string' && ['blooket', 'u9', 'u10', 'both'].includes(s.schoolSet)) admin.settings.schoolSet = s.schoolSet;
     await saveState();
     return sendJson(res, 200, { ok: true, settings: admin.settings });
@@ -1193,6 +1222,9 @@ async function handleStaff(req, res, inj) {
     const L = admin.settings.sched || [], i = L.findIndex((j) => j.id === String(body.id)); if (i < 0) return sendJson(res, 404, { error: 'missing', message: 'No scheduled job with that id.' });
     const [j] = L.splice(i, 1); try { await saveState(); } catch (e) {} audit(who, 'sched.cancel', j.label, ''); return sendJson(res, 200, { ok: true, job: j });
   }
+  if (action === 'boss.get') return sendJson(res, 200, Object.assign({ ok: true }, bossState()));
+  if (action === 'boss.start') { if (!owner) return needOwner(); const r = startBoss({ hp: body.hp, hours: body.hours, by: who.username, name: body.name }); if (r.ok) audit(who, 'boss.start', String(r.boss.max), String(body.hours || 24) + 'h'); return sendJson(res, r.ok ? 200 : 400, r); }
+  if (action === 'boss.stop') { if (!owner) return needOwner(); const r = stopBoss(); if (r.ok) audit(who, 'boss.stop', '', ''); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'health.get') { if (!owner) return needOwner(); return sendJson(res, 200, siteHealthReport(String(body.range || '1h'))); }
   if (action === 'console.hello') {
     const now = Date.now(); let online = 0; for (const p of players.values()) if (now - p.lastSeen < PLAYER_TTL) online++;
@@ -2570,6 +2602,16 @@ function unreadCount(uid, friendId) {
   let n = 0; for (const m of msgs) if (m.from === friendId && m.at > last) n++;
   return n;
 }
+// site boss: wins anywhere hurt him; owners hear about the big moments
+globalThis.SH_BOSS_HIT = (key, name, dmg, src, detail) => hitBoss(key, name, dmg, src, detail);
+initBoss(async (what, b) => {
+  try {
+    const title = what === 'start' ? b.name + ' escaped the casino!' : what === 'down' ? b.name + ' is defeated!' : b.name + ' got away';
+    const bodyTxt = what === 'start' ? 'He has ' + b.max.toLocaleString() + ' HP. Every win anywhere on ScrollHub hits him.' : what === 'down' ? (b.result.fighters + ' players beat him. Rewards are paid.') : 'Time ran out. Everyone who fought him got a small reward.';
+    logEvent('admin', 'admin', '👑 ' + title);
+    for (const st of await listStaff()) { if (st.role !== 'owner') continue; const acct = await accountByName(st.username); if (acct) push.send(acct.id, 'staff', { title, body: bodyTxt, url: '/hub/', tag: 'siteboss' }); }
+  } catch (e) {}
+});
 for (const sig of ['SIGTERM', 'SIGINT']) { try { process.on(sig, () => { socialFlush().catch(() => {}); }); } catch (e) {} }
 
 function isOnline(id) { const p = players.get(id); return !!(p && Date.now() - p.lastSeen < PLAYER_TTL); }
@@ -3037,6 +3079,7 @@ function kickNonStaffSockets() { /* open game sockets close themselves: every up
 // Owner actions that can be set to run at a time (once, daily or weekly). Each runs through handleStaff
 // as the owner who scheduled it, so the same checks and the audit log apply.
 const SCHED_KINDS = {
+  'boss.start': { clean: (w) => ({ action: 'boss.start', hp: Math.max(100, Math.min(10000000, Math.floor(Number(w.hp) || 5000))), hours: Math.max(.1, Math.min(168, Number(w.hours) || 24)) }), label: (w) => 'King Bust attacks (' + w.hp + ' HP, ' + w.hours + 'h)' },
   'c2.event': { clean: (w) => ({ action: 'c2.event', kind: String(w.kind || '').slice(0, 20) }), label: (w) => 'Casino event: ' + w.kind },
   'announce': { clean: (w) => ({ action: 'announce', title: String(w.title || '').slice(0, 120), content: String(w.content || '').slice(0, 2000) }), label: (w) => 'Announcement: ' + w.title },
   'broadcast': { clean: (w) => ({ action: 'broadcast', text: String(w.text || '').slice(0, 300) }), label: (w) => w.text ? 'Banner: ' + w.text : 'Remove the banner' },
@@ -3160,10 +3203,15 @@ const httpServer = createServer(async (req, res) => {
     const makers = Object.values(mk).sort((a, b) => b.items - a.items || b.likes - a.likes).slice(0, 25);
     return sendJson(res, 200, { ok: true, sprites: sprites.slice(0, 200), maps: maps.slice(0, 100), makers, me: !!who });
   }
+  if (url === '/api/boss' && req.method === 'GET') {
+    const a = await resolveSession(req).catch(() => null), key = a ? a.id : (worldIdentity(req) || {}).cid;
+    res.setHeader && res.setHeader('cache-control', 'no-store');
+    return sendJson(res, 200, bossState(key));
+  }
   if (url.split('?')[0] === '/api/school') {
     let who = null; try { who = await resolveSession(req); } catch (e) {}
     const exempt = String((who && who.username) || '').toLowerCase() === 'scrollreader11';
-    return sendJson(res, 200, { on: !!admin.settings.schoolMode, exempt, teacher: isTeacherReq(req), gamble: !!admin.settings.schoolGamble, home: schoolHome(), theme: admin.settings.theme || null, brand: admin.settings.brand || null, season: globalThis.SH_SEASON ? SH_SEASON() : '', party: globalThis.SH_PARTY && globalThis.SH_PARTY.until > Date.now() ? globalThis.SH_PARTY : null, off: Object.keys(admin.settings.gamesOff || {}), live: liveState(who ? (who.id || '') : (parseCookies(req).sh_cid || '')), subs: who && who.role === 'owner' ? { n: subPending(), last: (subLatest() || {}).id || '' } : null });
+    return sendJson(res, 200, { on: !!admin.settings.schoolMode, exempt, teacher: isTeacherReq(req), gamble: !!admin.settings.schoolGamble, home: schoolHome(), theme: admin.settings.theme || null, brand: admin.settings.brand || null, season: globalThis.SH_SEASON ? SH_SEASON() : '', skin: globalThis.SH_SKIN ? SH_SKIN() : '', seasonMode: admin.settings.season == null ? 'auto' : String(admin.settings.season), party: globalThis.SH_PARTY && globalThis.SH_PARTY.until > Date.now() ? globalThis.SH_PARTY : null, off: Object.keys(admin.settings.gamesOff || {}), live: liveState(who ? (who.id || '') : (parseCookies(req).sh_cid || '')), subs: who && who.role === 'owner' ? { n: subPending(), last: (subLatest() || {}).id || '' } : null });
   }
   if (url.split('?')[0] === '/api/arcade/nick' && req.method === 'POST') {
     const body = await readBody(req);
