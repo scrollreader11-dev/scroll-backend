@@ -453,39 +453,76 @@
     { k: 'shields', n: 'Shields', r: [57, 45, 67, 57], c: '#5a5f99' },
   ];
   // task kinds: hold = keep the button held, wires = join matching colours, dial = stop the needle in the zone,
-  // code = type the number shown, taps = press every glowing cell. sec = the shortest time it can honestly take.
+  // code = type the number shown, taps = press every glowing cell, and (traitor-tasks.js) swipe, simon, steer,
+  // pump, rocks, sliders, sort, order, valve, scrub. sec = the shortest time it can honestly take.
   M.TR_KINDS = {
     hold: { sec: 4 }, wires: { sec: 3 }, dial: { sec: 3 }, code: { sec: 3 }, taps: { sec: 3 },
+    swipe: { sec: 2 }, simon: { sec: 6 }, steer: { sec: 3 }, pump: { sec: 3 }, rocks: { sec: 5 },
+    sliders: { sec: 3 }, sort: { sec: 4 }, order: { sec: 3 }, valve: { sec: 3 }, scrub: { sec: 3 },
   };
+  // [room, kind, name, tx, ty, chain]. A chain tag 'name:1', 'name:2' makes a two-step job: step 2 opens once step 1 is done,
+  // and both always go to the same player.
   M.TR_TASKS = [
-    ['mess', 'hold', 'Empty the garbage', 30, 10], ['mess', 'wires', 'Fix wiring', 42, 10],
-    ['med', 'hold', 'Run a body scan', 20, 12], ['med', 'code', 'Log medicine stock', 24, 20],
-    ['comms', 'hold', 'Download data', 50, 12], ['comms', 'dial', 'Tune the antenna', 54, 18],
-    ['engine', 'hold', 'Refuel the engine', 6, 29], ['engine', 'dial', 'Align engine output', 6, 38],
-    ['bridge', 'dial', 'Chart the course', 65, 30], ['bridge', 'hold', 'Upload flight data', 65, 38],
-    ['reactor', 'code', 'Start the reactor', 9, 46],
-    ['elec', 'wires', 'Fix wiring', 20, 47], ['elec', 'dial', 'Calibrate the power', 27, 47],
-    ['storage', 'hold', 'Fill fuel cans', 32, 59], ['storage', 'taps', 'Sort the cargo', 40, 59],
-    ['oxygen', 'taps', 'Clean the air filter', 45, 55], ['oxygen', 'code', 'Check O2 levels', 52, 47],
-    ['shields', 'taps', 'Prime the shields', 62, 56], ['shields', 'wires', 'Fix wiring', 66, 46],
+    ['mess', 'hold', 'Empty the garbage', 30, 10], ['mess', 'wires', 'Fix wiring', 42, 10], ['mess', 'swipe', 'Swipe your ID card', 44, 21], ['mess', 'valve', 'Fix the water cooler', 27, 21],
+    ['med', 'hold', 'Run a body scan', 20, 12], ['med', 'code', 'Log medicine stock', 24, 20], ['med', 'simon', 'Repeat the scan pattern', 16, 20],
+    ['comms', 'hold', 'Download the star map', 50, 12, 'map:1'], ['comms', 'dial', 'Tune the antenna', 54, 18], ['comms', 'order', 'Reboot the router', 55, 13],
+    ['engine', 'pump', 'Refuel the engine', 6, 29, 'fuel:2'], ['engine', 'dial', 'Align engine output', 6, 38], ['engine', 'valve', 'Vent the steam', 15, 38],
+    ['bridge', 'steer', 'Steer the ship', 65, 30], ['bridge', 'hold', 'Upload the star map', 65, 38, 'map:2'], ['bridge', 'rocks', 'Clear the asteroids', 57, 39], ['bridge', 'dial', 'Chart the course', 57, 28],
+    ['reactor', 'simon', 'Start the reactor', 9, 46], ['reactor', 'order', 'Unlock the cooling rods', 4, 57], ['reactor', 'valve', 'Open the coolant valve', 14, 47],
+    ['elec', 'wires', 'Fix wiring', 20, 47], ['elec', 'dial', 'Calibrate the power', 27, 47], ['elec', 'sliders', 'Divert power to shields', 19, 56, 'power:1'],
+    ['storage', 'pump', 'Fill fuel cans', 32, 59, 'fuel:1'], ['storage', 'sort', 'Sort the cargo', 40, 59], ['storage', 'code', 'Log the cargo', 41, 47],
+    ['oxygen', 'scrub', 'Clean the air filter', 45, 55], ['oxygen', 'code', 'Check O2 levels', 52, 47], ['oxygen', 'taps', 'Water the plants', 49, 56],
+    ['shields', 'taps', 'Prime the shields', 62, 56], ['shields', 'wires', 'Fix wiring', 66, 46], ['shields', 'hold', 'Accept diverted power', 66, 52, 'power:2'],
   ];
   M.TR_VENTS = [ // groups: a traitor in a vent can hop to the other vents of the same group
     [[12, 29], [12, 55], [22, 19]],        // engine, reactor, med bay
     [[25, 55], [38, 46], [50, 53]],        // electrical, storage, oxygen
     [[53, 19], [59, 29], [64, 49]],        // comms, bridge, shields
   ];
-  // furniture: [kind, tx, ty, w, h, solid]. Solid pieces block walking (bots path around them too).
+  // furniture: [kind, tx, ty, w, h, solid, label]. Solid pieces block walking (bots path around them too).
+  // Kinds starting with 'w' hang on the front face of a north wall (ty is the wall row); they never block anything.
   M.TR_DECO = [
-    ['table', 30, 19, 2, 2, 1], ['table', 41, 19, 2, 2, 1],
-    ['bed', 17, 14, 1, 2, 1], ['bed', 17, 17, 1, 2, 1], ['scanpad', 20, 15, 2, 2, 0],
-    ['rack', 46, 12, 1, 2, 1], ['rack', 46, 19, 1, 2, 1], ['dish', 51, 15, 2, 2, 0],
-    ['engine', 9, 32, 3, 3, 1],
-    ['navdesk', 62, 33, 2, 2, 1], ['window', 67, 30, 1, 8, 0],
-    ['core', 8, 50, 3, 3, 1],
-    ['generator', 26, 51, 2, 2, 1], ['hazard', 21, 54, 3, 1, 0],
-    ['crate', 32, 48, 2, 2, 1], ['crate', 39, 50, 2, 2, 1], ['crate', 35, 54, 2, 2, 1], ['crate', 33, 53, 1, 1, 1],
-    ['tank', 45, 48, 1, 2, 1], ['plants', 49, 49, 3, 2, 0],
-    ['emitter', 61, 50, 3, 3, 0],
+    // mess hall
+    ['table', 30, 19, 2, 2, 1], ['table', 41, 19, 2, 2, 1], ['bench', 30, 21, 2, 1, 1], ['bench', 41, 21, 2, 1, 1],
+    ['vend', 28, 9, 1, 1, 1], ['vend', 29, 9, 1, 1, 1], ['counter', 38, 9, 3, 1, 1], ['pot', 27, 23, 1, 1, 1], ['pot', 44, 9, 1, 1, 1], ['pot', 44, 23, 1, 1, 1],
+    ['wwin', 33, 8, 6, 1, 0], ['wscreen', 27, 8, 2, 1, 0, 'MENU'], ['wchute', 30, 8, 1, 1, 0], ['wposter', 42, 8, 1, 1, 0], ['wscreen', 43, 8, 2, 1, 0, 'NEWS'],
+    // med bay
+    ['bed', 17, 14, 1, 2, 1], ['bed', 17, 17, 1, 2, 1], ['scanpad', 20, 15, 2, 2, 0], ['cabinet', 22, 11, 2, 1, 1], ['ivstand', 16, 16, 1, 1, 1],
+    ['desk', 23, 17, 2, 1, 1], ['pot', 25, 11, 1, 1, 1], ['rug', 19, 18, 3, 2, 0], ['wecg', 18, 10, 2, 1, 0], ['wcross', 21, 10, 1, 1, 0], ['wscreen', 23, 10, 2, 1, 0, 'VITALS'],
+    // comms
+    ['rack', 46, 12, 1, 2, 1], ['rack', 46, 19, 1, 2, 1], ['dish', 51, 15, 2, 2, 0], ['console', 52, 11, 2, 1, 1], ['rack', 55, 20, 1, 2, 1],
+    ['cables', 47, 14, 3, 3, 0], ['wradar', 48, 10, 2, 1, 0], ['wscreen', 51, 10, 2, 1, 0, 'SIGNAL'], ['wwin', 54, 10, 2, 1, 0],
+    // engine room
+    ['engine', 9, 32, 3, 3, 1], ['engine', 9, 36, 3, 3, 1], ['barrel', 14, 28, 1, 1, 1], ['barrel', 15, 28, 1, 1, 1], ['fuelpump', 4, 33, 1, 2, 1],
+    ['toolbox', 13, 39, 1, 1, 0], ['pipes', 4, 27, 12, 1, 0], ['wpipe', 4, 26, 12, 1, 0], ['wwarn', 8, 26, 1, 1, 0], ['wwarn', 13, 26, 1, 1, 0],
+    // bridge
+    ['navdesk', 62, 33, 2, 2, 1], ['window', 67, 30, 1, 8, 0], ['helm', 60, 34, 1, 1, 1], ['holomap', 58, 31, 2, 2, 0], ['console', 57, 36, 2, 1, 1], ['console', 62, 28, 2, 1, 1],
+    ['wwin', 57, 26, 10, 1, 0], ['wsign', 66, 26, 1, 1, 0, 'BRIDGE'],
+    // reactor
+    ['core', 8, 50, 3, 3, 1], ['hazbox', 7, 49, 5, 5, 0], ['coolant', 5, 47, 1, 2, 1], ['coolant', 12, 47, 1, 2, 1], ['barrel', 6, 57, 1, 1, 1], ['barrel', 7, 57, 1, 1, 1],
+    ['wwarn', 5, 44, 1, 1, 0], ['wrad', 11, 44, 1, 1, 0], ['wwarn', 13, 44, 1, 1, 0], ['wpipe', 4, 44, 4, 1, 0],
+    // electrical
+    ['generator', 26, 51, 2, 2, 1], ['hazard', 21, 54, 3, 1, 0], ['battery', 28, 53, 1, 2, 1], ['switchbox', 28, 49, 1, 1, 1], ['cables', 21, 49, 4, 2, 0],
+    ['wbreaker', 19, 45, 3, 1, 0], ['wwarn', 26, 45, 1, 1, 0], ['wscreen', 27, 45, 2, 1, 0, 'POWER'],
+    // storage
+    ['crate', 32, 48, 2, 2, 1], ['crate', 39, 50, 2, 2, 1], ['crate', 35, 54, 2, 2, 1], ['crate', 33, 53, 1, 1, 1], ['container', 38, 55, 2, 3, 1],
+    ['shelf', 31, 45, 1, 2, 1], ['barrel', 41, 52, 1, 1, 1], ['barrel', 41, 53, 1, 1, 1], ['conveyor', 32, 57, 5, 1, 0], ['wposter', 32, 43, 1, 1, 0], ['wsign', 39, 43, 2, 1, 0, 'CARGO'],
+    // oxygen
+    ['tank', 45, 48, 1, 2, 1], ['tank', 44, 51, 1, 2, 1], ['plants', 49, 49, 3, 2, 0], ['fanfloor', 46, 52, 2, 2, 0], ['planter', 52, 55, 2, 1, 1],
+    ['wfan', 44, 45, 2, 1, 0], ['wwin', 51, 45, 3, 1, 0],
+    // shields
+    ['emitter', 61, 50, 3, 3, 0], ['console', 58, 46, 2, 1, 1], ['battery', 67, 55, 1, 2, 1], ['battery', 57, 55, 1, 2, 1],
+    ['wscreen', 64, 44, 2, 1, 0, 'SHIELDS'], ['wposter', 58, 44, 1, 1, 0], ['wwin', 66, 44, 2, 1, 0],
+    // corridors: windows to space and signs at the junctions
+    ['wwin', 24, 32, 3, 1, 0], ['wwin', 29, 32, 3, 1, 0], ['wwin', 39, 32, 3, 1, 0], ['wwin', 43, 32, 4, 1, 0], ['wwin', 53, 32, 3, 1, 0],
+    ['wsign', 16, 32, 2, 1, 0, 'ENGINE'], ['wsign', 32, 32, 2, 1, 0, 'MESS'], ['wsign', 47, 32, 2, 1, 0, 'COMMS'], ['wsign', 18, 32, 2, 1, 0, 'MED BAY'],
+    ['arrows', 26, 34, 2, 1, 0], ['arrows', 44, 34, 2, 1, 0],
+    // extra pieces for the roomier rooms
+    ['console', 64, 55, 2, 1, 1], ['pot', 57, 47, 1, 1, 1], ['cables', 58, 53, 3, 2, 0], ['barrel', 67, 50, 1, 1, 1],
+    ['console', 65, 33, 2, 1, 1], ['pot', 56, 27, 1, 1, 1], ['pot', 67, 40, 1, 1, 1],
+    ['shelf', 31, 51, 1, 2, 1], ['crate', 39, 45, 1, 1, 1], ['crate', 40, 45, 1, 1, 1],
+    ['shelf', 4, 36, 1, 2, 1], ['barrel', 4, 39, 1, 1, 1], ['barrel', 5, 39, 1, 1, 1], ['console', 4, 28, 1, 1, 1],
+    ['pot', 16, 11, 1, 1, 1], ['pot', 55, 11, 1, 1, 1], ['console', 47, 20, 2, 1, 1],
   ];
   M.genTraitor = function () {
     var m = blank(); m.game = 'traitor';
@@ -520,9 +557,10 @@
     m.trTable = { x: tcx(35.5) , y: tcx(16), tiles: [] };
     for (y = 15; y <= 17; y++) for (x = 34; x <= 37; x++) { m.obj[y * W + x] = 9; m.trTable.tiles.push(y * W + x); }
     m.trTable.x = 36 * T; m.trTable.y = 16 * T + T / 2;
-    m.trDeco = M.TR_DECO.map(function (d) { for (var yy = d[2]; yy < d[2] + d[4]; yy++) for (var xx = d[1]; xx < d[1] + d[3]; xx++) if (d[5]) m.obj[yy * W + xx] = 9; return { k: d[0], tx: d[1], ty: d[2], w: d[3], h: d[4], solid: !!d[5], x: d[1] * T, y: d[2] * T }; });
+    m.trDeco = M.TR_DECO.map(function (d) { for (var yy = d[2]; yy < d[2] + d[4]; yy++) for (var xx = d[1]; xx < d[1] + d[3]; xx++) if (d[5]) m.obj[yy * W + xx] = 9; return { k: d[0], tx: d[1], ty: d[2], w: d[3], h: d[4], solid: !!d[5], wall: d[0].charAt(0) === 'w' && d[0] !== 'window', label: d[6] || '', x: d[1] * T, y: d[2] * T }; });
     // stations: stand next to them (they're against a wall, so the tile itself stays walkable)
-    m.trSt = M.TR_TASKS.map(function (t, k) { return { id: k, room: t[0], kind: t[1], name: t[2], tx: t[3], ty: t[4], x: tcx(t[3]), y: tcx(t[4]) }; });
+    m.trSt = M.TR_TASKS.map(function (t, k) { return { id: k, room: t[0], kind: t[1], name: t[2], tx: t[3], ty: t[4], x: tcx(t[3]), y: tcx(t[4]), chain: t[5] || '' }; });
+    m.trSt.forEach(function (q) { if (!q.chain) return; var p = q.chain.split(':'), step = +p[1]; m.trSt.forEach(function (o) { if (o.chain === p[0] + ':' + (step + 1)) q.next = o.id; if (o.chain === p[0] + ':' + (step - 1)) q.prev = o.id; }); q.step = step; q.steps = m.trSt.filter(function (o) { return o.chain.split(':')[0] === p[0]; }).length; });
     m.trFix = { lights: { x: tcx(24), y: tcx(56), tx: 24, ty: 56 }, reactor: [{ x: tcx(5), y: tcx(51), tx: 5, ty: 51 }, { x: tcx(13), y: tcx(51), tx: 13, ty: 51 }] };
     m.trVents = []; M.TR_VENTS.forEach(function (g, gi) { g.forEach(function (v) { m.trVents.push({ id: m.trVents.length, g: gi, tx: v[0], ty: v[1], x: tcx(v[0]), y: tcx(v[1]) }); }); });
     // spawns around the table

@@ -12,6 +12,59 @@
     for (var k = 0; k < 4; k++) { var u = (t * 0.28 + k / 4 + seed) % 1; circ(c, x + Math.sin(u * 5 + seed * 9) * 6 + u * 10, y - u * 46, 4 + u * 9); c.fillStyle = 'rgba(235,235,250,' + (0.5 * (1 - u)) + ')'; c.fill(); }
   }
 
+  // ---------------------------------------------------------------- Starship Traitor's docked ship (the hatch is the portal)
+  // o.x/o.y is the foot of the ramp; the hull stands on the 9x4 solid tiles north of it, nose to the east.
+  K.shipdock = function (c, o, t, count) {
+    var px = o.x, by = o.y + 8, RED = '#ff4057';
+    // landing-pad markings under the ship
+    c.save(); c.globalAlpha = 0.5; c.strokeStyle = '#e0b43a'; c.lineWidth = 5; c.setLineDash([16, 12]); c.lineDashOffset = -t * 20; ell(c, px, by - 60, 205, 62); c.stroke(); c.setLineDash([]); c.restore();
+    shadow(c, px, by - 22, 196, 30);
+    // landing legs
+    [[-128, 1], [128, -1]].forEach(function (q) { var lx = px + q[0], top = by - 70; c.strokeStyle = OL; c.lineWidth = 11; c.lineCap = 'round'; c.beginPath(); c.moveTo(lx + q[1] * 22, top); c.lineTo(lx, by - 16); c.stroke(); c.strokeStyle = '#8e9ab4'; c.lineWidth = 6; c.beginPath(); c.moveTo(lx + q[1] * 22, top); c.lineTo(lx, by - 16); c.stroke(); ell(c, lx, by - 14, 18, 6); fs(c, '#5f6b8c', OL, 3); });
+    // engines at the back (west): two nozzles with an idle blue flame
+    for (var e = 0; e < 2; e++) {
+      var ey = by - 128 + e * 52, fl = 0.7 + 0.3 * Math.sin(t * 22 + e * 2) + Math.random() * 0.15;
+      c.save(); c.globalCompositeOperation = 'lighter'; var fg = c.createRadialGradient(px - 214, ey, 2, px - 214, ey, 46 * fl); fg.addColorStop(0, 'rgba(180,240,255,.95)'); fg.addColorStop(0.4, 'rgba(70,160,255,.55)'); fg.addColorStop(1, 'rgba(40,80,255,0)'); c.fillStyle = fg; c.beginPath(); c.ellipse(px - 222, ey, 46 * fl, 16, 0, 0, TAU); c.fill(); c.restore();
+      rr(c, px - 214, ey - 17, 40, 34, 8); fs(c, '#4b5778', OL, 4); ell(c, px - 214, ey, 7, 15); fs(c, '#0b1020', OL, 3);
+    }
+    // tail fin on top
+    poly(c, [px - 150, by - 160, px - 120, by - 238, px - 92, by - 238, px - 70, by - 160]); fs(c, RED, OL, 4);
+    poly(c, [px - 118, by - 230, px - 96, by - 230, px - 84, by - 176, px - 124, by - 176]); fs(c, '#ff8b98', null);
+    // hull: a long rounded body with a bulbous nose
+    c.beginPath(); c.moveTo(px - 176, by - 168); c.lineTo(px + 96, by - 168); c.bezierCurveTo(px + 190, by - 168, px + 214, by - 120, px + 214, by - 100); c.bezierCurveTo(px + 214, by - 62, px + 176, by - 34, px + 100, by - 34); c.lineTo(px - 176, by - 34); c.quadraticCurveTo(px - 196, by - 34, px - 196, by - 60); c.lineTo(px - 196, by - 142); c.quadraticCurveTo(px - 196, by - 168, px - 176, by - 168); c.closePath();
+    var hg = c.createLinearGradient(0, by - 168, 0, by - 34); hg.addColorStop(0, '#f6f8fc'); hg.addColorStop(0.55, '#d7deeb'); hg.addColorStop(1, '#9aa5bd'); fs(c, hg, OL, 5);
+    // hull panel seams and the red stripe
+    c.strokeStyle = 'rgba(40,50,80,.25)'; c.lineWidth = 2; [-110, -40, 40].forEach(function (dx) { c.beginPath(); c.moveTo(px + dx, by - 166); c.lineTo(px + dx, by - 36); c.stroke(); });
+    c.fillStyle = RED; c.fillRect(px - 194, by - 78, 300, 12); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(px - 194, by - 68, 300, 2);
+    // the name plate
+    rr(c, px - 150, by - 156, 196, 30, 8); fs(c, '#141a2a', OL, 3);
+    c.font = '800 17px Fredoka, Inter, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffd6da'; c.shadowColor = RED; c.shadowBlur = 10; c.fillText('STARSHIP TRAITOR', px - 52, by - 140); c.shadowBlur = 0;
+    // portholes with warm light
+    for (var w = 0; w < 4; w++) { var wx = px - 168 + w * 36; ell(c, wx, by - 104, 11, 11); fs(c, '#2a3249', OL, 3); ell(c, wx, by - 104, 7, 7); fs(c, (Math.sin(t * 0.7 + w * 1.7) > -0.6) ? '#ffd27a' : '#6b5a3a', null); }
+    // cockpit glass on the nose
+    c.beginPath(); c.moveTo(px + 104, by - 160); c.bezierCurveTo(px + 176, by - 158, px + 204, by - 124, px + 204, by - 104); c.lineTo(px + 120, by - 104); c.quadraticCurveTo(px + 100, by - 104, px + 100, by - 124); c.closePath();
+    var cg = c.createLinearGradient(px + 100, by - 160, px + 200, by - 104); cg.addColorStop(0, '#2b6fd6'); cg.addColorStop(1, '#0d2350'); fs(c, cg, OL, 4);
+    c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.moveTo(px + 116, by - 152); c.lineTo(px + 140, by - 152); c.lineTo(px + 124, by - 112); c.lineTo(px + 108, by - 112); c.closePath(); c.fill();
+    // antenna + spinning dish on top
+    c.strokeStyle = OL; c.lineWidth = 4; c.beginPath(); c.moveTo(px + 40, by - 168); c.lineTo(px + 40, by - 206); c.stroke(); circ(c, px + 40, by - 210, 5); c.fillStyle = Math.sin(t * 5) > 0 ? RED : '#5a1420'; c.fill();
+    c.save(); c.translate(px - 10, by - 176); c.scale(Math.cos(t * 1.6), 1); ell(c, 0, 0, 22, 9); fs(c, '#b7c3d8', OL, 3); c.restore(); c.fillStyle = OL; c.fillRect(px - 13, by - 176, 6, 10);
+    // running lights at both ends
+    circ(c, px - 192, by - 150, 5); c.fillStyle = Math.sin(t * 3) > 0 ? '#ff4057' : '#5a1420'; c.fill(); circ(c, px + 196, by - 80, 5); c.fillStyle = Math.sin(t * 3 + 3) > 0 ? '#5cf2a4' : '#1d3a2a'; c.fill();
+    // the open hatch: a glowing doorway in the hull, and the ramp down to the ground
+    var hx = px, hy = by - 34;
+    c.save(); c.beginPath(); c.moveTo(hx - 30, hy); c.lineTo(hx - 30, hy - 66); c.arc(hx, hy - 66, 30, Math.PI, 0); c.lineTo(hx + 30, hy); c.closePath(); c.clip();
+    var vg = c.createRadialGradient(hx, hy - 50, 3, hx, hy - 50, 76); vg.addColorStop(0, '#ffffff'); vg.addColorStop(0.25, RED); vg.addColorStop(0.7, '#5a1a6e'); vg.addColorStop(1, '#120c33'); c.fillStyle = vg; c.fillRect(hx - 34, hy - 100, 68, 100);
+    c.translate(hx, hy - 52); for (var k = 0; k < 4; k++) { c.rotate(t * 1.3 + k * 1.57); c.strokeStyle = 'rgba(255,255,255,' + (0.14 + k * 0.05) + ')'; c.lineWidth = 3; c.beginPath(); for (var a2 = 0; a2 < 5; a2 += 0.3) c.lineTo(Math.cos(a2) * a2 * 5, Math.sin(a2) * a2 * 7); c.stroke(); }
+    c.restore();
+    c.beginPath(); c.moveTo(hx - 30, hy); c.lineTo(hx - 30, hy - 66); c.arc(hx, hy - 66, 30, Math.PI, 0); c.lineTo(hx + 30, hy); c.strokeStyle = OL; c.lineWidth = 8; c.stroke(); c.strokeStyle = '#8e9ab4'; c.lineWidth = 4; c.stroke();
+    for (var b = 0; b < 9; b++) { var ang = Math.PI + b * Math.PI / 8; circ(c, hx + Math.cos(ang) * 30, hy - 66 + Math.sin(ang) * 30, 2.8); c.fillStyle = (Math.floor(t * 6) + b) % 3 ? '#ffd6da' : RED; c.fill(); }
+    poly(c, [hx - 30, hy, hx + 30, hy, hx + 40, by + 12, hx - 40, by + 12]); fs(c, '#6c768e', OL, 4);
+    c.fillStyle = 'rgba(0,0,0,.25)'; for (var r2 = 0; r2 < 4; r2++) { var ry = hy + 8 + r2 * 9, sp = 30 + (r2 + 1) * 2.5; c.fillRect(hx - sp, ry, sp * 2, 2); }
+    c.fillStyle = '#e0b43a'; c.fillRect(hx - 40, by + 8, 80, 4);
+    if (count) D.tag(c, count + ' playing', hx, by - 254, { size: 11, color: '#fff', bg: '#14874a' });
+    if (Math.random() < 0.3) D.spawn({ k: 'spark', x: hx + (Math.random() - 0.5) * 50, y: hy - 10 - Math.random() * 80, vx: 0, vy: -26, col: RED, size: 2, life: 0.7, drag: 1 });
+  };
+
   // ---------------------------------------------------------------- trees
   K.pine = function (c, o, t) {
     var x = o.x, y = o.y, sc = 0.9 + (o.v || 0) * 0.14, sw = Math.sin(t * 1.1 + x * 0.01) * 1.6;

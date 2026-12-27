@@ -62,7 +62,7 @@ export function start(r, addBot) {
     const s = m.trSpawns[k % m.trSpawns.length];
     e.x = s.x; e.y = s.y; e.ang = Math.atan2(m.trTable.y - s.y, m.trTable.x - s.x);
     e.inv = A.emptyInv(); e.held = 'fists'; e.sword = 1; e.armor = 1; e.god = true;
-    e.tasks = shuffle(m.trSt.map((q) => q.id)).slice(0, cfg(r).tasks); e.tdone = []; e.tdo = null;
+    e.tasks = pickTasks(m, cfg(r).tasks); e.tdone = []; e.tdo = null;
     e.killAt = r.goAt + 12000; e.btn = 1; e.vent = -1; e.voted = false;
     e.stats = { kills: 0, finals: 0, beds: 0, deaths: 0, tasks: 0, role: e.trole };
     e.ai.trSeen = new Map(); e.ai.trGoal = null; e.ai.trDo = 0;
@@ -111,13 +111,23 @@ function pubState(r, now) {
     cfg: { discuss: cfg(r).discuss, vote: cfg(r).vote, killCd: cfg(r).killCd, confirm: cfg(r).confirm, map: cfg(r).map, nT: tr.nT, engineer: cfg(r).engineer, sheriff: cfg(r).sheriff, scientist: cfg(r).scientist },
   };
 }
+// A task list: single jobs and two-step jobs (both steps always go to the same player), never more than n.
+function pickTasks(m, n) {
+  const groups = [], seen = new Set();
+  m.trSt.forEach((q) => { if (seen.has(q.id) || q.prev != null) return; const g = [q.id]; seen.add(q.id); let c = q; while (c.next != null) { c = m.trSt[c.next]; g.push(c.id); seen.add(c.id); } groups.push(g); });
+  const out = [];
+  for (const g of shuffle(groups)) { if (out.length >= n) break; if (out.length + g.length <= n) out.push(...g); }
+  return out;
+}
+// Step 2 of a two-step job opens once step 1 is done.
+function taskOpen(r, e, id) { const st = station(r, id); return !!st && (st.prev == null || e.tdone.includes(st.prev)); }
 function nearStation(r, e, st) { return st && dist(e, st) < NEAR_ST; }
 function station(r, id) { return r.map.trSt[id | 0]; }
 function canAct(r, e) { return r.tr.phase === 'play' && !e.dead && !e.elim; }
 
 // ============================================================ actions
 function completeTask(r, e, id, now) {
-  if (e.tdone.includes(id) || !e.tasks.includes(id)) return;
+  if (e.tdone.includes(id) || !e.tasks.includes(id) || !taskOpen(r, e, id)) return;
   e.tdone.push(id); e.tdo = null; e.stats.tasks++;
   r.tr.dirty = true; sendMe(r, e);
   r.ev(['ttask', e.id, id]);
@@ -205,7 +215,7 @@ function startSabo(r, e, k, now) {
   tr.saboCdAt = now + 32000 + (k === 'reactor' ? 10000 : 0);
   r.ev(['tsabo', k]); tr.dirty = true;
 }
-function fixSabo(r, by) { const k = r.tr.sabo && r.tr.sabo.k; r.tr.sabo = null; r.ev(['tfix', k, by ? by.id : 0]); r.tr.dirty = true; }
+function fixSabo(r, by) { const k = r.tr.sabo && r.tr.sabo.k; if (process.env.TR_TEST_SABO) console.log('TRTEST fixed ' + k + ' after ' + Math.round((Date.now() - (r.tr.sabo.endAt - (k === 'reactor' ? REACTOR_MS : LIGHTS_MS))) / 1000) + 's'); r.tr.sabo = null; r.ev(['tfix', k, by ? by.id : 0]); r.tr.dirty = true; }
 
 // ============================================================ messages
 export function onMsg(r, e, m, now) {
@@ -218,6 +228,7 @@ export function onMsg(r, e, m, now) {
   if (t === 'trtask') {
     if (!canAct(r, e)) return true;
     const id = m.s | 0, st = station(r, id); if (!st || !nearStation(r, e, st)) return true;
+    if (!taskOpen(r, e, id)) return true;
     if (m.op === 'start') { e.tdo = { s: id, at: now }; return true; }
     if (m.op === 'done' && e.trole === 'c' && e.tdo && e.tdo.s === id) {
       const need = (MG.TR_KINDS[st.kind] || { sec: 3 }).sec * 1000 * 0.8;
@@ -302,6 +313,7 @@ export function say(r, e, text, nick) {
 // ============================================================ tick
 export function tick(r, now) {
   const tr = r.tr; if (!tr) return;
+  if (process.env.TR_TEST_SABO && !tr.saboTest && tr.phase === 'play' && now > r.goAt + 15000 && traitorsAlive(r).length) { tr.saboTest = 1; tr.sabo = null; startSabo(r, traitorsAlive(r)[0], process.env.TR_TEST_SABO, now); }   // testing only
   const DT = A.DT;
   for (const e of r.ents.values()) {
     if (e.dead || e.elim) continue;
@@ -419,9 +431,23 @@ function crewBot(r, e, now) {
     if (tr.sabo && (!ai.trGoal || ai.trGoal.k !== 'report')) {
       const s = tr.sabo, f = m.trFix;
       const spots = s.k === 'lights' ? [f.lights] : f.reactor;
-      const mine = spots.map((p, k) => [p, k]).sort((a, b) => dist(a[0], e) - dist(b[0], e))[0];
-      const closer = crewAlive(r).filter((o) => o !== e && dist(o, mine[0]) < dist(e, mine[0])).length;
-      if (closer < (s.k === 'reactor' ? 2 : 1) && (!ai.trGoal || ai.trGoal.k !== 'fix')) { ai.trGoal = { k: 'fix', p: mine[1], x: mine[0].x, y: mine[0].y }; ai.path = null; }
+      let mine = null;
+      if (s.k === 'reactor') {
+        // the reactor needs both panels held at once: the nearest bots split up, one per panel nobody (human) is holding yet
+        const need = [0, 1].filter((p) => { const h = s.held[p] && r.ents.get(s.held[p]); return !(h && !h.bot); });
+        const mid = { x: (spots[0].x + spots[1].x) / 2, y: (spots[0].y + spots[1].y) / 2 };
+        const bots = crewAlive(r).filter((o) => o.bot).sort((a, b) => dist(a, mid) - dist(b, mid)).slice(0, need.length);
+        const i = bots.indexOf(e);
+        if (i >= 0) {
+          let pick = need[i];
+          if (bots.length === 2) { const keep = dist(bots[0], spots[need[0]]) + dist(bots[1], spots[need[1]]), swap = dist(bots[0], spots[need[1]]) + dist(bots[1], spots[need[0]]); if (swap < keep) pick = need[1 - i]; }
+          mine = [spots[pick], pick];
+        }
+      } else {
+        const near = spots.map((p, k) => [p, k]).sort((a, b) => dist(a[0], e) - dist(b[0], e))[0];
+        if (!crewAlive(r).some((o) => o !== e && dist(o, near[0]) < dist(e, near[0]))) mine = near;
+      }
+      if (mine && (!ai.trGoal || ai.trGoal.k !== 'fix' || ai.trGoal.p !== mine[1])) { ai.trGoal = { k: 'fix', p: mine[1], x: mine[0].x, y: mine[0].y }; ai.path = null; }
     }
     if (!tr.sabo && ai.trGoal && ai.trGoal.k === 'fix') { ai.trGoal = null; ai.path = null; }
   }
@@ -445,7 +471,7 @@ function doTasks(r, e, now, fake) {
   const ai = e.ai;
   if (ai.trDo) { if (now >= ai.trDo) { ai.trDo = 0; const id = ai.trGoal && ai.trGoal.s; if (!fake && id != null) completeTask(r, e, id, now); else if (ai.fakeLeft) ai.fakeLeft--; ai.trGoal = null; } return; }
   if (!ai.trGoal || ai.trGoal.k !== 'task') {
-    const left = e.tasks.filter((id) => !e.tdone.includes(id));
+    const left = e.tasks.filter((id) => !e.tdone.includes(id) && taskOpen(r, e, id));
     let id;
     if (!fake && left.length) id = left.sort((a, b) => dist(r.map.trSt[a], e) - dist(r.map.trSt[b], e))[rnd() < 0.7 ? 0 : Math.min(1, left.length - 1)];
     else id = pick(r.map.trSt).id;

@@ -1889,7 +1889,7 @@
     else if (k === 'portal') D.portal(c, o, t);
     else if (k === 'board') { var st = S.mystats || {}; D.board(c, o, t, S.lb, 'You: ' + (st.wins || 0) + ' wins · ' + (st.finals || 0) + ' finals'); }
     else if (k === 'soon') D.soon(c, o, t);
-    else if (k === 'gport') { var gc3 = S.online && S.online.inGame ? (S.online.inGame[o.game] || 0) + (S.online[o.game === 'bw' ? 'solo' : o.game] || 0) : 0; D.gport(c, o, t, gc3); if (S.school) drawLock(c, o, t); }
+    else if (k === 'gport') { var gc3 = S.online && S.online.inGame ? (S.online.inGame[o.game] || 0) + (S.online[o.game === 'bw' ? 'solo' : o.game] || 0) : 0; if (o.ship && HUBX.shipdock) HUBX.shipdock(c, o, t, gc3); else D.gport(c, o, t, gc3); if (S.school) drawLock(c, o, t); }
     else if (k === 'podium') D.podium(c, o, t);
     else if (k === 'flag') D.flag(c, o.x, o.y + 14, o.team, t);
     else if (k === 'bedDeco') D.bed(c, { team: 0, x: o.x, y: o.y - T / 2, dir: [0, 1] }, t, false);
@@ -3451,7 +3451,7 @@
   ] };
   HELP.traitor = { name: 'Starship Traitor', icon: '', pages: [
     { h: 'Someone aboard is a traitor', p: 'Up to 16 players on a spaceship. Most are <b style="color:#3fa9ff">crew</b>. 1 to 3 are <b style="color:#ff5c6c">traitors</b>. Nobody knows who.', art: function (x, t) { artBg(x, '#101a33'); [['cat', '#ff922b'], ['ninja', '#4a4f6a'], ['duck', '#ffd166'], ['bear', '#8a5a3b']].forEach(function (q, k) { gimAt(x, 60 + k * 80, 210, { skin: q[0], body: q[1] }, t + k); }); } },
-    { h: 'Crew: do your tasks', p: 'Walk to the glowing yellow consoles and press <kbd>E</kbd>. Each one is a small job: hold a button, join wires, type a code. When every task is done, the crew wins.', art: function (x, t) { artBg(x, '#14304a'); gimAt(x, 150, 210, YOU(), t); } },
+    { h: 'Crew: do your tasks', p: 'Walk to the glowing yellow consoles and press <kbd>E</kbd>. Each one is a small job: swipe your ID card, steer the ship, shoot asteroids, fill a fuel tank, sort cargo and more. Tasks marked <b>1/2</b> are two-step jobs: step 2 opens in another room once step 1 is done. When every task is done, the crew wins.', art: function (x, t) { artBg(x, '#14304a'); gimAt(x, 150, 210, YOU(), t); } },
     { h: 'Traitors: don’t get caught', p: 'Press <kbd>Q</kbd> next to someone to kill them. Hide in vents with <kbd>E</kbd>. <kbd>F</kbd> sabotages: lights out, or a reactor meltdown that needs two people to fix.', art: function (x, t) { artBg(x, '#4a1424'); gimAt(x, 150, 210, { skin: 'skeleton', body: '#eef2ff' }, t); } },
     { h: 'Meetings', p: 'Find a body? Press <kbd>R</kbd>. Or press the red button on the table. Everyone talks, then votes. Most votes gets thrown out of the airlock. You can only talk in meetings, so watch closely.', art: function (x, t) { artBg(x, '#2a2a4a'); gimAt(x, 100, 210, YOU(), t); } },
   ] };

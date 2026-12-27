@@ -404,6 +404,28 @@
     road(44, 74, 32, 74, 2); road(32, 74, 32, 104, 2);                      // south-west swamp
     // region hubs: little plazas with a campfire / sign
     plaza(72, 17, 4, G2.COBBLE); plaza(116, 40, 4, G2.COBBLE); plaza(122, 68, 4, G2.COBBLE); plaza(112, 106, 4, G2.COBBLE); plaza(71, 124, 4, G2.PLANK || G2.FLOOR); plaza(32, 106, 4, G2.COBBLE); plaza(20, 68, 4, G2.COBBLE); plaza(32, 38, 4, G2.COBBLE);
+    // ---- STARSHIP DOCK: Starship Traitor's own portal, a docked spaceship just east of the portal hall.
+    // Walk up the ramp into the open hatch to play; E at the hatch for private rooms and practice.
+    (function () {
+      var DX = 110, DY = 59, X0 = 103, X1 = 118, Y0 = 48, Y1 = 64;
+      m.objs = m.objs.filter(function (o) { return !(o.tx >= X0 && o.tx <= X1 && o.ty >= Y0 && o.ty <= Y1); });
+      for (var yy = Y0; yy <= Y1; yy++) for (var xx = X0; xx <= X1; xx++) {
+        var i = yy * HW + xx, d = Math.hypot((xx - DX) * 0.9, yy - 56);
+        m.obj[i] = 0;
+        if (d <= 4.4) m.g[i] = G2.MID; else if (d <= 6.6) m.g[i] = G2.COBBLE; else if (!m.g[i] || m.g[i] === G2.WATER) m.g[i] = G2.SAND;
+      }
+      for (yy = 57; yy <= 60; yy++) for (xx = 102; xx <= 105; xx++) { m.g[yy * HW + xx] = G2.COBBLE; m.obj[yy * HW + xx] = 0; }   // joins the portal hall
+      for (yy = 62; yy <= 65; yy++) for (xx = 109; xx <= 111; xx++) { m.g[yy * HW + xx] = G2.PATH; m.obj[yy * HW + xx] = 0; }    // and the east road
+      reserve(X0, Y0, X1, Y1);
+      var hull = []; for (yy = 55; yy <= 58; yy++) for (xx = 106; xx <= 114; xx++) hull.push([xx, yy]);
+      obj(m, { kind: 'shiphull', tx: DX, ty: 58 }, hull);
+      obj(m, { kind: 'gport', ship: true, tx: DX, ty: DY, game: 'traitor', act: 'gmenu', walk: true }, []);
+      obj(m, { kind: 'holo', tx: DX, ty: 52, dy: -80, src: 'game', game: 'traitor', lines: [] }, []);
+      [[104, 52], [116, 52], [104, 62], [116, 62]].forEach(function (p) { obj(m, { kind: 'lamp', tx: p[0], ty: p[1] }); });
+      obj(m, { kind: 'sign', tx: 114, ty: 61, text: 'STARSHIP DOCK', lines: ['Walk up the ramp', 'to play Starship Traitor', 'E = more options'], dy: 10 }, [[114, 61]]);
+      obj(m, { kind: 'deco', tx: 106, ty: 61, what: 'crate' }); obj(m, { kind: 'deco', tx: 105, ty: 61, what: 'barrel' });
+      B.HUB_PORTS = (B.HUB_PORTS || []).concat([{ g: 'traitor', tx: DX, ty: DY }]);
+    })();
     if (LITE) { B.STARS = []; return m; }
     function holo(tx, ty, dy, lines, src) { put({ kind: 'holo', tx: tx, ty: ty, dy: dy, src: src || 'static', lines: lines }, []); }
     function post(tx, ty, lines) { put({ kind: 'post', tx: tx, ty: ty, dy: 8 }, []); holo(tx, ty, -70, lines); }

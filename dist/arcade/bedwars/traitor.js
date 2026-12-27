@@ -28,6 +28,8 @@
   function roomName(k) { var r = MG.TR_ROOMS.filter(function (q) { return q.k === k; })[0]; return r ? r.n : ''; }
   function isTraitor() { return st && st.me && st.me.role === 't'; }
   function sub() { return (st && st.me && st.me.role === 'c' && st.me.sub) || ''; }
+  function taskOpen(id) { var q = station(id); if (!q || q.prev == null || isTraitor()) return true; return !!(st.me && st.me.done.indexOf(q.prev) >= 0); }
+  function mineOpen(id) { return !!(st && st.me && st.me.tasks.indexOf(id) >= 0 && st.me.done.indexOf(id) < 0 && taskOpen(id)); }
   function canVent() { return isTraitor() || sub() === 'engineer'; }
   var SUBS = {
     engineer: { n: 'ENGINEER', c: '#ffb347', glow: 'rgba(255,179,71,.55)', bg: 'rgba(130,70,10,.6)', ic: 'vent', tip: 'You are crew, and you can use the vents (E) to get around fast. Do your tasks and find the traitor.' },
@@ -72,7 +74,7 @@
   function setBodies(list) { st.bodies = new Map(); (list || []).forEach(function (b) { st.bodies.set(b[0], { id: b[0], v: b[1], x: b[2], y: b[3], team: b[4] }); }); }
   TR.msg = function (m) {
     if (!st) return false;
-    if (m.t === 'trme') { var was = st.me; st.me = m; if (was && was.done && m.done && m.done.length > was.done.length) SFX.task(); renderHud(true); return true; }
+    if (m.t === 'trme') { var was = st.me; st.me = m; if (was && was.done && m.done && m.done.length > was.done.length) { SFX.task(); var nd = m.done[m.done.length - 1], nq = station(nd); if (nq && nq.next != null && m.tasks.indexOf(nq.next) >= 0) { var nx = station(nq.next); X.toast('Next step: ' + nx.name + ' in ' + roomName(nx.room), 3200); } } renderHud(true); return true; }
     if (m.t === 'trs') {
       var prev = st.pub; st.pub = m; setBodies(m.bodies);
       if (m.meet && (!prev || !prev.meet || prev.meet.voteAt !== m.meet.voteAt)) openMeeting();
@@ -337,10 +339,11 @@
     else if (k === 'tank') { c.fillStyle = 'rgba(0,0,0,.35)'; ell(c, x + w / 2, y + h - 2, 16, 6); c.fill(); var tg2 = c.createLinearGradient(x + 6, 0, x + w - 6, 0); tg2.addColorStop(0, '#3e8f6c'); tg2.addColorStop(0.5, '#7fe0b0'); tg2.addColorStop(1, '#2c6b50'); c.fillStyle = tg2; rr(c, x + 8, y - 10, w - 16, h + 4, 10); c.fill(); c.strokeStyle = OL; c.lineWidth = 2.5; c.stroke(); c.fillStyle = '#d8fff0'; c.font = '900 10px Inter, sans-serif'; c.textAlign = 'center'; c.fillText('O2', x + w / 2, y + h / 2); }
     else if (k === 'plants') { for (var pl = 0; pl < 5; pl++) { var px2 = x + 14 + pl * ((w - 28) / 4), py2 = y + 24 + (pl % 2) * 26; c.fillStyle = '#5a3a2a'; c.fillRect(px2 - 8, py2, 16, 12); c.strokeStyle = OL; c.lineWidth = 2; c.strokeRect(px2 - 8, py2, 16, 12); for (var lf = 0; lf < 5; lf++) { var la = -Math.PI / 2 + (lf - 2) * 0.5 + Math.sin(t * 1.5 + pl + lf) * 0.08; c.fillStyle = lf % 2 ? '#4fd18b' : '#2fa36a'; c.beginPath(); c.ellipse(px2 + Math.cos(la) * 9, py2 + Math.sin(la) * 9, 9, 4, la, 0, Math.PI * 2); c.fill(); } } }
     else if (k === 'emitter') { var cx3 = x + w / 2, cy3 = y + h / 2, pu3 = (Math.sin(t * 2) + 1) / 2; c.strokeStyle = 'rgba(140,150,255,' + (0.35 + pu3 * 0.35) + ')'; for (var ring = 0; ring < 3; ring++) { c.lineWidth = 3 - ring; c.beginPath(); for (var q2 = 0; q2 <= 6; q2++) { var an2 = q2 / 6 * Math.PI * 2 + t * 0.3 * (ring % 2 ? -1 : 1); c.lineTo(cx3 + Math.cos(an2) * (22 + ring * 16), cy3 + Math.sin(an2) * (22 + ring * 16) * 0.7); } c.stroke(); } c.fillStyle = 'rgba(170,180,255,.85)'; ell(c, cx3, cy3, 10, 7); c.fill(); }
+    else if (window.TRX && TRX.deco[k]) TRX.deco[k](c, d, t, { box: box, ell: ell, rr: rr, OL: OL, st: st, T: T, now: now });
   }
-  var KIND_COL = { hold: '#7fd4ff', wires: '#ffd166', dial: '#9bff8a', code: '#c9a6ff', taps: '#ff9f6b' };
+  var KIND_COL = { hold: '#7fd4ff', wires: '#ffd166', dial: '#9bff8a', code: '#c9a6ff', taps: '#ff9f6b', swipe: '#5ce1e6', simon: '#ff6bd5', steer: '#7fb2ff', pump: '#ffb347', rocks: '#ff7a59', sliders: '#b8f35a', sort: '#f7c873', order: '#8fe3ff', valve: '#6be3a8', scrub: '#c4d4ff' };
   function drawStation(q, t) {
-    var mine = st.me && st.me.tasks.indexOf(q.id) >= 0 && st.me.done.indexOf(q.id) < 0;
+    var mine = mineOpen(q.id);
     var x = q.x, y = q.y, kc = KIND_COL[q.kind] || '#7fd4ff';
     c.save(); c.translate(x, y);
     c.fillStyle = 'rgba(0,0,0,.4)'; ell(c, 0, 14, 22, 7); c.fill();
@@ -483,7 +486,7 @@
     if (sb && sb.k === 'reactor') for (var k = 0; k < 2; k++) if (dist(p, m.trFix.reactor[k]) < NEAR) return { kind: 'reactor', p: k, x: m.trFix.reactor[k].x, y: m.trFix.reactor[k].y, label: 'Hold the reactor' };
     if (canVent()) { for (var i = 0; i < m.trVents.length; i++) if (dist(p, m.trVents[i]) < VENT_R) return { kind: 'vent', v: m.trVents[i], x: m.trVents[i].x, y: m.trVents[i].y, label: 'Vent' }; }
     var best = null, bd = NEAR;
-    if (st.me) st.me.tasks.forEach(function (id) { var q = m.trSt[id]; if (st.me.done.indexOf(id) >= 0) return; var d = dist(q, p); if (d < bd) { bd = d; best = q; } });
+    if (st.me) st.me.tasks.forEach(function (id) { var q = m.trSt[id]; if (st.me.done.indexOf(id) >= 0 || !taskOpen(id)) return; var d = dist(q, p); if (d < bd) { bd = d; best = q; } });
     if (best) return { kind: 'task', q: best, x: best.x, y: best.y, label: best.name };
     if (dist(p, m.trTable) < TABLE_R) return { kind: 'button', x: m.trTable.x, y: m.trTable.y, label: 'Emergency meeting' };
     return null;
@@ -630,7 +633,7 @@
       '#trUi .tl .nt{flex:1;min-width:0}', '#trUi .tl .r.d .nt{text-decoration:line-through}',
       '#trUi .note{margin-top:9px;padding-top:9px;border-top:1px solid var(--tr-line);font-size:12px;color:var(--tr-dim)}', '#trUi .note.bad{color:#ff8b98}',
       '#trUi .tasks .fold{position:absolute;right:10px;top:9px;width:26px;height:22px;border-radius:7px;border:0;background:transparent;color:var(--tr-dim);cursor:pointer;font-weight:900}',
-      '#trUi .tasks.min .tl,#trUi .tasks.min .note{display:none}',
+      '#trUi .tasks.min .tl,#trUi .tasks.min .note{display:none}', '#trUi .tasks .r.lk{opacity:.45}', '#trUi .tasks .r em{font-style:normal;font-size:10px;font-weight:800;color:#8fd2ff;margin-left:4px}',
       '#trUi .role{position:absolute;right:14px;top:12px;display:flex;align-items:center;gap:8px;padding:7px 12px 7px 8px;font-size:12px;font-weight:800;letter-spacing:.12em}',
       '#trUi .role .ic{width:24px;height:24px;border-radius:7px;display:grid;place-items:center}', '#trUi .role svg{width:15px;height:15px}',
       '#trUi .alert{position:absolute;left:50%;top:12px;transform:translateX(-50%);min-width:min(420px,70vw);padding:9px 16px 10px;border-color:rgba(255,64,87,.6);background:rgba(60,8,16,.9);text-align:center;animation:trp 1s ease-in-out infinite alternate}',
@@ -778,7 +781,7 @@
     if (role.dataset.k !== rkey && sbr) { role.dataset.k = rkey; role.innerHTML = '<span class="ic" style="background:' + sbr.bg.replace('.6)', '.25)') + ';color:' + sbr.c + '">' + ICON[sbr.ic] + '</span>' + sbr.n + '<small>' + alv + '/' + tot + ' aboard</small>'; role.style.color = sbr.c; }
     if (role.dataset.k !== rkey) { role.dataset.k = rkey; role.innerHTML = '<span class="ic" style="background:' + (dead ? '#26324a' : trait ? 'rgba(255,64,87,.2);color:#ff8b98' : 'rgba(70,182,255,.2);color:#8fd2ff') + '">' + ICON[dead ? 'ghost' : trait ? 'kill' : 'shield'] + '</span>' + (dead ? 'GHOST' : trait ? 'TRAITOR' : 'CREW') + '<small>' + alv + '/' + tot + ' aboard</small>'; role.style.color = dead ? '#c8d2ea' : trait ? '#ff8b98' : '#8fd2ff'; }
     var html = '';
-    if (mine) mine.tasks.forEach(function (id) { var q = station(id); if (!q) return; var d = mine.done.indexOf(id) >= 0; html += '<div class="r' + (d ? ' d' : '') + '"><span class="ck"></span><span class="nt">' + esc(q.name) + '</span><span class="rm">' + esc(roomName(q.room).toUpperCase()) + '</span></div>'; });
+    if (mine) mine.tasks.forEach(function (id) { var q = station(id); if (!q) return; var d = mine.done.indexOf(id) >= 0, lk = !d && !taskOpen(id); html += '<div class="r' + (d ? ' d' : '') + (lk ? ' lk' : '') + '"><span class="ck"></span><span class="nt">' + esc(q.name) + (q.steps ? ' <em>' + q.step + '/' + q.steps + '</em>' : '') + '</span><span class="rm">' + esc(lk ? 'LOCKED' : roomName(q.room).toUpperCase()) + '</span></div>'; });
     var note = '', bad = false;
     if (trait && !dead) { note = (mine && mine.mates && mine.mates.length ? 'Your partner: ' + mine.mates.map(nameH).join(', ') + '. ' : '') + 'These tasks are fake: stand at them to blend in.'; bad = true; }
     else if (dead) note = 'You are a ghost. Your chat only reaches other ghosts.';
@@ -859,7 +862,7 @@
     var sb = st.pub && st.pub.sabo;
     if (sb) { (sb.k === 'lights' ? [m.trFix.lights] : m.trFix.reactor).forEach(function (q) { g.fillStyle = '#ff4057'; g.beginPath(); g.arc((q.tx + 0.5) * S2, (q.ty + 0.5) * S2, 8, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }); }
     if (canVent()) m.trVents.forEach(function (v) { g.fillStyle = '#8b96b8'; g.fillRect((v.tx + 0.05) * S2, (v.ty + 0.25) * S2, S2 * 0.9, S2 * 0.5); });
-    if (st.me) st.me.tasks.forEach(function (id) { if (st.me.done.indexOf(id) >= 0) return; var q = m.trSt[id]; g.fillStyle = GOLD; g.beginPath(); g.arc((q.tx + 0.5) * S2, (q.ty + 0.5) * S2, 6, 0, 7); g.fill(); g.strokeStyle = OL; g.lineWidth = 2.5; g.stroke(); });
+    if (st.me) st.me.tasks.forEach(function (id) { if (st.me.done.indexOf(id) >= 0 || !taskOpen(id)) return; var q = m.trSt[id]; g.fillStyle = GOLD; g.beginPath(); g.arc((q.tx + 0.5) * S2, (q.ty + 0.5) * S2, 6, 0, 7); g.fill(); g.strokeStyle = OL; g.lineWidth = 2.5; g.stroke(); });
     g.fillStyle = '#e3263a'; g.beginPath(); g.arc(m.trTable.x / T * S2, m.trTable.y / T * S2, 5, 0, 7); g.fill();
     var p = myPos(); g.fillStyle = col(S.team); g.beginPath(); g.arc(p.x / T * S2, p.y / T * S2, 8, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
     el.innerHTML = '<div class="mw trc"><div class="mh">SHIP MAP<span><b style="color:#ffd166">●</b> your tasks' + (sb ? ' · <b style="color:#ff4057">●</b> sabotage' : '') + (canVent() ? ' · ▬ vents' : '') + ' · tap to close</span></div></div>';
@@ -876,22 +879,24 @@
     var p = $('trPanel'); p.classList.remove('hidden');
     p.innerHTML = '<div class="box" style="--kc:' + (st.task && st.task.q ? (KIND_COL[st.task.q.kind] || '#46b6ff') : '#ff4057') + '"><button class="x" aria-label="Close">×</button><h3>' + esc(title) + '</h3><div class="sub">' + sub + '</div><div class="body">' + body + '</div></div>';
     p.querySelector('.x').onclick = closeTask;
-    p.onclick = function (e) { if (e.target === p) closeTask(); };
+    var bgDown = false; p.onpointerdown = function (e) { bgDown = e.target === p; };   // a drag that ends outside the box must not close the task
+    p.onclick = function (e) { if (e.target === p && bgDown) closeTask(); bgDown = false; };
     return p.querySelector('.body');
   }
   function openTask(q) {
     closeTask();
     var t = st.task = { q: q, at: now(), fake: isTraitor() };
     X.send({ t: 'trtask', op: 'start', s: q.id });
-    var sub = esc(roomName(q.room)) + (t.fake ? ' · <span style="color:#ff8b98">you are only pretending</span>' : '');
+    var sub = esc(roomName(q.room)) + (q.steps ? ' · step ' + q.step + ' of ' + q.steps : '') + (t.fake ? ' · <span style="color:#ff8b98">you are only pretending</span>' : '');
     var need = (MG.TR_KINDS[q.kind] || { sec: 3 }).sec * 1000;
     function finish() {
       var wait = Math.max(0, need - (now() - t.at) + 150);
       var b = $('trPanel').querySelector('.body'); if (b) b.insertAdjacentHTML('beforeend', '<div class="ok">' + (t.fake ? 'Looks convincing.' : 'Task complete!') + '</div>');
       setTimeout(function () { if (st && st.task === t) { if (!t.fake) X.send({ t: 'trtask', op: 'done', s: q.id }); else SFX.task(); closeTask(); } }, Math.max(450, wait));
     }
-    var body;
-    if (q.kind === 'hold') {
+    var body, XK = window.TRX && TRX.tasks[q.kind];
+    if (XK) { XK({ q: q, t: t, sub: sub, panel: panel, finish: finish, sfx: SFX, now: now, esc: esc, el: $ }); }
+    else if (q.kind === 'hold') {
       body = panel(q.name, sub + ' · hold the button until the bar is full', '<button class="bigbtn" id="trHold">HOLD</button><div class="prog"><i id="trProg"></i></div>');
       var held = false, p = 0, last = now(), done = false;
       var btn = $('trHold');
