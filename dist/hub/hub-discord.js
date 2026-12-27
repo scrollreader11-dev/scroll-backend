@@ -294,10 +294,16 @@
   function paintTyping() { if (!dom.typing) return; var n = Date.now(), names = []; for (var k in S.typing) { if (S.typing[k].until > n) names.push(S.typing[k].name); else delete S.typing[k]; } dom.typing.textContent = names.length ? (names.length > 2 ? 'Several people are typing' : names.join(' and ') + (names.length > 1 ? ' are typing' : ' is typing')) : ''; }
 
   var URLRE = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g;
+  // plain text, with approved :name: emotes as images
+  function txt(f, s) {
+    var names = window.SHEmote && SHEmote.names && SHEmote.names(); if (!names || s.indexOf(':') < 0) { f.appendChild(document.createTextNode(s)); return; }
+    var re = /:([a-z0-9_]{2,20}):/g, last = 0, m; while ((m = re.exec(s))) { var id = names[m[1]]; if (!id) continue; if (m.index > last) f.appendChild(document.createTextNode(s.slice(last, m.index))); f.appendChild(h('img', { class: 'shemo-chat', src: '/emotes/' + id + '.png', alt: m[0], title: m[0] })); last = m.index + m[0].length; }
+    if (last < s.length) f.appendChild(document.createTextNode(s.slice(last)));
+  }
   function body(text) {
     var f = document.createDocumentFragment(), last = 0, m; text = String(text || ''); URLRE.lastIndex = 0;
-    while ((m = URLRE.exec(text))) { if (m.index > last) f.appendChild(document.createTextNode(text.slice(last, m.index))); f.appendChild(h('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer nofollow', text: m[0] })); last = m.index + m[0].length; }
-    if (last < text.length) f.appendChild(document.createTextNode(text.slice(last)));
+    while ((m = URLRE.exec(text))) { if (m.index > last) txt(f, text.slice(last, m.index)); f.appendChild(h('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer nofollow', text: m[0] })); last = m.index + m[0].length; }
+    if (last < text.length) txt(f, text.slice(last));
     return f;
   }
   function paintMsgs(toEnd) {
@@ -360,7 +366,9 @@
       }, function () { busy = false; send.disabled = false; Hub.toast('Image upload failed. Try a smaller picture.', { bad: true }); });
     }
     send.addEventListener('click', go);
-    var wrap = h('div', { class: 'dc-comp' }, [chips, h('div', { class: 'cin' }, [attach, ta, send]), file]);
+    var emoB = window.SHEmote ? h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Emotes', text: '😀', style: 'font-size:18px' }) : null;
+    if (emoB) emoB.addEventListener('click', function () { SHEmote.picker(emoB, function (ins) { var a = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, a) + ins + ta.value.slice(ta.selectionEnd || a); ta.focus(); ta.selectionStart = ta.selectionEnd = a + ins.length; grow(); }); });
+    var wrap = h('div', { class: 'dc-comp' }, [chips, h('div', { class: 'cin' }, [attach, ta, emoB, send]), file]);
     wrap.addEventListener('dragover', function (e) { e.preventDefault(); wrap.classList.add('drag'); }); wrap.addEventListener('dragleave', function () { wrap.classList.remove('drag'); }); wrap.addEventListener('drop', function (e) { e.preventDefault(); wrap.classList.remove('drag'); addFiles(e.dataTransfer.files); });
     paintPend();
     if (S.view !== 'dm') { var g0 = guild(), c0 = chan(g0, S.cid); if (c0 && !canTalkHere(g0, c0)) return h('div', { class: 'dc-comp' }, h('div', { class: 'cin', style: 'justify-content:center;padding:12px;color:var(--text2);font-size:14px' }, [icon('lock'), h('span', { text: ' ' + TALK[c0.talk] })])); }

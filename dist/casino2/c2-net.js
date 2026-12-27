@@ -51,7 +51,7 @@
       return;
     }
     if (m.t === 'sayerr') { if (U()) U().toast(m.msg); return; }
-    if (m.t === 'emote') { var e2 = m.id === N.myId ? w.me : w.others[m.id]; if (e2) { e2.say = m.e; e2.sayT = w.t + 2.5; if (w.burst) w.burst(e2.x, e2.y, 'confetti', 6); } return; }
+    if (m.t === 'emote') { var e2 = m.id === N.myId ? w.me : w.others[m.id]; if (e2 && window.SHEmote) { e2.emo = String(m.e).slice(0, 2) === 'c:' ? m.e : 'u:' + m.e; e2.emoAt = performance.now(); if (w.burst) w.burst(e2.x, e2.y, 'confetti', 6); return; } if (e2) { e2.say = m.e; e2.sayT = w.t + 2.5; if (w.burst) w.burst(e2.x, e2.y, 'confetti', 6); } return; }
     if (m.t === 'busy') { var b = w.others[m.id]; if (b) b.busy = m.g; return; }
     if (m.t === 'look') { var l = w.others[m.id]; if (l) { l.look = m.look; l.cos = m.cos; l.vip = !!m.vip; } return; }
     if (m.t === 'pop') { var pp = m.id === N.myId ? w.me : w.others[m.id]; if (pp && w.float) w.float(pp.x, pp.y, (m.v >= 0 ? '+' : '') + Number(m.v).toLocaleString('en-US'), m.v >= 0 ? '#2bd576' : '#ff6b6b'); return; }
@@ -91,6 +91,8 @@
     emoteBar.innerHTML = '<button class="c2emo-open lg" aria-label="Emotes">😀</button><div class="c2emo-list lg" hidden>' + EMO.map(function (e, i) { return '<button data-i="' + i + '" aria-label="Emote ' + e + '">' + e + '</button>'; }).join('') + '</div>';
     (document.querySelector('.c2ui') || document.body).appendChild(emoteBar);
     var list = emoteBar.querySelector('.c2emo-list');
+    // the shared ScrollHub emote wheel (custom emotes too) when it's on the page; the old list otherwise
+    if (window.SHEmote) { SHEmote.attach({ send: function (ref) { send({ t: 'emote', r: ref }); }, canOpen: function () { var w = W(); return !!(w && !w.typing && N.online); }, button: false }); emoteBar.querySelector('.c2emo-open').addEventListener('click', function () { if (N.online) SHEmote.openWheel(); }); return; }
     emoteBar.querySelector('.c2emo-open').addEventListener('click', function () { list.hidden = !list.hidden; });
     list.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; N.emote(+b.dataset.i); list.hidden = true; });
     addEventListener('keydown', function (e) { var w = W(); if (!w || w.typing || !N.online) return; if (/^[1-9]$/.test(e.key) && e.altKey) { N.emote(+e.key - 1); } });

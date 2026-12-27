@@ -4,6 +4,7 @@
 // explosions, team upgrades), AI bots, and Scroll rewards.
 // server.js routes /bw-ws here. Rules shared with the client: dist/arcade/bedwars/shared.js
 // ============================================================
+import * as EMO from './emotes.js';
 import { WebSocketServer } from 'ws';
 import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
@@ -1402,6 +1403,19 @@ function onMsg(c, m, now) {
     return joinWithParty(c, room);
   }
   if (t === 'leave' || t === 'hub') { if (c.room) leaveRoom(c); else goHub(c); return; }
+  if (t === 'emote') {   // the emote wheel: built-ins, or approved custom emotes (emotes.js checks)
+    const ref = EMO.cleanRef(String(m.r || ''), c.cid); if (!ref || now - (c.emoAt || 0) < 1200) return; c.emoAt = now; EMO.noteUse(ref);
+    const r0 = c.room, e0 = c.ent;
+    if (r0 && r0.state === 'play' && e0 && e0.conn === c) {
+      if (r0.game === 'traitor') {   // ghosts only show to ghosts; nobody emotes from inside a vent
+        if (e0.vent >= 0) return;
+        if (e0.dead || e0.elim) { for (const x of r0.ents.values()) if ((x.dead || x.elim) && x.conn) send(x.conn, { t: 'emo1', id: e0.id, r: ref }); return; }
+      }
+      r0.ev(['emo', e0.id, ref]);
+    } else if (r0 && r0.state === 'lobby') { for (const mb of r0.members) if (mb.conn) send(mb.conn, { t: 'lobbyemo', nick: c.nick, r: ref }); }
+    else if (c.space) c.space.events.push(['emo', c.pid, ref]);
+    return;
+  }
   if (t === 'say') {   // typed chat: same filter as the casino. Everyone in the same place hears it.
     const rr = chatSay({ scope: 'games', cid: c.cid, nick: c.nick, ip: c.ip, st: c.cst, staff: !!c.staff }, m.text, now);
     if (!rr.ok) { if (rr.err) send(c, { t: 'sayerr', msg: rr.err }); return; }

@@ -6,6 +6,7 @@
   function addTab(t, after) { if (K.TABS.some(function (x) { return x[0] === t[0]; })) return; var i = K.TABS.findIndex(function (x) { return x[0] === after; }); if (i < 0) K.TABS.push(t); else K.TABS.splice(i + 1, 0, t); }
   addTab(['health', 'Site health', 'heart', 1, 'Monitor', 'errors slow pages speed latency memory cpu uptime status down crash health'], 'overview');
   addTab(['schedule', 'Scheduler', 'calendar', 1, 'Fun and events', 'schedule later timer automatic weekly daily new years countdown'], 'events');
+  addTab(['emotes', 'Emote review', 'circle-check', 0, 'Review', 'emotes custom player made approve reject pictures drawings'], 'subs');
   addTab(['maint', 'Maintenance mode', 'life-buoy', 1, 'Site', 'maintenance downtime offline closed update be right back'], null);
 
   function fmtN(n) { n = +n || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(0) + 'K' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n)); }
@@ -137,6 +138,29 @@
       body.appendChild(h('p', { class: 'hint', text: 'You get a phone notification if the site struggles for 3 minutes in a row (at most one every 30 minutes). History covers the last 24 hours and survives restarts.' }));
     }
     load(); timer = setInterval(function () { if (!document.body.contains(host)) return clearInterval(timer); load(); }, 30000);
+  };
+
+  // ---------- Emote review ----------
+  P.emotes = function (host) {
+    css(); var box = h('div');
+    host.appendChild(card('Emotes waiting for review', 'Players draw or upload these. Nobody else sees one until it is approved. Turn down anything rude, scary, hateful, or a real person’s face.', box));
+    var REASONS = ['Rude or not OK for ScrollHub', 'Has a real person’s face', 'Copyrighted character or logo', 'Too hard to see'];
+    function load() {
+      post({ action: 'emotes.pending' }).then(function (r) {
+        Hub.clear(box); if (!r || !r.ok) return box.appendChild(empty((r && r.error) || 'Could not load emotes.'));
+        if (!r.list.length) return box.appendChild(empty('Nothing waiting. All caught up.'));
+        box.appendChild(h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px' }, r.list.map(function (e) {
+          var why = h('select', { class: 'input', 'aria-label': 'Reason' }, REASONS.map(function (x) { return h('option', { value: x, text: x }); }));
+          return h('div', { class: 'hl-tile', style: 'display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center' }, [
+            h('img', { src: e.url, alt: e.name, width: 96, height: 96, style: 'image-rendering:auto;border-radius:12px;background:repeating-conic-gradient(#2c3b5c 0 25%,#22304c 0 50%) 0 0/16px 16px' }),
+            h('b', { text: ':' + e.name + ':' }), h('small', { text: 'by ' + e.by + ' · ' + K.agoTxt(e.created) + (e.public ? ' · wants to share it' : ' · private') }),
+            h('div', { class: 'adm-row', style: 'gap:6px;justify-content:center' }, [btn('Approve', function (b) { K.busy(b, post({ action: 'emotes.review', id: e.id, ok: true })).then(load); }, { primary: true }), btn('Turn down', function (b) { K.busy(b, post({ action: 'emotes.review', id: e.id, ok: false, note: why.value })).then(load); }, { danger: true })]),
+            why
+          ]);
+        })));
+      });
+    }
+    load();
   };
 
   // ---------- Site boss (on Boosts and events) ----------

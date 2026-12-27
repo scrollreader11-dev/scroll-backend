@@ -115,6 +115,8 @@
     if (t === 'season') { applySeason(m.v); var se2 = B.SEASONS[S.season]; if (S.screen === 'hub') toast(se2 ? 'Happy ' + se2.name + '! The hub is decorated.' : 'Holiday decorations are off.', 2600); return; }
     if (t === 'school') { var gWas = S.gamble; S.gamble = !!m.gamble; var qWas = S.squiz; S.squiz = m.quiz !== false; if (S.school === !!m.on && gWas === S.gamble && qWas !== S.squiz) { if (S.screen === 'game' && !S.squiz) closeQuiz(true); quizHud(); if (S.owner) { try { renderAdmin(); } catch (e2) {} } return; } if (S.school === !!m.on && gWas !== S.gamble) { if (S.screen === 'hub' && S.school) toast(S.gamble ? 'The casino is OPEN! Walk through the casino portal to gamble & play.' : 'The casino is closed again.', 3200); return; } S.school = !!m.on; document.body.classList.toggle('school', S.school); quizHud(); if (S.screen === 'hub') toast(S.school ? 'School Mode is ON — portals are locked, your teacher picks the games!' : 'School Mode is off — portals are open!', 3000); return; }
     if (t === 'say') { chatAdd(m.nick, m.text); return; }
+    if (t === 'emo1') { onEvent(['emo', m.id, m.r]); return; }
+    if (t === 'lobbyemo') { chatAdd(m.nick, String(m.r || '').slice(0, 2) === 'u:' ? String(m.r).slice(2) : '(emote)'); return; }
     if (t === 'sayerr') { chatAdd('', m.msg, 'err'); toast(m.msg, 2200); return; }
     if (t === 'mylook') { if (S.hello) S.hello.look = m.look; var me0 = S.ents.get(S.myId); if (me0) me0.look = m.look; return; }
     if (t === 'cls') { S.cls = m.d; if (admTab === 'class') renderAdmin(); return; }
@@ -802,6 +804,7 @@
     if (k === 'trap') { if (ev[1] === S.team) { e = S.ents.get(ev[2]); banner('TRAP TRIGGERED!', (e ? esc(e.nick) : 'Someone') + ' is in your base!', '#ffd166'); SC.sfx('alarm'); } return; }
     if (k === 'tl') { var tl = B.TIMELINE[ev[1]]; S.tl = ev[1] + 1; if (tl.ev === 'dia2') S.tier.dia = 1; if (tl.ev === 'em2') S.tier.em = 1; if (tl.ev === 'dia3') S.tier.dia = 2; if (tl.ev === 'em3') S.tier.em = 2; if (tl.ev !== 'beds' && tl.ev !== 'end') { banner(tl.ev.indexOf('dia') === 0 ? 'DIAMOND ' + (tl.ev === 'dia2' ? 'II' : 'III') : 'EMERALD ' + (tl.ev === 'em2' ? 'II' : 'III'), tl.text, tl.ev.indexOf('dia') === 0 ? '#5ff0e6' : '#2bd576'); SC.sfx('level'); } return; }
     if (k === 'elim') { feed('<b style="color:' + teamCol(ev[1]) + '">' + tname(ev[1]) + ' team</b> has been <b style="color:#ff5c6c">ELIMINATED</b>', true); if (ev[1] !== S.team) toastBig(tname(ev[1]).toUpperCase() + ' TEAM ELIMINATED', teamCol(ev[1])); return; }
+    if (k === 'emo') { e = S.ents.get(ev[1]); if (e) { e.emote = { ref: ev[2], t: now() }; if (e.id === S.myId || e.team === S.team) SC.sfx('pop'); } return; }
     if (k === 'say') { e = S.ents.get(ev[1]); chatAdd(ev[3] || (e && e.nick) || 'Player', ev[2]); if (e) { e.bubble = { text: ev[2], t: now(), life: Math.min(10000, 4000 + ev[2].length * 70) }; if (e.team === S.team || e.id === S.myId) SC.sfx('pop'); } return; }
     if (k === 'qc') { e = S.ents.get(ev[1]); if (e) { e.bubble = { text: S.qc[ev[2]] || '', t: now() }; if (e.team === S.team || e.id === S.myId) SC.sfx('pop'); } return; }
     if (mgEvent(k, ev)) return;
@@ -1911,6 +1914,7 @@
     if (S.game === 'hide' && S.screen === 'game' && e.prop) { if (S.team === 0 && e.id !== S.myId) D.tag(c, e.nick, e.x, e.y - 50, { size: 11, color: 'rgba(181,245,207,.85)' }); if (!(window.BWV && BWV.hearing && BWV.isTalking(e.id))) return; }
     var x = e.x, y = e.y; if (e.id === S.myId && P) { if (P.falling) return; x = P.x; y = P.y; }
     var mine = e.id === S.myId;
+    if (e.emote && window.SHEmote) { var eAge = now() - e.emote.t; if (eAge < 2600) SHEmote.draw(c, e.emote.ref, x, y - (S.screen === 'hub' || S.screen === 'wait' ? 84 : 86), eAge); else e.emote = null; }
     if (window.BWV && BWV.hearing && (mine ? BWV.on && BWV.talking : BWV.isTalking(e.id))) {
       var vy = y - (S.screen === 'hub' || S.screen === 'wait' ? 96 : mine ? 70 : 96), pulse = (Math.sin(t * 14) + 1) / 2;
       A.circ(c, x, vy, 11); c.fillStyle = '#2bd576'; c.fill(); c.strokeStyle = '#1b1636'; c.lineWidth = 2.5; c.stroke();
@@ -3502,6 +3506,8 @@
   // debug hook for automated tests
   D.gunCol = function (e) { return S.game === 'royale' && window.MG && MG.RRAR[e.rrar | 0] ? MG.RRAR[e.rrar | 0].c : null; };
   if (window.RMP) RMP.attach({ S: S, send: send, toast: toast });
+  // the emote wheel (B, or the 😀 button): the same wheel as everywhere else on ScrollHub
+  if (window.SHEmote) SHEmote.attach({ send: function (ref) { send({ t: 'emote', r: ref }); }, canOpen: function () { return (S.screen === 'game' || S.screen === 'hub' || S.screen === 'wait') && document.activeElement !== chatIn; }, showButton: function () { return S.screen === 'game' || S.screen === 'hub' || S.screen === 'wait'; }, button: { left: '14px', bottom: '172px' } });
   if (window.TR) TR.attach({ S: S, getP: function () { return P; }, ctx: c, cam: cam, send: send, now: now, snow: snow, toast: toast, toastBig: toastBig, edgeArrow: edgeArrow, shake: function (v) { S.shake = Math.max(S.shake, v); }, get touch() { return touch; } });
   if (window.RG) RG.attach({ S: S, getP: function () { return P; }, ctx: c, cam: cam, send: send, now: now, snow: snow, toast: toast, toastBig: toastBig, mouse: mouse, keys: keys, entPos: entPos, playAgain: playAgain, shake: function (v) { S.shake = Math.max(S.shake, v); }, get touch() { return touch; } });
   window.BWG = { openHelp: function (g) { openHelp(g); }, skinShop: function () { openSkinShop(); }, viewZ: function () { return viewZ(); }, dbg: function () { return { ct: cursorTile(), act: canAct(), r: mouse.r, wx: mouse.wx, wy: mouse.wy }; }, S: S, get P() { return P; }, send: send, cam: cam, mouse: mouse, keys: keys, openShop: openShop, selectSlot: selectSlot };

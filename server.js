@@ -47,6 +47,7 @@ import { relinkAccount, accountId, setOldAccountHook, adminMergeAccounts, adminM
 import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './recovery.js';
 import { handleDbSwitch } from './dbswitch.js';
 import { kvUsage, setKvLimits } from './kvguard.js';
+import * as EMOTES from './emotes.js';
 import { initBoss, startBoss, stopBoss, hitBoss, bossState } from './siteboss.js';
 import { track as healthTrack, noteError as healthError, initHealth, report as siteHealthReport, onBad as healthOnBad, saveHealthNow } from './sitehealth.js';
 import { startEvent as c2StartEvent, stopEvents as c2StopEvents, eventKinds as c2EventKinds, activeEvents as c2ActiveEvents } from './casino2events.js';
@@ -1222,6 +1223,9 @@ async function handleStaff(req, res, inj) {
     const L = admin.settings.sched || [], i = L.findIndex((j) => j.id === String(body.id)); if (i < 0) return sendJson(res, 404, { error: 'missing', message: 'No scheduled job with that id.' });
     const [j] = L.splice(i, 1); try { await saveState(); } catch (e) {} audit(who, 'sched.cancel', j.label, ''); return sendJson(res, 200, { ok: true, job: j });
   }
+  if (action === 'emotes.pending') return sendJson(res, 200, { ok: true, list: EMOTES.pendingEmotes() });
+  if (action === 'emotes.review') { const r = EMOTES.reviewEmote(String(body.id || ''), !!body.ok, body.note); if (r.ok) audit(who, body.ok ? 'emote.ok' : 'emote.no', r.emote.name, r.emote.by); return sendJson(res, r.ok ? 200 : 400, r); }
+  if (action === 'emotes.delete') { const r = EMOTES.deleteEmote(who, String(body.id || ''), true); if (r.ok) audit(who, 'emote.delete', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'boss.get') return sendJson(res, 200, Object.assign({ ok: true }, bossState()));
   if (action === 'boss.start') { if (!owner) return needOwner(); const r = startBoss({ hp: body.hp, hours: body.hours, by: who.username, name: body.name }); if (r.ok) audit(who, 'boss.start', String(r.boss.max), String(body.hours || 24) + 'h'); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'boss.stop') { if (!owner) return needOwner(); const r = stopBoss(); if (r.ok) audit(who, 'boss.stop', '', ''); return sendJson(res, r.ok ? 200 : 400, r); }
@@ -3202,6 +3206,28 @@ const httpServer = createServer(async (req, res) => {
     sprites.forEach((x) => add(x.by, x.likes)); maps.forEach((x) => add(x.by, x.likes));
     const makers = Object.values(mk).sort((a, b) => b.items - a.items || b.likes - a.likes).slice(0, 25);
     return sendJson(res, 200, { ok: true, sprites: sprites.slice(0, 200), maps: maps.slice(0, 100), makers, me: !!who });
+  }
+  // ---- emotes: the wheel, the maker and approved images ----
+  if (url.startsWith('/emotes/') && req.method === 'GET') {
+    const id = (url.match(/^\/emotes\/([0-9a-f]{10})\.png$/) || [])[1], file = id && EMOTES.emoteImagePath(id);
+    if (!file) { res.writeHead(404); return res.end(); }
+    const cat = EMOTES.catalog();
+    if (!cat[id]) { const a = await resolveSession(req).catch(() => null); const mine = a && EMOTES.listFor(a.id).mine.some((e) => e.id === id); if (!(mine || (a && a.role))) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': 'image/png', 'cache-control': 'private, no-store' }); return nfs.createReadStream(file).pipe(res); }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'cache-control': 'public, max-age=86400' }); return nfs.createReadStream(file).pipe(res);
+  }
+  if (url === '/api/emotes' && req.method === 'GET') {
+    const a = await resolveSession(req).catch(() => null), L = EMOTES.listFor(a && a.id), cat = EMOTES.catalog(), names = {};
+    for (const id in cat) if (cat[id].public || (a && cat[id].uid === a.id)) names[cat[id].name] = id;
+    return sendJson(res, 200, Object.assign({ ok: true, signedIn: !!a, names }, L));
+  }
+  if (url.startsWith('/api/emotes/') && req.method === 'POST') {
+    const a = await resolveSession(req).catch(() => null), body = await readBody(req).catch(() => ({})), op = url.slice('/api/emotes/'.length);
+    let r = { error: 'bad', message: 'Unknown emote action.' };
+    if (op === 'create') r = EMOTES.createEmote(a, body);
+    else if (op === 'wheel') r = EMOTES.setWheel(a, body.slots);
+    else if (op === 'delete') r = EMOTES.deleteEmote(a, String(body.id || ''), false);
+    else if (op === 'public') r = EMOTES.setPublic(a, String(body.id || ''), !!body.public);
+    return sendJson(res, r.ok ? 200 : 400, r);
   }
   if (url === '/api/boss' && req.method === 'GET') {
     const a = await resolveSession(req).catch(() => null), key = a ? a.id : (worldIdentity(req) || {}).cid;

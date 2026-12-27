@@ -7,6 +7,7 @@ import { worldIdentity, worldProfile, worldLook, getCosmetics, vipPassUntil } fr
 import { chatSay, ipOf } from './chatguard.js';
 import { acMove, acMsg, acPendingKick, gameBanned } from './anticheat.js';
 import { initEvents, eventMsg, eventJoin, eventsForWelcome } from './casino2events.js';
+import * as EMO from './emotes.js';
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 const T = 48, WORLD_W = 72 * T, WORLD_H = 62 * T;
@@ -126,8 +127,9 @@ export function handleWorld2Upgrade(req, socket, head) {
         return;
       }
       if (m.t === 'emote') {
-        if (now - me.lastEmote < 1100) return; const i = m.i | 0; if (!(i >= 0 && i < C2_EMOTES.length)) return;
-        me.lastEmote = now; broadcast({ t: 'emote', id: me.id, e: C2_EMOTES[i] }); return;
+        if (now - me.lastEmote < 1100) return;
+        let e = null; if (m.r) { const ref = EMO.cleanRef(String(m.r), me.cid); if (ref) { e = ref.startsWith('u:') ? ref.slice(2) : ref; EMO.noteUse(ref); } } else { const i = m.i | 0; if (i >= 0 && i < C2_EMOTES.length) e = C2_EMOTES[i]; }
+        if (!e) return; me.lastEmote = now; broadcast({ t: 'emote', id: me.id, e }); return;
       }
       if (m.t === 'busy') { const b = String(m.g || '').replace(/[^a-z0-9]/g, '').slice(0, 16); if (b !== me.busy) { me.busy = b; broadcast({ t: 'busy', id: me.id, g: b }); } return; }
       if (m.t === 'look') { me.look = worldLook(cid); me.cos = cosOf(cid); me.vip = vipPassUntil(cid) > now; broadcast({ t: 'look', id: me.id, look: me.look, cos: me.cos, vip: me.vip ? 1 : 0 }); return; }

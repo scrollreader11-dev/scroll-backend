@@ -400,6 +400,7 @@
     },
     app: function (b) {
       b.appendChild(h('h3', { text: 'App' }));
+      if (window.SHEmote) { b.appendChild(h('h4', { text: 'Emotes' })); b.appendChild(kv('Emote wheel', 'Pick the 8 emotes you use in every game (hold B), or draw your own.', h('div', { class: 'adm-row', style: 'gap:8px' }, [h('button', { class: 'btn sm', type: 'button', text: 'Set my wheel', onclick: function () { SHEmote.manager('wheel'); } }), h('button', { class: 'btn sm primary', type: 'button', text: 'Make an emote', onclick: function () { SHEmote.manager('make'); } })]))); }
       b.appendChild(h('h4', { text: 'Appearance' }));
       b.appendChild(h('p', { class: 'hint', text: Hub.themeNow().forced ? 'The site owner set the look for everyone right now.' : 'Pick a background and accent color. Only you see your choice.' }));
       b.appendChild(Hub.themePicker({ bg: Hub.prefs.bg || 'auto', accent: Hub.prefs.accent || 'auto', dim: Hub.prefs.dim || 0, url: Hub.ls.raw('sh_hub_bg') || Hub.prefs.bgUrl || '', auto: 'Site default', upload: true,
