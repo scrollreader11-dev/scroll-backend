@@ -7,6 +7,7 @@
   addTab(['health', 'Site health', 'heart', 1, 'Monitor', 'errors slow pages speed latency memory cpu uptime status down crash health'], 'overview');
   addTab(['schedule', 'Scheduler', 'calendar', 1, 'Fun and events', 'schedule later timer automatic weekly daily new years countdown'], 'events');
   addTab(['emotes', 'Emote review', 'circle-check', 0, 'Review', 'emotes custom player made approve reject pictures drawings'], 'subs');
+  addTab(['clips', 'Clips', 'video', 0, 'Review', 'clips videos recordings shared links delete'], 'emotes');
   addTab(['maint', 'Maintenance mode', 'life-buoy', 1, 'Site', 'maintenance downtime offline closed update be right back'], null);
 
   function fmtN(n) { n = +n || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(0) + 'K' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n)); }
@@ -156,6 +157,27 @@
             h('b', { text: ':' + e.name + ':' }), h('small', { text: 'by ' + e.by + ' · ' + K.agoTxt(e.created) + (e.public ? ' · wants to share it' : ' · private') }),
             h('div', { class: 'adm-row', style: 'gap:6px;justify-content:center' }, [btn('Approve', function (b) { K.busy(b, post({ action: 'emotes.review', id: e.id, ok: true })).then(load); }, { primary: true }), btn('Turn down', function (b) { K.busy(b, post({ action: 'emotes.review', id: e.id, ok: false, note: why.value })).then(load); }, { danger: true })]),
             why
+          ]);
+        })));
+      });
+    }
+    load();
+  };
+
+  // ---------- Clips ----------
+  P.clips = function (host) {
+    css(); var box = h('div'), note = h('p', { class: 'hint' });
+    host.appendChild(card('Shared clips', 'The newest clips players shared. Anyone with the link can watch one; delete any that break the rules.', [note, box]));
+    function load() {
+      post({ action: 'clips.recent' }).then(function (r) {
+        Hub.clear(box); if (!r || !r.ok) return box.appendChild(empty((r && r.error) || 'Could not load clips.'));
+        note.textContent = r.count + ' clips · ' + (r.bytes / 1048576).toFixed(0) + ' MB of ' + Math.round(r.cap / 1048576) + ' MB used';
+        if (!r.clips.length) return box.appendChild(empty('No clips yet.'));
+        box.appendChild(h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px' }, r.clips.map(function (c) {
+          return h('div', { class: 'hl-tile', style: 'display:flex;flex-direction:column;gap:6px' }, [
+            c.thumb ? h('img', { src: c.thumb, alt: '', style: 'width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px' }) : h('div', { style: 'aspect-ratio:16/9;border-radius:10px;background:#0b1224' }),
+            h('b', { text: c.title, style: 'font-size:14px' }), h('small', { text: c.by + ' · ' + c.gameName + ' · ' + K.agoTxt(c.created) + ' · ' + c.views + ' views' }),
+            h('div', { class: 'adm-row', style: 'gap:6px' }, [h('a', { class: 'btn sm', href: c.url, target: '_blank', rel: 'noopener', text: 'Watch' }), btn('Delete', function (b) { K.busy(b, post({ action: 'clips.delete', id: c.id })).then(load); }, { danger: true })])
           ]);
         })));
       });

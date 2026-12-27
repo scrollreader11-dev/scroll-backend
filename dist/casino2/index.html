@@ -39,6 +39,7 @@
       C2.world.start(document.getElementById('c2'), me);
       C2.ui.init();
       if (C2.net) C2.net.start();
+      if (window.SHClip) SHClip.attach({ canvas: function () { return document.getElementById('c2'); }, game: 'casino', label: function () { return 'Scrolls Casino'; }, button: { right: '16px', bottom: '170px' } });
       if (C2.phone) C2.phone.start();
       // the casino's own music, same as the classic floor (after the opening show if one is playing)
       if (window.SHMusic) fetch('/api/casino/me', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) { SHMusic.season(d && d.season != null ? d.season : 'xmas'); }).catch(function () {});
@@ -50,6 +51,8 @@
     Promise.all([j('/api/casino/me'), j('/api/casino-reveal')]).then(function (r) { go(r[0], r[1]); });
   })();
 </script>
+<script src="/vendor/mp4-muxer.js"></script>
+<script src="/shclip.js?v=1"></script>
 <script src="/shemote.js?v=1"></script>
 <script src="/seasonal.js?v=1"></script>
 <script src="/siteboss.js?v=1" data-compact></script>

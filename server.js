@@ -48,6 +48,7 @@ import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './
 import { handleDbSwitch } from './dbswitch.js';
 import { kvUsage, setKvLimits } from './kvguard.js';
 import * as EMOTES from './emotes.js';
+import { handleClips, recentClips, deleteClip as deleteClipFile, clipStats } from './clips.js';
 import { initBoss, startBoss, stopBoss, hitBoss, bossState } from './siteboss.js';
 import { track as healthTrack, noteError as healthError, initHealth, report as siteHealthReport, onBad as healthOnBad, saveHealthNow } from './sitehealth.js';
 import { startEvent as c2StartEvent, stopEvents as c2StopEvents, eventKinds as c2EventKinds, activeEvents as c2ActiveEvents } from './casino2events.js';
@@ -1223,6 +1224,8 @@ async function handleStaff(req, res, inj) {
     const L = admin.settings.sched || [], i = L.findIndex((j) => j.id === String(body.id)); if (i < 0) return sendJson(res, 404, { error: 'missing', message: 'No scheduled job with that id.' });
     const [j] = L.splice(i, 1); try { await saveState(); } catch (e) {} audit(who, 'sched.cancel', j.label, ''); return sendJson(res, 200, { ok: true, job: j });
   }
+  if (action === 'clips.recent') return sendJson(res, 200, Object.assign({ ok: true, clips: recentClips(80) }, clipStats()));
+  if (action === 'clips.delete') { const r = deleteClipFile(String(body.id || ''), who, true); if (r.ok) audit(who, 'clip.delete', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'emotes.pending') return sendJson(res, 200, { ok: true, list: EMOTES.pendingEmotes() });
   if (action === 'emotes.review') { const r = EMOTES.reviewEmote(String(body.id || ''), !!body.ok, body.note); if (r.ok) audit(who, body.ok ? 'emote.ok' : 'emote.no', r.emote.name, r.emote.by); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'emotes.delete') { const r = EMOTES.deleteEmote(who, String(body.id || ''), true); if (r.ok) audit(who, 'emote.delete', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }
@@ -3206,6 +3209,12 @@ const httpServer = createServer(async (req, res) => {
     sprites.forEach((x) => add(x.by, x.likes)); maps.forEach((x) => add(x.by, x.likes));
     const makers = Object.values(mk).sort((a, b) => b.items - a.items || b.likes - a.likes).slice(0, 25);
     return sendJson(res, 200, { ok: true, sprites: sprites.slice(0, 200), maps: maps.slice(0, 100), makers, me: !!who });
+  }
+  // ---- clips: upload, share page, video files ----
+  if (url.startsWith('/clip/') || url.startsWith('/clips/') || url.startsWith('/api/clips')) {
+    const needUser = url.startsWith('/api/clips'), a = needUser ? await resolveSession(req).catch(() => null) : null;
+    const proto = String(req.headers['x-forwarded-proto'] || (req.socket && req.socket.encrypted ? 'https' : 'http')).split(',')[0], origin = proto + '://' + String(req.headers.host || '');
+    if (await handleClips(url + (parsed.search || ''), req, res, a, !!(a && a.role), origin)) return;
   }
   // ---- emotes: the wheel, the maker and approved images ----
   if (url.startsWith('/emotes/') && req.method === 'GET') {
