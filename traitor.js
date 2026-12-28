@@ -378,7 +378,7 @@ function botsTalk(r, now) {
       if (best && rnd() < 0.75) { ai.accuse = best; lines.push([e, pick(['I saw ' + name(best) + ' near there', name(best) + ' was walking away from that room', 'kinda sus: ' + name(best)])]); continue; }
     }
     if (e.trole === 't' && rnd() < 0.5) { const c = pick(crewAlive(r)); if (c && c !== e) { ai.accuse = c.id; lines.push([e, pick(['I think it was ' + c.nick, c.nick + ' was acting weird', 'what was ' + c.nick + ' doing?'])]); continue; } }
-    if (rnd() < 0.5) lines.push([e, pick(e.tdone.length ? ['I was doing tasks', 'I was in ' + (MG.TR_ROOMS.find((q) => q.k === (station(r, e.tdone[e.tdone.length - 1]) || {}).room) || { n: 'Storage' }).n, 'no idea, skip?', 'where was it?'] : ['skip?', 'I didn\'t see anything', 'where?'])]);
+    if (rnd() < 0.5) lines.push([e, pick(e.tdone.length ? ['I was doing tasks', 'I was in ' + ((r.map.trRooms || MG.TR_ROOMS).find((q) => q.k === (station(r, e.tdone[e.tdone.length - 1]) || {}).room) || { n: 'Storage' }).n, 'no idea, skip?', 'where was it?'] : ['skip?', 'I didn\'t see anything', 'where?'])]);
   }
   if (mt.kind === 'report' && mt.body) lines.unshift([r.ents.get(mt.by), 'Body in ' + where({ x: (r.ents.get(mt.body) || {}).x, y: (r.ents.get(mt.body) || {}).y })]);
   lines.forEach(([e, text], k) => {

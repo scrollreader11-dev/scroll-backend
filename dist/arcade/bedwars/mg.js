@@ -524,25 +524,77 @@
     ['shelf', 4, 36, 1, 2, 1], ['barrel', 4, 39, 1, 1, 1], ['barrel', 5, 39, 1, 1, 1], ['console', 4, 28, 1, 1, 1],
     ['pot', 16, 11, 1, 1, 1], ['pot', 55, 11, 1, 1, 1], ['console', 47, 20, 2, 1, 1],
   ];
-  M.genTraitor = function () {
-    var m = blank(); m.game = 'traitor';
+  // The Ship's corridors and fixed spots (Orbital Station has its own below).
+  M.TR_MAPS = {
+    ship: { name: 'The Ship', rooms: M.TR_ROOMS, tasks: M.TR_TASKS, deco: M.TR_DECO, vents: M.TR_VENTS,
+      halls: [[15, 33, 56, 35], [34, 23, 37, 33], [34, 35, 37, 44], [25, 15, 27, 17], [44, 15, 46, 17], [20, 21, 22, 33], [49, 21, 51, 33], [8, 40, 10, 45], [22, 35, 24, 46], [47, 35, 49, 46], [60, 40, 62, 45], [53, 50, 57, 52], [14, 50, 19, 52]],
+      table: [34, 15, 37, 17], lights: [24, 56], reactor: [[5, 51], [13, 51]] },
+    // ORBITAL STATION: a round Command Hub with the meeting table, a ring corridor around it, and eight modules outside the ring.
+    station: { name: 'Orbital Station',
+      rooms: [
+        { k: 'hub', n: 'Command Hub', r: [29, 29, 43, 43], c: '#4f6e9a', circle: [36, 36, 7.4] },
+        { k: 'obs', n: 'Observatory', r: [28, 2, 44, 11], c: '#3f4f86' },
+        { k: 'lab', n: 'Science Lab', r: [48, 6, 61, 16], c: '#4f8a83' },
+        { k: 'dock', n: 'Docking Bay', r: [56, 29, 69, 43], c: '#6b6b6b' },
+        { k: 'hydro', n: 'Hydroponics', r: [48, 56, 61, 66], c: '#3f8564' },
+        { k: 'core', n: 'Fusion Core', r: [28, 61, 44, 69], c: '#8a4f5c' },
+        { k: 'cargo', n: 'Cargo Hold', r: [11, 56, 24, 66], c: '#8a6a4f' },
+        { k: 'quarters', n: 'Crew Quarters', r: [2, 29, 15, 43], c: '#6a6390' },
+        { k: 'comms', n: 'Comms Array', r: [11, 6, 24, 16], c: '#857a3f' },
+      ],
+      ring: [36, 36, 14, 17.2],
+      halls: [[35, 20, 37, 29], [35, 43, 37, 52], [20, 35, 29, 37], [43, 35, 52, 37],          // spokes: hub <-> ring
+        [35, 11, 37, 20], [35, 52, 37, 61], [15, 35, 20, 37], [52, 35, 56, 37],                 // ring <-> N, S, W, E modules
+        [49, 16, 51, 28], [49, 44, 51, 56], [21, 16, 23, 28], [21, 44, 23, 56]],                 // ring <-> the corner modules
+      tasks: [
+        ['hub', 'swipe', 'Swipe your ID card', 31, 40], ['hub', 'code', 'Log the shift report', 41, 32],
+        ['obs', 'steer', 'Aim the telescope', 30, 3], ['obs', 'rocks', 'Clear space debris', 42, 3], ['obs', 'hold', 'Upload telemetry', 30, 10, 'data:2'],
+        ['lab', 'simon', 'Run the experiment', 50, 7], ['lab', 'sort', 'Sort the samples', 59, 7], ['lab', 'pump', 'Prepare seed pods', 60, 15, 'seed:1'],
+        ['dock', 'pump', 'Refuel the shuttle', 68, 30, 'fuel:2'], ['dock', 'valve', 'Seal the airlock', 68, 42], ['dock', 'order', 'Unlock the docking clamps', 58, 42],
+        ['hydro', 'taps', 'Plant the seed pods', 50, 65, 'seed:2'], ['hydro', 'scrub', 'Clean the grow lights', 59, 65], ['hydro', 'dial', 'Set the humidity', 60, 57],
+        ['core', 'simon', 'Start the fusion core', 36, 68], ['core', 'sliders', 'Balance the plasma', 30, 68], ['core', 'valve', 'Vent the coolant', 42, 68],
+        ['cargo', 'pump', 'Fill fuel cells', 12, 65, 'fuel:1'], ['cargo', 'sort', 'Sort the cargo', 22, 65], ['cargo', 'code', 'Scan the manifest', 12, 57],
+        ['quarters', 'scrub', 'Tidy the bunks', 3, 30], ['quarters', 'wires', 'Fix the lights', 3, 42], ['quarters', 'dial', 'Set the alarm clock', 14, 42],
+        ['comms', 'hold', 'Download telemetry', 12, 7, 'data:1'], ['comms', 'dial', 'Tune the dish', 22, 7], ['comms', 'wires', 'Fix wiring', 23, 15],
+      ],
+      vents: [[[3, 33], [12, 10], [12, 62]], [[60, 10], [60, 62], [68, 35]], [[43, 10], [32, 67], [26, 46]]],
+      table: [34, 35, 37, 37], lights: [15, 16], reactor: [[31, 62], [41, 62]],
+      deco: [
+        // command hub
+        ['pot', 30, 33, 1, 1, 1], ['pot', 42, 39, 1, 1, 1], ['console', 32, 31, 2, 1, 1], ['wscreen', 32, 29, 2, 1, 0, 'STATUS'], ['wscreen', 39, 29, 2, 1, 0, 'ORBIT'],
+        // observatory: a wall of windows, telescopes and a star map
+        ['wwin', 28, 1, 17, 1, 0], ['holomap', 35, 5, 2, 2, 0], ['navdesk', 32, 6, 2, 2, 1], ['navdesk', 39, 6, 2, 2, 1], ['console', 28, 6, 2, 1, 1], ['console', 43, 6, 2, 1, 1], ['rug', 34, 8, 4, 2, 0],
+        // science lab
+        ['cabinet', 52, 6, 2, 1, 1], ['coolant', 55, 6, 1, 2, 1], ['coolant', 56, 6, 1, 2, 1], ['desk', 52, 11, 2, 1, 1], ['desk', 56, 11, 2, 1, 1], ['scanpad', 59, 10, 2, 2, 0], ['wecg', 52, 5, 2, 1, 0], ['wscreen', 56, 5, 2, 1, 0, 'SAMPLES'], ['pot', 48, 6, 1, 1, 1],
+        // docking bay
+        ['hazbox', 61, 33, 6, 6, 0], ['container', 57, 30, 2, 3, 1], ['crate', 66, 30, 1, 1, 1], ['crate', 67, 30, 1, 1, 0], ['barrel', 57, 40, 1, 1, 1], ['barrel', 57, 41, 1, 1, 1], ['fuelpump', 69, 36, 1, 2, 1], ['conveyor', 60, 42, 5, 1, 0], ['wwin', 60, 28, 6, 1, 0], ['wsign', 56, 28, 3, 1, 0, 'DOCK 2'],
+        // hydroponics
+        ['plants', 51, 59, 3, 2, 0], ['plants', 55, 59, 3, 2, 0], ['planter', 52, 62, 3, 1, 1], ['planter', 56, 62, 3, 1, 1], ['tank', 48, 57, 1, 2, 1], ['fanfloor', 54, 64, 2, 2, 0], ['wfan', 59, 55, 2, 1, 0], ['wwin', 54, 55, 4, 1, 0],
+        // fusion core
+        ['core', 35, 63, 3, 3, 1], ['hazbox', 34, 62, 5, 5, 0], ['coolant', 29, 62, 1, 2, 1], ['coolant', 43, 62, 1, 2, 1], ['battery', 28, 66, 1, 2, 1], ['battery', 44, 66, 1, 2, 1], ['wwarn', 30, 60, 1, 1, 0], ['wrad', 33, 60, 1, 1, 0], ['wwarn', 42, 60, 1, 1, 0], ['wpipe', 38, 60, 3, 1, 0],
+        // cargo hold
+        ['crate', 14, 58, 2, 2, 1], ['crate', 18, 60, 2, 2, 1], ['container', 22, 57, 2, 3, 1], ['shelf', 11, 59, 1, 2, 1], ['barrel', 16, 64, 1, 1, 1], ['barrel', 17, 64, 1, 1, 1], ['conveyor', 13, 62, 4, 1, 0], ['wposter', 13, 55, 1, 1, 0], ['wsign', 16, 55, 3, 1, 0, 'CARGO'],
+        // crew quarters
+        ['bed', 5, 31, 1, 2, 1], ['bed', 8, 31, 1, 2, 1], ['bed', 11, 31, 1, 2, 1], ['bed', 5, 39, 1, 2, 1], ['bed', 8, 39, 1, 2, 1], ['bed', 11, 39, 1, 2, 1], ['rug', 6, 35, 5, 2, 0], ['vend', 2, 36, 1, 1, 1], ['pot', 15, 30, 1, 1, 1], ['wposter', 4, 28, 1, 1, 0], ['wposter', 10, 28, 1, 1, 0], ['wscreen', 6, 28, 3, 1, 0, 'MORNING NEWS'],
+        // comms array
+        ['dish', 16, 9, 2, 2, 0], ['rack', 11, 11, 1, 2, 1], ['rack', 24, 10, 1, 2, 1], ['console', 18, 13, 2, 1, 1], ['switchbox', 14, 15, 1, 1, 1], ['cables', 12, 13, 4, 2, 0], ['wradar', 13, 5, 2, 1, 0], ['wscreen', 19, 5, 3, 1, 0, 'UPLINK'],
+        // the ring corridor: windows to space on the north walls, and floor lights
+        ['arrows', 27, 22, 2, 1, 0], ['arrows', 43, 50, 2, 1, 0],
+        ['wwin', 30, 19, 4, 1, 0], ['wwin', 39, 19, 4, 1, 0], ['wwin', 28, 20, 2, 1, 0], ['wwin', 43, 20, 2, 1, 0],
+        ['wsign', 23, 34, 3, 1, 0, 'QUARTERS'], ['wsign', 46, 34, 3, 1, 0, 'DOCK'], ['wsign', 31, 49, 4, 1, 0, 'COMMAND HUB'], ['wsign', 38, 49, 4, 1, 0, 'FUSION CORE'],
+      ] },
+  };
+  M.genTraitor = function (key) {
+    var L = M.TR_MAPS[key] || M.TR_MAPS.ship;
+    var m = blank(); m.game = 'traitor'; m.trMap = M.TR_MAPS[key] ? key : 'ship'; m.trRooms = L.rooms;
     var room = new Uint8Array(N); for (var i = 0; i < N; i++) room[i] = 254;
     function fl(x0, y0, x1, y1, rk) { for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) { var j = y * W + x; m.g[j] = G.FLOOR; if (rk != null) room[j] = rk; else if (room[j] === 254) room[j] = 255; } }
-    M.TR_ROOMS.forEach(function (q, k) { fl(q.r[0], q.r[1], q.r[2], q.r[3], k); });
-    // corridors (3 wide)
-    fl(15, 33, 56, 35);                 // main east-west corridor
-    fl(34, 23, 37, 33);                 // mess hall -> corridor
-    fl(34, 35, 37, 44);                 // corridor -> storage
-    fl(25, 15, 27, 17);                 // med bay <-> mess hall
-    fl(44, 15, 46, 17);                 // mess hall <-> comms
-    fl(20, 21, 22, 33);                 // med bay -> corridor
-    fl(49, 21, 51, 33);                 // comms -> corridor
-    fl(8, 40, 10, 45);                  // engine -> reactor
-    fl(22, 35, 24, 46);                 // corridor -> electrical
-    fl(47, 35, 49, 46);                 // corridor -> oxygen
-    fl(60, 40, 62, 45);                 // bridge -> shields
-    fl(53, 50, 57, 52);                 // oxygen <-> shields
-    fl(14, 50, 19, 52);                 // reactor <-> electrical
+    L.rooms.forEach(function (q, k) {
+      if (q.circle) { for (var y = q.r[1]; y <= q.r[3]; y++) for (var x = q.r[0]; x <= q.r[2]; x++) if (Math.hypot(x - q.circle[0], y - q.circle[1]) <= q.circle[2]) { var j = y * W + x; m.g[j] = G.FLOOR; room[j] = k; } }
+      else fl(q.r[0], q.r[1], q.r[2], q.r[3], k);
+    });
+    if (L.ring) { var rg = L.ring; for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) { var d = Math.hypot(xx - rg[0], yy - rg[1]); if (d >= rg[2] && d <= rg[3]) { var jj = yy * W + xx; m.g[jj] = G.FLOOR; if (room[jj] === 254) room[jj] = 255; } } }
+    L.halls.forEach(function (c) { fl(c[0], c[1], c[2], c[3]); });
     // walls: every empty tile touching a floor tile
     var walls = [];
     for (var y = 1; y < H - 1; y++) for (var x = 1; x < W - 1; x++) {
@@ -553,22 +605,22 @@
     walls.forEach(function (j) { m.g[j] = G.FLOOR; m.w[j] = 4; room[j] = 253; });
     for (i = 0; i < N; i++) { m.noBuild[i] = 1; m.noMine[i] = 1; }
     m.trRoom = room;
-    // the meeting table in the mess hall (solid); the emergency button sits on it
-    m.trTable = { x: tcx(35.5) , y: tcx(16), tiles: [] };
-    for (y = 15; y <= 17; y++) for (x = 34; x <= 37; x++) { m.obj[y * W + x] = 9; m.trTable.tiles.push(y * W + x); }
-    m.trTable.x = 36 * T; m.trTable.y = 16 * T + T / 2;
-    m.trDeco = M.TR_DECO.map(function (d) { for (var yy = d[2]; yy < d[2] + d[4]; yy++) for (var xx = d[1]; xx < d[1] + d[3]; xx++) if (d[5]) m.obj[yy * W + xx] = 9; return { k: d[0], tx: d[1], ty: d[2], w: d[3], h: d[4], solid: !!d[5], wall: d[0].charAt(0) === 'w' && d[0] !== 'window', label: d[6] || '', x: d[1] * T, y: d[2] * T }; });
+    // the meeting table (solid); the emergency button sits on it
+    var tb = L.table; m.trTable = { x: 0, y: 0, tiles: [] };
+    for (y = tb[1]; y <= tb[3]; y++) for (x = tb[0]; x <= tb[2]; x++) { m.obj[y * W + x] = 9; m.trTable.tiles.push(y * W + x); }
+    m.trTable.x = (tb[0] + tb[2] + 1) / 2 * T; m.trTable.y = (tb[1] + tb[3] + 1) / 2 * T;
+    m.trDeco = L.deco.map(function (d) { for (var yy = d[2]; yy < d[2] + d[4]; yy++) for (var xx = d[1]; xx < d[1] + d[3]; xx++) if (d[5]) m.obj[yy * W + xx] = 9; return { k: d[0], tx: d[1], ty: d[2], w: d[3], h: d[4], solid: !!d[5], wall: d[0].charAt(0) === 'w' && d[0] !== 'window', label: d[6] || '', x: d[1] * T, y: d[2] * T }; });
     // stations: stand next to them (they're against a wall, so the tile itself stays walkable)
-    m.trSt = M.TR_TASKS.map(function (t, k) { return { id: k, room: t[0], kind: t[1], name: t[2], tx: t[3], ty: t[4], x: tcx(t[3]), y: tcx(t[4]), chain: t[5] || '' }; });
+    m.trSt = L.tasks.map(function (t, k) { return { id: k, room: t[0], kind: t[1], name: t[2], tx: t[3], ty: t[4], x: tcx(t[3]), y: tcx(t[4]), chain: t[5] || '' }; });
     m.trSt.forEach(function (q) { if (!q.chain) return; var p = q.chain.split(':'), step = +p[1]; m.trSt.forEach(function (o) { if (o.chain === p[0] + ':' + (step + 1)) q.next = o.id; if (o.chain === p[0] + ':' + (step - 1)) q.prev = o.id; }); q.step = step; q.steps = m.trSt.filter(function (o) { return o.chain.split(':')[0] === p[0]; }).length; });
-    m.trFix = { lights: { x: tcx(24), y: tcx(56), tx: 24, ty: 56 }, reactor: [{ x: tcx(5), y: tcx(51), tx: 5, ty: 51 }, { x: tcx(13), y: tcx(51), tx: 13, ty: 51 }] };
-    m.trVents = []; M.TR_VENTS.forEach(function (g, gi) { g.forEach(function (v) { m.trVents.push({ id: m.trVents.length, g: gi, tx: v[0], ty: v[1], x: tcx(v[0]), y: tcx(v[1]) }); }); });
+    m.trFix = { lights: { x: tcx(L.lights[0]), y: tcx(L.lights[1]), tx: L.lights[0], ty: L.lights[1] }, reactor: L.reactor.map(function (p) { return { x: tcx(p[0]), y: tcx(p[1]), tx: p[0], ty: p[1] }; }) };
+    m.trVents = []; L.vents.forEach(function (g, gi) { g.forEach(function (v) { m.trVents.push({ id: m.trVents.length, g: gi, tx: v[0], ty: v[1], x: tcx(v[0]), y: tcx(v[1]) }); }); });
     // spawns around the table
     m.trSpawns = []; for (var a = 0; a < 16; a++) { var an = (a % 2 ? a + 8 : a) / 16 * Math.PI * 2; m.trSpawns.push({ x: m.trTable.x + Math.cos(an) * 3.5 * T, y: m.trTable.y + Math.sin(an) * 2.9 * T }); }
     m.bases = []; for (var t2 = 0; t2 < 8; t2++) { var s2 = m.trSpawns[t2]; m.bases.push({ team: t2, cx: Math.floor(s2.x / T), cy: Math.floor(s2.y / T), spawn: s2, inward: [0, 1], right: [1, 0], rect: [0, 0, 0, 0] }); }
     return m;
   };
-  M.trRoomAt = function (m, x, y) { var tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= W || ty >= H) return null; var k = m.trRoom[ty * W + tx]; return k < M.TR_ROOMS.length ? M.TR_ROOMS[k] : null; };
+  M.trRoomAt = function (m, x, y) { var tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= W || ty >= H) return null; var R = m.trRooms || M.TR_ROOMS, k = m.trRoom[ty * W + tx]; return k < R.length ? R[k] : null; };
   // ================================================================ SCROLL ROYALE MAP
   // An island with towns (houses with roofs), a farm, a quarry, a park, roads, forests and destructible stuff.
   // Destructibles: m.rgObjs [{id, i, kind}] (tile is solid via m.obj = 9). Houses: m.houses [{x0,y0,x1,y1}] (roofs drawn by the client).

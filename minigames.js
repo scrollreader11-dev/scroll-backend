@@ -31,6 +31,7 @@ function start(r) {
   const now = Date.now(), GM = MG.GAMES[r.game];
   r.state = 'play';
   r.seed = (rnd() * 1e9) | 0;
+  if (r.game === 'traitor') r.seed = (r.trCfg && r.trCfg.map) || (r.kind === 'private' ? 'ship' : rnd() < 0.5 ? 'ship' : 'station');   // which ship layout (The Ship / Orbital Station)
   r.map = MG.genMap(r.game, r.seed, r.custom);
   r.ents = new Map();
   r.teams = []; for (let t = 0; t < Math.max(8, r.members.length + 8); t++) r.teams.push({ bed: false, elim: false, up: { sharp: 0, prot: 0, forge: 0, haste: 0, heal: 0, trap: 0 } });
