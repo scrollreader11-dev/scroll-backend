@@ -265,6 +265,7 @@
       pair.appendChild(t2); right.appendChild(pair); hero.appendChild(right); blk('hero', 'Featured games', hero);
     }
     blk('quests', 'Daily quests', Hub.questsBlock ? Hub.questsBlock() : null);
+    (Hub.homeExtra || []).forEach(function (x) { blk(x.id, x.label, null, x.build); });
     var rec = Hub.recents(14); if (rec.length) blk('recent', 'Continue playing', null, function () { return row('Continue playing', rec, { href: '#/library/games' }); });
     if (orig.length) blk('originals', 'ScrollHub Originals', null, function () { return row('ScrollHub Originals', orig, { href: '#/originals', sub: 'Made by ScrollHub. Updated whenever new code ships.' }); });
     if (!Hub.locked()) {

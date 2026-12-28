@@ -167,7 +167,7 @@
   // ---------- Clips ----------
   P.clips = function (host) {
     css(); var box = h('div'), note = h('p', { class: 'hint' });
-    host.appendChild(card('Shared clips', 'The newest clips players shared. Anyone with the link can watch one; delete any that break the rules.', [note, box]));
+    host.appendChild(card('Shared clips', 'The newest clips players shared. Hidden clips keep their link but leave Best of the week and the Clips page. Delete any that break the rules.', [note, box]));
     function load() {
       post({ action: 'clips.recent' }).then(function (r) {
         Hub.clear(box); if (!r || !r.ok) return box.appendChild(empty((r && r.error) || 'Could not load clips.'));
@@ -176,8 +176,8 @@
         box.appendChild(h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px' }, r.clips.map(function (c) {
           return h('div', { class: 'hl-tile', style: 'display:flex;flex-direction:column;gap:6px' }, [
             c.thumb ? h('img', { src: c.thumb, alt: '', style: 'width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px' }) : h('div', { style: 'aspect-ratio:16/9;border-radius:10px;background:#0b1224' }),
-            h('b', { text: c.title, style: 'font-size:14px' }), h('small', { text: c.by + ' · ' + c.gameName + ' · ' + K.agoTxt(c.created) + ' · ' + c.views + ' views' }),
-            h('div', { class: 'adm-row', style: 'gap:6px' }, [h('a', { class: 'btn sm', href: c.url, target: '_blank', rel: 'noopener', text: 'Watch' }), btn('Delete', function (b) { K.busy(b, post({ action: 'clips.delete', id: c.id })).then(load); }, { danger: true })])
+            h('b', { text: c.title, style: 'font-size:14px' }), h('small', { text: c.by + ' · ' + c.gameName + ' · ' + K.agoTxt(c.created) + ' · ♥ ' + c.likes + ' · ' + c.views + ' plays' + (c.hidden ? ' · hidden from the feed' : '') }),
+            h('div', { class: 'adm-row', style: 'gap:6px;flex-wrap:wrap' }, [h('a', { class: 'btn sm', href: c.url, target: '_blank', rel: 'noopener', text: 'Watch' }), btn(c.hidden ? 'Show in feed' : 'Hide from feed', function (b) { K.busy(b, post({ action: 'clips.hide', id: c.id, hidden: !c.hidden })).then(load); }), btn('Delete', function (b) { K.busy(b, post({ action: 'clips.delete', id: c.id })).then(load); }, { danger: true })])
           ]);
         })));
       });

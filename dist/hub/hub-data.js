@@ -320,6 +320,7 @@
     return out;
   };
   Hub.unreadCount = function () { return Hub.notifs().filter(function (n) { return n.unread; }).length; };
+  Hub.notifState = function (id) { return { seen: !!LIB.seen[id], dismissed: !!LIB.dismissed[id] }; };
   Hub.markSeen = function () { Hub.notifs().forEach(function (n) { LIB.seen[n.id] = 1; }); Hub.saveLib(); Hub.emit('notifs'); };
   Hub.dismiss = function (id) { LIB.dismissed[id] = 1; Hub.saveLib(); Hub.emit('notifs'); };
 

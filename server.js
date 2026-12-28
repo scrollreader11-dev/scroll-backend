@@ -48,7 +48,18 @@ import { recoveryStatus, recoveryCheck, recoveryRun, recoveryFromFile } from './
 import { handleDbSwitch } from './dbswitch.js';
 import { kvUsage, setKvLimits } from './kvguard.js';
 import * as EMOTES from './emotes.js';
-import { handleClips, recentClips, deleteClip as deleteClipFile, clipStats } from './clips.js';
+import { handleClips, recentClips, deleteClip as deleteClipFile, clipStats, setHidden as setClipHidden, setWeeklyHook, weeklyTick } from './clips.js';
+// Clip of the week: when a week ends, the top 3 clips' owners are paid and told (push to their phone if they turned it on).
+setWeeklyHook((rec) => {
+  const PL = ['1st', '2nd', '3rd'];
+  rec.places.forEach((p, k) => {
+    try { grantCoins(p.uid, p.prize); } catch (e) {}
+    try { push.send(p.uid, 'clips', { title: k === 0 ? 'Your clip won Clip of the Week!' : 'Your clip placed ' + PL[k] + ' this week', body: '“' + p.title + '” earned ' + p.prize.toLocaleString('en-US') + ' Scrolls.', url: '/hub/#/clips', tag: 'clipweek' }); } catch (e) {}
+  });
+  staffAlert({ channel: 'reports', text: '🎬 Clip of the Week: “' + rec.places[0].title + '” by ' + rec.places[0].by + ' (' + rec.places[0].likes + ' likes, ' + rec.places[0].views + ' plays). Top 3 paid.' });
+});
+setInterval(() => { try { weeklyTick(Date.now()); } catch (e) {} }, 60000).unref();
+setTimeout(() => { try { weeklyTick(Date.now()); } catch (e) {} }, 5000).unref();
 import { initBoss, startBoss, stopBoss, hitBoss, bossState } from './siteboss.js';
 import { track as healthTrack, noteError as healthError, initHealth, report as siteHealthReport, onBad as healthOnBad, saveHealthNow } from './sitehealth.js';
 import { startEvent as c2StartEvent, stopEvents as c2StopEvents, eventKinds as c2EventKinds, activeEvents as c2ActiveEvents } from './casino2events.js';
@@ -1225,6 +1236,7 @@ async function handleStaff(req, res, inj) {
     const [j] = L.splice(i, 1); try { await saveState(); } catch (e) {} audit(who, 'sched.cancel', j.label, ''); return sendJson(res, 200, { ok: true, job: j });
   }
   if (action === 'clips.recent') return sendJson(res, 200, Object.assign({ ok: true, clips: recentClips(80) }, clipStats()));
+  if (action === 'clips.hide') { const r = setClipHidden(String(body.id || ''), !!body.hidden); if (r.ok) audit(who, body.hidden ? 'clip.hide' : 'clip.show', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'clips.delete') { const r = deleteClipFile(String(body.id || ''), who, true); if (r.ok) audit(who, 'clip.delete', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'emotes.pending') return sendJson(res, 200, { ok: true, list: EMOTES.pendingEmotes() });
   if (action === 'emotes.review') { const r = EMOTES.reviewEmote(String(body.id || ''), !!body.ok, body.note); if (r.ok) audit(who, body.ok ? 'emote.ok' : 'emote.no', r.emote.name, r.emote.by); return sendJson(res, r.ok ? 200 : 400, r); }
@@ -3212,7 +3224,7 @@ const httpServer = createServer(async (req, res) => {
   }
   // ---- clips: upload, share page, video files ----
   if (url.startsWith('/clip/') || url.startsWith('/clips/') || url.startsWith('/api/clips')) {
-    const needUser = url.startsWith('/api/clips'), a = needUser ? await resolveSession(req).catch(() => null) : null;
+    const needUser = url.startsWith('/api/clips') || url.startsWith('/clip/'), a = needUser ? await resolveSession(req).catch(() => null) : null;
     const proto = String(req.headers['x-forwarded-proto'] || (req.socket && req.socket.encrypted ? 'https' : 'http')).split(',')[0], origin = proto + '://' + String(req.headers.host || '');
     if (await handleClips(url + (parsed.search || ''), req, res, a, !!(a && a.role), origin)) return;
   }
