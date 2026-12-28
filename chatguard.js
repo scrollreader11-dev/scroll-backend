@@ -4,7 +4,8 @@
    players unless it passes. Refusals go back to the sender only, with a plain reason. */
 
 const MAX_LEN = 100;
-const RECENT_MAX = 300;
+const RECENT_MAX = 1500;   // also what chat reports show around a reported line
+let midN = Math.floor(Date.now() / 1000) % 100000;
 export const recent = [];                 // newest last, for the admin "Game chat" page
 
 let ext = null;                           // server.js: (ctx, text) => reason string, or '' when fine
@@ -126,7 +127,18 @@ export function chatSay(ctx, raw, now) {
   let why = ''; try { why = ext ? ext(ctx, text) || '' : ''; } catch (e) {}
   if (why) return { err: why };
   st.tok -= 1; st.last = text; st.lastAt = now;
-  recent.push({ at: now, scope: ctx.scope, cid: String(ctx.cid || ''), nick: String(ctx.nick || ''), text });
+  const mid = (++midN).toString(36) + Math.random().toString(36).slice(2, 5);
+  recent.push({ at: now, scope: ctx.scope, place: String(ctx.place || ''), cid: String(ctx.cid || ''), nick: String(ctx.nick || ''), text, mid });
   if (recent.length > RECENT_MAX) recent.splice(0, recent.length - RECENT_MAX);
-  return { ok: true, text };
+  return { ok: true, text, mid };
+}
+
+// Chat reports: the reported line and what was said around it in the same place.
+export function findLine(mid) { mid = String(mid || ''); for (let i = recent.length - 1; i >= 0; i--) if (recent[i].mid === mid) return recent[i]; return null; }
+export function lineContext(line, before, after) {
+  const i = recent.indexOf(line); if (i < 0) return [line];
+  const same = (x) => x.scope === line.scope && x.place === line.place;
+  const out = []; for (let k = i - 1; k >= 0 && out.length < (before || 8); k--) if (same(recent[k])) out.unshift(recent[k]);
+  out.push(line); let n = 0; for (let k = i + 1; k < recent.length && n < (after || 4); k++) if (same(recent[k])) { out.push(recent[k]); n++; }
+  return out;
 }

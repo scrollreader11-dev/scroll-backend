@@ -9,6 +9,12 @@
 //  * raids: the same message from several people at once
 // What happens: the message is dropped with a short note. Repeating it earns a strike, and strikes
 // give a chat mute that grows (1 min, 5 min, 15 min, 1 hour). Staff are never limited.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+// Active mutes survive a restart (updates restart the server).
+const MFILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.data', 'chatmutes.json');
+function saveMutes() { try { const now = Date.now(), o = {}; for (const [k, p] of people) if (p.mutedUntil > now) o[k] = { u: p.mutedUntil, n: p.nick, w: p.why || '' }; fs.mkdirSync(path.dirname(MFILE), { recursive: true }); fs.writeFileSync(MFILE, JSON.stringify(o)); } catch (e) {} }
 let S = { enabled: true, level: 'normal', slowAll: 0 };   // level: relaxed | normal | strict; slowAll: seconds between messages for everyone
 const LV = {
   relaxed: { burst: 7, burstMs: 8000, perMin: 25, repeats: 3 },
@@ -18,6 +24,7 @@ const LV = {
 const MUTES = [60, 300, 900, 3600];   // seconds, by strike number
 const people = new Map();             // key -> { times, said, strikes, mutedUntil, nick, last }
 const raid = new Map();               // normalized text -> { keys: Set, at }
+try { const o = JSON.parse(fs.readFileSync(MFILE, 'utf8')); const now = Date.now(); for (const k in o) if (o[k].u > now) people.set(k, { key: k, times: [], said: [], strikes: [], mutedUntil: o[k].u, nick: o[k].n, why: o[k].w, last: now, soft: 0 }); } catch (e) {}
 let onChange = null;
 export function antiSpamInit(o) { if (o && o.settings) S = { ...S, ...o.settings }; onChange = o && o.save; setInterval(sweep, 60000).unref(); }
 function sweep() { const now = Date.now(); for (const [k, p] of people) if (now - p.last > 2 * 3600000 && p.mutedUntil < now) people.delete(k); for (const [t, r] of raid) if (now - r.at > 60000) raid.delete(t); }
@@ -33,7 +40,7 @@ function strike(p, now, why) {
   // The first strike is only a warning; mutes start at the second.
   if (p.strikes.length === 1) { p.times = []; return { err: 'Slow down. If you keep spamming you\'ll be muted.' }; }
   const secs = MUTES[Math.min(MUTES.length - 1, p.strikes.length - 2)];
-  p.mutedUntil = now + secs * 1000; p.why = why;
+  p.mutedUntil = now + secs * 1000; p.why = why; saveMutes();
   try { onChange && onChange({ type: 'mute', nick: p.nick, key: p.key, secs, why }); } catch (e) {}
   return { err: 'Muted for spam (' + why + ') for ' + (secs >= 60 ? Math.round(secs / 60) + ' min' : secs + ' s') + '.', muted: p.mutedUntil };
 }
@@ -46,7 +53,7 @@ export function spamCheck(key, nick, text, opts) {
   let p = people.get(key);
   if (!p) { p = { key, times: [], said: [], strikes: [], mutedUntil: 0, nick, last: now, soft: 0 }; people.set(key, p); }
   p.nick = nick || p.nick; p.last = now;
-  if (p.mutedUntil > now) return { err: 'You are muted for spam for ' + left(p.mutedUntil - now) + '.', muted: p.mutedUntil };
+  if (p.mutedUntil > now) return { err: 'You can’t chat for ' + left(p.mutedUntil - now) + (p.why ? ' (' + (/^staff: /.test(p.why) ? 'muted by staff for ' + p.why.slice(7) : p.why) + ')' : '') + '.', muted: p.mutedUntil };
   // Slow mode for everyone (set by staff)
   if (S.slowAll > 0 && p.times.length && now - p.times[p.times.length - 1] < S.slowAll * 1000) return { err: 'Slow mode: one message every ' + S.slowAll + ' s.' };
   const raw = String(text), n = norm(raw);
@@ -81,6 +88,13 @@ export function spamCheck(key, nick, text, opts) {
   if (p.soft > 0 && Math.random() < 0.2) p.soft--;
   return null;
 }
+// Mute someone in every chat (chat reports and staff use this). secs = 0 lifts it.
+export function spamMute(key, secs, why, nick) {
+  if (!key) return; const now = Date.now(); let p = people.get(key);
+  if (!p) { p = { key, times: [], said: [], strikes: [], mutedUntil: 0, nick: nick || key, last: now, soft: 0 }; people.set(key, p); }
+  p.mutedUntil = secs > 0 ? Math.max(p.mutedUntil, now + secs * 1000) : 0; p.why = why; p.last = now; if (nick) p.nick = nick; saveMutes();
+  try { onChange && onChange({ type: secs > 0 ? 'mute' : 'unmute', nick: p.nick, key, secs, why }); } catch (e) {}
+}
 export function spamMutedUntil(key) { const p = people.get(key); return p && p.mutedUntil > Date.now() ? p.mutedUntil : 0; }
 // Staff panel
 export function spamAdmin(action, body) {
@@ -94,7 +108,7 @@ export function spamAdmin(action, body) {
     try { onChange && onChange({ type: 'settings', settings: S }); } catch (e) {}
     return { ok: true, settings: S };
   }
-  if (action === 'spam.unmute') { const p = people.get(String(body.key || '')); if (p) { p.mutedUntil = 0; p.strikes = []; p.soft = 0; } return { ok: true }; }
-  if (action === 'spam.unmuteall') { for (const p of people.values()) { p.mutedUntil = 0; p.strikes = []; } return { ok: true }; }
+  if (action === 'spam.unmute') { const p = people.get(String(body.key || '')); if (p) { p.mutedUntil = 0; p.strikes = []; p.soft = 0; } saveMutes(); return { ok: true }; }
+  if (action === 'spam.unmuteall') { for (const p of people.values()) { p.mutedUntil = 0; p.strikes = []; } saveMutes(); return { ok: true }; }
   return { error: 'bad', message: 'Unknown action.' };
 }

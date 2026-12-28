@@ -1,0 +1,80 @@
+/* Owner panel: Chat reports. Players report one chat message; each report shows the message with the chat
+   around it, who reported it and why, and one-click actions (mute 15 min / 1 hour / 1 day, delete for
+   Discord, dismiss). Server: chatreports.js (actions chatrep.list, chatrep.act). */
+(function () {
+  'use strict';
+  var Hub = window.Hub; if (!Hub || !Hub.adminKit) return;
+  var K = Hub.adminKit, P = K.PANES, h = Hub.h, card = K.card, btn = K.btn, post = K.post, empty = K.empty, loading = K.loading;
+  function addTab(t, after) { if (K.TABS.some(function (x) { return x[0] === t[0]; })) return; var i = K.TABS.findIndex(function (x) { return x[0] === after; }); if (i < 0) K.TABS.push(t); else K.TABS.splice(i + 1, 0, t); }
+  addTab(['chatreports', 'Chat reports', 'flag', 0, 'Review', 'reports chat messages flagged bullying mean spam mute report queue'], 'subs');
+  function css() {
+    if (document.getElementById('crCss')) return;
+    var s = document.createElement('style'); s.id = 'crCss';
+    s.textContent = [
+      '.cr{border:1px solid var(--stroke);background:var(--surface2);border-radius:16px;padding:14px 16px;margin-bottom:12px}',
+      '.cr-h{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}.cr-h b{font-size:16px}.cr-h small{color:var(--text3)}',
+      '.cr-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;background:var(--surface3);color:var(--text)}',
+      '.cr-pill.bad{background:color-mix(in srgb,var(--bad) 22%,transparent);color:#fecaca}.cr-pill.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:#fde68a}.cr-pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:#bbf7d0}',
+      '.cr-log{border-radius:12px;background:rgba(3,6,13,.45);padding:8px 10px;font-size:13.5px;line-height:1.45;max-height:300px;overflow-y:auto}',
+      '.cr-l{padding:3px 6px;border-radius:7px;display:flex;gap:8px}.cr-l time{color:var(--text3);font-variant-numeric:tabular-nums;flex:none;font-size:12px;padding-top:1px}.cr-l b{color:var(--text2);flex:none}.cr-l span{word-break:break-word;min-width:0}',
+      '.cr-l.hit{background:color-mix(in srgb,var(--bad) 22%,transparent);box-shadow:inset 3px 0 0 var(--bad)}.cr-l.hit b{color:#fff}.cr-l.same b{color:#fca5a5}',
+      '.cr-who{margin:10px 0 0;font-size:13px;color:var(--text2)}', '.cr-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}',
+      '.cr-done{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--stroke);font-size:13px}.cr-done b{flex:none}.cr-done span{color:var(--text2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cr-done small{color:var(--text3);margin-left:auto;flex:none}',
+    ].join('');
+    document.head.appendChild(s);
+  }
+  function hm(t) { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  function ago(t) { return K.agoTxt ? K.agoTxt(t) : hm(t); }
+  function left(ms) { var m = Math.ceil(ms / 60000); return m >= 120 ? Math.round(m / 60) + ' h' : m + ' min'; }
+
+  P.chatreports = function (host) {
+    css();
+    var openBox = h('div'), doneBox = h('div'), note = h('p', { class: 'hint', style: 'margin:0 0 12px' });
+    host.appendChild(card('Chat reports', 'Players report one chat message at a time. You see it with what was said around it. When 3 different players report the same person within 15 minutes, that person is muted in every chat for 15 minutes on their own until you decide.', [note, openBox]));
+    host.appendChild(card('Recently handled', '', doneBox));
+    function load() {
+      post({ action: 'chatrep.list' }).then(function (r) {
+        Hub.clear(openBox); Hub.clear(doneBox);
+        if (!r || !r.ok) { openBox.appendChild(empty((r && r.error) || 'Reports could not load.')); return; }
+        note.textContent = r.open.length ? r.open.length + (r.open.length === 1 ? ' report waits' : ' reports wait') + ' for a decision. The most reported are first.' : '';
+        if (!r.open.length) openBox.appendChild(empty('No open chat reports. Nice and quiet.'));
+        r.open.forEach(function (x) { openBox.appendChild(item(x)); });
+        if (!r.done.length) doneBox.appendChild(empty('Nothing handled yet.'));
+        r.done.forEach(function (x) { doneBox.appendChild(h('div', { class: 'cr-done' }, [h('b', { text: x.target.name }), h('span', { text: '“' + x.text + '”' }), h('small', { text: (x.did || x.status) + (x.doneBy ? ' by ' + x.doneBy : '') + ' · ' + ago(x.doneAt || x.created) })])); });
+      });
+    }
+    function item(x) {
+      var reasons = {}; x.reporters.forEach(function (p) { reasons[p.reason] = (reasons[p.reason] || 0) + 1; });
+      var pills = [h('span', { class: 'cr-pill', text: x.where })];
+      Object.keys(reasons).forEach(function (k) { pills.push(h('span', { class: 'cr-pill warn', text: ({ mean: 'Mean or bullying', words: 'Bad words', spam: 'Spam', personal: 'Personal info', other: 'Something else' })[k] + (reasons[k] > 1 ? ' ×' + reasons[k] : '') })); });
+      if (x.reporters.length > 1) pills.push(h('span', { class: 'cr-pill bad', text: x.reporters.length + ' reports' }));
+      if (x.auto) pills.push(h('span', { class: 'cr-pill bad', text: 'Auto-muted 15 min' }));
+      var muted = x.mutedUntil && x.mutedUntil > Date.now();
+      if (muted) pills.push(h('span', { class: 'cr-pill ok', text: 'Muted for ' + left(x.mutedUntil - Date.now()) + ' more' }));
+      if (x.priors) pills.push(h('span', { class: 'cr-pill', text: x.priors + ' earlier action' + (x.priors === 1 ? '' : 's') }));
+      if (x.ownerOnly) pills.push(h('span', { class: 'cr-pill', text: 'Private message · owners only' }));
+      var log = h('div', { class: 'cr-log', role: 'log', 'aria-label': 'Chat around the reported message' });
+      var hitEl = null;
+      (x.context && x.context.length ? x.context : [{ nick: x.target.name, text: x.text, at: x.at, cid: x.target.key }]).forEach(function (l) {
+        var hit = l.at === x.at && l.text === x.text && l.nick === x.target.name, same = !hit && l.cid && l.cid === x.target.key;
+        var row = h('div', { class: 'cr-l' + (hit ? ' hit' : same ? ' same' : '') }, [h('time', { text: hm(l.at) }), h('b', { text: l.nick }), h('span', { text: l.text })]);
+        if (hit) hitEl = row; log.appendChild(row);
+      });
+      var acts = h('div', { class: 'cr-acts' });
+      function act(label, a, o) { acts.appendChild(btn(label, function (b) { K.busy(b, post({ action: 'chatrep.act', id: x.id, act: a })).then(function (r) { if (r && r.ok) { Hub.toast(r.did + ': ' + x.target.name); load(); } else Hub.toast((r && r.message) || 'That didn’t work.', { bad: true }); }); }, o || {})); }
+      act('Mute 15 min', 'mute15', { primary: true }); act('Mute 1 hour', 'mute60'); act('Mute 1 day', 'mute1d', { danger: true });
+      if (x.scope === 'discord') act('Delete message', 'delete', { danger: true });
+      if (muted) act('Unmute', 'unmute');
+      act('Dismiss', 'dismiss');
+      var el = h('div', { class: 'cr' }, [
+        h('div', { class: 'cr-h' }, [h('b', { text: x.target.name }), h('small', { text: 'said this ' + ago(x.at) }), h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, pills)]),
+        log,
+        h('p', { class: 'cr-who', text: 'Reported by ' + x.reporters.map(function (p) { return p.name; }).join(', ') }),
+        acts
+      ]);
+      setTimeout(function () { if (hitEl) log.scrollTop = hitEl.offsetTop - log.clientHeight / 2; }, 30);
+      return el;
+    }
+    load();
+  };
+})();

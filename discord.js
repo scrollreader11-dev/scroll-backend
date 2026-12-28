@@ -284,6 +284,13 @@ export function monSearch(q, owner, limit) {
   }
   out.sort((x, y) => y.ts - x.ts); return { ok: true, messages: out.slice(0, Math.min(200, limit || 80)) };
 }
+// Chat reports: one message and the messages around it.
+export function msgContext(cid, mid) {
+  const arr = dc.messages[cid]; if (!arr) return null;
+  const i = arr.findIndex((x) => x.id === mid); if (i < 0) return null;
+  const pick = (m) => ({ nick: m.name, text: m.content || (m.attachments && m.attachments.length ? '[attachment]' : ''), at: m.ts, cid: m.uid });
+  return { msg: pick(arr[i]), context: arr.slice(Math.max(0, i - 8), i + 5).map(pick), where: 'Discord ' + monChannelLabel(cid), dm: cid.startsWith('dm:') };
+}
 export function monDelete(cid, mid, owner) {
   if (cid.startsWith('dm:') && !owner) return { error: 'owner only' };
   const arr = dc.messages[cid]; if (!arr) return { error: 'no-message' };

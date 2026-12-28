@@ -1417,14 +1417,14 @@ function onMsg(c, m, now) {
     return;
   }
   if (t === 'say') {   // typed chat: same filter as the casino. Everyone in the same place hears it.
-    const rr = chatSay({ scope: 'games', cid: c.cid, nick: c.nick, ip: c.ip, st: c.cst, staff: !!c.staff }, m.text, now);
+    const rr = chatSay({ scope: 'games', place: c.room ? 'room:' + c.room.id : c.space ? 'hub' : 'solo', cid: c.cid, nick: c.nick, ip: c.ip, st: c.cst, staff: !!c.staff }, m.text, now);
     if (!rr.ok) { if (rr.err) send(c, { t: 'sayerr', msg: rr.err }); return; }
     const r0 = c.room;
-    if (r0 && r0.state === 'play' && r0.game === 'traitor' && c.ent && c.ent.conn === c && MINI.trSay(r0, c.ent, rr.text, c.nick)) return;
-    if (r0 && r0.state === 'play') { const e0 = c.ent; if (e0 && e0.conn === c) r0.ev(['say', e0.id, rr.text, c.nick]); else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true }); }
-    else if (r0 && r0.state === 'lobby') { for (const mb of r0.members) if (mb.conn) send(mb.conn, { t: 'say', nick: c.nick, text: rr.text }); }
-    else if (c.space) c.space.events.push(['say', c.pid, rr.text, c.nick]);
-    else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true });
+    if (r0 && r0.state === 'play' && r0.game === 'traitor' && c.ent && c.ent.conn === c && MINI.trSay(r0, c.ent, rr.text, c.nick, rr.mid)) return;
+    if (r0 && r0.state === 'play') { const e0 = c.ent; if (e0 && e0.conn === c) r0.ev(['say', e0.id, rr.text, c.nick, rr.mid]); else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true, mid: rr.mid }); }
+    else if (r0 && r0.state === 'lobby') { for (const mb of r0.members) if (mb.conn) send(mb.conn, { t: 'say', nick: c.nick, text: rr.text, mid: rr.mid, self: mb.conn === c }); }
+    else if (c.space) c.space.events.push(['say', c.pid, rr.text, c.nick, rr.mid]);
+    else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true, mid: rr.mid });
     return;
   }
   if (t === 'look') { c.look = worldLook(c.cid); if (c.space && !c.spectator) c.space.events.push(['pj', c.pid, c.nick, c.look, Math.round(c.sx), Math.round(c.sy), spaceTeam(c)]); send(c, { t: 'mylook', look: c.look }); return; }

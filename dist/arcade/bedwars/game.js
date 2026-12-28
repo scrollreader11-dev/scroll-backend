@@ -114,7 +114,7 @@
     if (t === 'vote') { onVote(m); return; }
     if (t === 'season') { applySeason(m.v); var se2 = B.SEASONS[S.season]; if (S.screen === 'hub') toast(se2 ? 'Happy ' + se2.name + '! The hub is decorated.' : 'Holiday decorations are off.', 2600); return; }
     if (t === 'school') { var gWas = S.gamble; S.gamble = !!m.gamble; var qWas = S.squiz; S.squiz = m.quiz !== false; if (S.school === !!m.on && gWas === S.gamble && qWas !== S.squiz) { if (S.screen === 'game' && !S.squiz) closeQuiz(true); quizHud(); if (S.owner) { try { renderAdmin(); } catch (e2) {} } return; } if (S.school === !!m.on && gWas !== S.gamble) { if (S.screen === 'hub' && S.school) toast(S.gamble ? 'The casino is OPEN! Walk through the casino portal to gamble & play.' : 'The casino is closed again.', 3200); return; } S.school = !!m.on; document.body.classList.toggle('school', S.school); quizHud(); if (S.screen === 'hub') toast(S.school ? 'School Mode is ON — portals are locked, your teacher picks the games!' : 'School Mode is off — portals are open!', 3000); return; }
-    if (t === 'say') { chatAdd(m.nick, m.text); return; }
+    if (t === 'say') { chatAdd(m.nick, m.text, '', m.mid, m.self); return; }
     if (t === 'emo1') { onEvent(['emo', m.id, m.r]); return; }
     if (t === 'lobbyemo') { chatAdd(m.nick, String(m.r || '').slice(0, 2) === 'u:' ? String(m.r).slice(2) : '(emote)'); return; }
     if (t === 'sayerr') { chatAdd('', m.msg, 'err'); toast(m.msg, 2200); return; }
@@ -805,7 +805,7 @@
     if (k === 'tl') { var tl = B.TIMELINE[ev[1]]; S.tl = ev[1] + 1; if (tl.ev === 'dia2') S.tier.dia = 1; if (tl.ev === 'em2') S.tier.em = 1; if (tl.ev === 'dia3') S.tier.dia = 2; if (tl.ev === 'em3') S.tier.em = 2; if (tl.ev !== 'beds' && tl.ev !== 'end') { banner(tl.ev.indexOf('dia') === 0 ? 'DIAMOND ' + (tl.ev === 'dia2' ? 'II' : 'III') : 'EMERALD ' + (tl.ev === 'em2' ? 'II' : 'III'), tl.text, tl.ev.indexOf('dia') === 0 ? '#5ff0e6' : '#2bd576'); SC.sfx('level'); } return; }
     if (k === 'elim') { feed('<b style="color:' + teamCol(ev[1]) + '">' + tname(ev[1]) + ' team</b> has been <b style="color:#ff5c6c">ELIMINATED</b>', true); if (ev[1] !== S.team) toastBig(tname(ev[1]).toUpperCase() + ' TEAM ELIMINATED', teamCol(ev[1])); return; }
     if (k === 'emo') { e = S.ents.get(ev[1]); if (e) { e.emote = { ref: ev[2], t: now() }; if (e.id === S.myId || e.team === S.team) SC.sfx('pop'); } return; }
-    if (k === 'say') { e = S.ents.get(ev[1]); chatAdd(ev[3] || (e && e.nick) || 'Player', ev[2]); if (e) { e.bubble = { text: ev[2], t: now(), life: Math.min(10000, 4000 + ev[2].length * 70) }; if (e.team === S.team || e.id === S.myId) SC.sfx('pop'); } return; }
+    if (k === 'say') { e = S.ents.get(ev[1]); chatAdd(ev[3] || (e && e.nick) || 'Player', ev[2], '', ev[4], !!(e && e.id === S.myId)); if (e) { e.bubble = { text: ev[2], t: now(), life: Math.min(10000, 4000 + ev[2].length * 70) }; if (e.team === S.team || e.id === S.myId) SC.sfx('pop'); } return; }
     if (k === 'qc') { e = S.ents.get(ev[1]); if (e) { e.bubble = { text: S.qc[ev[2]] || '', t: now() }; if (e.team === S.team || e.id === S.myId) SC.sfx('pop'); } return; }
     if (mgEvent(k, ev)) return;
     if (k === 'dc') { e = S.ents.get(ev[1]); if (e) { e.dc = !!ev[2]; if (ev[2] && e.id !== S.myId) feed(nameHtml(e) + ' disconnected — a bot took over'); } return; }
@@ -2078,11 +2078,11 @@
   // ------------------------------------------------------------------ typed chat (hub, room lobby and matches)
   var chatEl = $('bwchat'), chatLog = $('bwlog'), chatIn = $('bwin'), chatLines = [], chatHidden = false;
   try { chatHidden = localStorage.getItem('bw_chat_hidden') === '1'; } catch (e) {}
-  function chatAdd(nick, text, kind) {
+  function chatAdd(nick, text, kind, mid, self) {
     if (chatHidden && kind !== 'err') return;
     var row = document.createElement('div'); row.className = 'cl' + (kind ? ' ' + kind : ''); row.dataset.at = Date.now();
     if (nick) { var b = document.createElement('b'); b.textContent = nick + ' '; row.appendChild(b); }
-    row.appendChild(document.createTextNode(text)); chatLog.appendChild(row); chatLines.push(row);
+    row.appendChild(document.createTextNode(text)); if (mid && window.SHReport) SHReport.attach(row, { scope: 'games', mid: mid, nick: nick, text: text, self: self }); chatLog.appendChild(row); chatLines.push(row);
     while (chatLines.length > 60) { var o = chatLines.shift(); if (o.parentNode) o.parentNode.removeChild(o); }
     chatLog.scrollTop = chatLog.scrollHeight; chatFade();
   }

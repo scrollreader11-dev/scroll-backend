@@ -608,7 +608,7 @@ export function handleWatchUpgrade(req, socket, head) {
         if (d.t === 'leave') { leave(ws); return send({ t: 'left' }); }
         if (!p) return;
         if (d.t === 'chat') {
-          const r = chatSay({ scope: 'watch', cid: ws.uid, nick: ws.uname, st: ws.chatSt }, d.text);
+          const r = chatSay({ scope: 'watch', place: 'watch', cid: ws.uid, nick: ws.uname, st: ws.chatSt }, d.text);
           if (!r.ok) { if (r.err) send({ t: 'err', message: r.err }); return; }
           const m = { id: rid(8), uid: ws.uid, name: ws.uname, text: r.text, at: Date.now() }; p.chat.push(m); if (p.chat.length > 60) p.chat.shift(); cast(p, { t: 'chat', msg: m }); return;
         }

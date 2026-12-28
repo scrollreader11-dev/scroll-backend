@@ -46,9 +46,10 @@
     if (C2.net && C2.net.online) { C2.net.sendChat(text); return; }
     w.me.say = text; w.me.sayT = w.t + 5; U.chat(w.me.nick || 'You', text, '#9ee7ff');
   };
-  U.chat = function (nick, text, col, sys) {
+  U.chat = function (nick, text, col, sys, mid, self) {
     if (!chatLog) return;
     var row = el('div', 'msg' + (sys ? ' sys' : ''), '<b style="color:' + (col || '#fff') + '">' + U.esc(nick) + '</b> ' + U.esc(text), chatLog);
+    if (mid && window.SHReport) SHReport.attach(row, { scope: 'casino', mid: mid, nick: nick, text: text, self: self });
     while (chatLog.children.length > 40) chatLog.firstChild.remove();
     chatLog.scrollTop = chatLog.scrollHeight; row.dataset.t = Date.now();
   };

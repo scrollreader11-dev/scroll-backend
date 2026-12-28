@@ -36,7 +36,8 @@ import { oldProfileInfo, combineProfiles } from './casino.js';
 setOldAccountHook({ info: oldProfileInfo, combine: combineProfiles });
 import { tableState, tableControl } from './casinotables.js';
 import { initAntiCheat, acAdmin } from './anticheat.js';
-import { antiSpamInit, spamAdmin } from './antispam.js';
+import { antiSpamInit, spamAdmin, spamMute, spamMutedUntil } from './antispam.js';
+import { reportMessage, reportList, reportAct, setReportHooks, openCount as chatReportCount } from './chatreports.js';
 import { evasionAdmin, setEvasionAlert } from './auth.js';
 import { setCustomWords, getCustomWords, explain as wordExplain } from './chatguard.js';
 import { setChatCheck, setIpFn, recent as chatRecent, setFlagHook, badName } from './chatguard.js';
@@ -66,7 +67,7 @@ import { startEvent as c2StartEvent, stopEvents as c2StopEvents, eventKinds as c
 import { dumpGz, parseBackup, restoreAll, gitBackupNow, gitList, gitFetch, backupState } from './backup.js';
 import { handleAuth, resolveSession, accountByName, roleForName, setRole, revokeSessions, staffResetCode, searchNames, listStaff, isOwnerName, allAccounts, setAccountBan, accountBan, permBan, liftDeviceBans, setBanAppealFn } from './auth.js';
 import { initVideos, handleVideos, serveVideoFile, handleWatchUpgrade } from './videos.js';
-import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, modHQAdd, modHQRemove, modHQPost, dcUnmute } from './discord.js';
+import { initDiscord, handleDiscord, serveDiscordFile, handleDiscordUpgrade, iceServers, discordGuildList, discordSetDefault, dcAdminOp, dcAdminState, monChannels, monMessages, monRecent, monSearch, monDelete, msgContext, modHQAdd, modHQRemove, modHQPost, dcUnmute } from './discord.js';
 await initCasino();
 import { initReveal, revealLive, revealOpen, revealPublic, revealAdmin, initCountdown, countdownPublic, countdownAdmin, revealClaim } from './casinoreveal.js';
 import { worldLook, setRevealClaim } from './casino.js';
@@ -442,6 +443,17 @@ function cleanNick(nick) {
 setIpFn(clientIp);
 setFlagHook((rec) => { try { siteops.flag(rec); } catch (e) {} });
 setBanAppealFn((username, ban) => { try { return siteops.appealForUser(username, ban); } catch (e) { return null; } });
+setReportHooks({
+  discordFind: (cid, mid) => msgContext(cid, mid),
+  discordDelete: (cid, mid, owner) => monDelete(cid, mid, owner),
+  mute: (key, secs, why, nick) => spamMute(key, secs, why, nick),
+  mutedUntil: (key) => spamMutedUntil(key),
+  alert: (rep, reporter, reason) => {
+    const n = rep.reporters.length;
+    staffAlert({ channel: 'reports', push: n === 1 || !!rep.auto, title: rep.auto ? 'Player auto-muted' : 'Chat report', body: reporter.name + ' reported ' + rep.target.name + ' in ' + rep.where, url: '/hub/#/admin/chatreports',
+      text: (rep.auto ? '🔇 ' + rep.target.name + ' was muted for 15 minutes after reports from several players. ' : '🚩 ') + reporter.name + ' reported ' + rep.target.name + ' in ' + rep.where + ': “' + String(rep.text).slice(0, 200) + '”' + (n > 1 ? ' (' + n + ' reports)' : '') });
+  }
+});
 setChatCheck((ctx, text) => {
   const gc = admin.settings.gameChat || {};
   if (gc[ctx.scope] === false) return 'Chat is turned off right now.';
@@ -1236,6 +1248,8 @@ async function handleStaff(req, res, inj) {
     const [j] = L.splice(i, 1); try { await saveState(); } catch (e) {} audit(who, 'sched.cancel', j.label, ''); return sendJson(res, 200, { ok: true, job: j });
   }
   if (action === 'clips.recent') return sendJson(res, 200, Object.assign({ ok: true, clips: recentClips(80) }, clipStats()));
+  if (action === 'chatrep.list') return sendJson(res, 200, reportList(owner));
+  if (action === 'chatrep.act') { const r = reportAct(String(body.id || ''), String(body.act || ''), who.username, owner); if (r.ok) audit(who, 'chatrep.' + body.act, r.report.target.name, r.report.text.slice(0, 120)); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'clips.hide') { const r = setClipHidden(String(body.id || ''), !!body.hidden); if (r.ok) audit(who, body.hidden ? 'clip.hide' : 'clip.show', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'clips.delete') { const r = deleteClipFile(String(body.id || ''), who, true); if (r.ok) audit(who, 'clip.delete', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'emotes.pending') return sendJson(res, 200, { ok: true, list: EMOTES.pendingEmotes() });
@@ -3221,6 +3235,14 @@ const httpServer = createServer(async (req, res) => {
     sprites.forEach((x) => add(x.by, x.likes)); maps.forEach((x) => add(x.by, x.likes));
     const makers = Object.values(mk).sort((a, b) => b.items - a.items || b.likes - a.likes).slice(0, 25);
     return sendJson(res, 200, { ok: true, sprites: sprites.slice(0, 200), maps: maps.slice(0, 100), makers, me: !!who });
+  }
+  // ---- chat reports: a player reports one chat message ----
+  if (url === '/api/chat/report' && req.method === 'POST') {
+    const a = await resolveSession(req).catch(() => null), body = await readBody(req);
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    const reporter = a ? { id: a.id, name: a.username, key: String(a.id) } : { id: '', name: 'Guest', key: 'ip:' + ip };
+    if (!a && body.scope === 'discord') return sendJson(res, 401, { error: 'login', message: 'Sign in to report.' });
+    const r = reportMessage(reporter, body); return sendJson(res, r.ok ? 200 : 400, r);
   }
   // ---- clips: upload, share page, video files ----
   if (url.startsWith('/clip/') || url.startsWith('/clips/') || url.startsWith('/api/clips')) {

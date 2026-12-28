@@ -121,9 +121,9 @@ export function handleWorld2Upgrade(req, socket, head) {
       if (m.t === 'ping') { send(ws, { t: 'pong', now, n: players.size }); return; }
       if (m.t.startsWith('ev') && eventMsg(me, m, now)) return;
       if (m.t === 'say') {
-        const r = chatSay({ scope: 'casino', cid, nick: me.nick, ip: me.ip, st: me.cst, staff: !!me.role }, m.text, now);
+        const r = chatSay({ scope: 'casino', place: 'casino2', cid, nick: me.nick, ip: me.ip, st: me.cst, staff: !!me.role }, m.text, now);
         if (r.err !== undefined && !r.ok) { if (r.err) send(ws, { t: 'sayerr', msg: r.err }); return; }
-        broadcast({ t: 'say', id: me.id, nick: me.nick, text: r.text });
+        broadcast({ t: 'say', id: me.id, nick: me.nick, text: r.text, mid: r.mid });
         return;
       }
       if (m.t === 'emote') {
