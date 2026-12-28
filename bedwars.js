@@ -838,6 +838,7 @@ function endMatch(r, winner) {
     const amount = (r.game !== 'bw' ? MINI.reward(r, e, win) : 15 + (win ? 100 : 0) + e.stats.kills * 3 + e.stats.finals * 8 + e.stats.beds * 25) * mult * GMS.rewardMult();
     let rew = null; try { rew = bwReward(e.cid, amount, { win, nick: e.nick, kills: e.stats.kills | 0, finals: e.stats.finals | 0, beds: e.stats.beds | 0, deaths: e.stats.deaths | 0 }); } catch (err) {}
     try { if (r.kind === 'public') GMS.recordResult(e.cid, e.nick, r.game, win, e.stats); } catch (err) {}
+    try { globalThis.SH_BADGE && globalThis.SH_BADGE.game(e.cid, e.nick, { game: r.game, win, kind: r.kind, stats: e.stats, survived: !e.dead && !e.elim, mins: (Date.now() - (r.goAt || 0)) / 60000 }); } catch (err) {}
     try { if (globalThis.SH_BOSS_HIT) { const scale = r.kind === 'public' ? 1 : r.kind === 'private' ? .75 : .4, long = Date.now() - (r.goAt || 0) > 60000, base = win ? (r.game === 'bw' ? 40 : r.game === 'traitor' ? 32 : 24) : (long ? 3 : 0); if (base) globalThis.SH_BOSS_HIT(e.cid, e.nick, Math.max(1, Math.round(base * scale)), r.game === 'bw' ? 'bedwars' : r.game, win ? 'won' : 'played'); } } catch (err) {}
     if (e.conn) send(e.conn, { t: 'end', game: r.game, winner, win, you: e.id, team: e.team, stats, reward: rew, mins: Math.max(0, (Date.now() - r.goAt) / 60000), ...extra });
   }
@@ -1425,12 +1426,12 @@ function onMsg(c, m, now) {
   if (t === 'say') {   // typed chat: same filter as the casino. Everyone in the same place hears it.
     const rr = chatSay({ scope: 'games', place: c.room ? 'room:' + c.room.id : c.space ? 'hub' : 'solo', cid: c.cid, nick: c.nick, ip: c.ip, st: c.cst, staff: !!c.staff }, m.text, now);
     if (!rr.ok) { if (rr.err) send(c, { t: 'sayerr', msg: rr.err }); return; }
-    const r0 = c.room;
-    if (r0 && r0.state === 'play' && r0.game === 'traitor' && c.ent && c.ent.conn === c && MINI.trSay(r0, c.ent, rr.text, c.nick, rr.mid)) return;
-    if (r0 && r0.state === 'play') { const e0 = c.ent; if (e0 && e0.conn === c) r0.ev(['say', e0.id, rr.text, c.nick, rr.mid]); else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true, mid: rr.mid }); }
-    else if (r0 && r0.state === 'lobby') { for (const mb of r0.members) if (mb.conn) send(mb.conn, { t: 'say', nick: c.nick, text: rr.text, mid: rr.mid, self: mb.conn === c }); }
-    else if (c.space) c.space.events.push(['say', c.pid, rr.text, c.nick, rr.mid]);
-    else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true, mid: rr.mid });
+    const r0 = c.room, bdg = (globalThis.SH_BADGE && globalThis.SH_BADGE.featured(c.cid)) || '';
+    if (r0 && r0.state === 'play' && r0.game === 'traitor' && c.ent && c.ent.conn === c && MINI.trSay(r0, c.ent, rr.text, c.nick, rr.mid, bdg)) return;
+    if (r0 && r0.state === 'play') { const e0 = c.ent; if (e0 && e0.conn === c) r0.ev(['say', e0.id, rr.text, c.nick, rr.mid, bdg]); else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true, mid: rr.mid, b: bdg }); }
+    else if (r0 && r0.state === 'lobby') { for (const mb of r0.members) if (mb.conn) send(mb.conn, { t: 'say', nick: c.nick, text: rr.text, mid: rr.mid, self: mb.conn === c, b: bdg }); }
+    else if (c.space) c.space.events.push(['say', c.pid, rr.text, c.nick, rr.mid, bdg]);
+    else send(c, { t: 'say', nick: c.nick, text: rr.text, self: true, mid: rr.mid, b: bdg });
     return;
   }
   if (t === 'look') { c.look = worldLook(c.cid); if (c.space && !c.spectator) c.space.events.push(['pj', c.pid, c.nick, c.look, Math.round(c.sx), Math.round(c.sy), spaceTeam(c)]); send(c, { t: 'mylook', look: c.look }); return; }
@@ -1514,6 +1515,7 @@ function now0() { return Date.now(); }
 // Hub admin: live rooms (read-only snapshot + end). Server-side only; server.js checks the caller's role.
 export function bwAdminRooms() { return { rooms: [...rooms.values()].filter((r) => r.state !== 'dead').map(roomSummary), online: conns.size }; }
 // Staff "Watch live": every running match, for invisible spectating from the owner panel.
+export function bwNotify(cid, msg) { cid = String(cid || ''); let n = 0; for (const c of conns) if (String(c.cid) === cid) { send(c, msg); n++; } return n; }
 export function bwWatchList() {
   const now = Date.now();
   return [...rooms.values()].filter((r) => r.state === 'play' && r.ents).map((r) => { const ps = [...r.ents.values()]; return { id: r.id, game: r.game, mode: r.mode, kind: r.kind, elapsed: Math.max(0, Math.round((now - r.goAt) / 1000)), humans: ps.filter((e) => e.cid && !e.bot).map((e) => e.nick), bots: ps.filter((e) => e.bot).length, watchers: r.watchers ? r.watchers.size : 0 }; });

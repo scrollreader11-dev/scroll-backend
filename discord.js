@@ -638,7 +638,7 @@ export async function handleDiscord(url, req, res) {
     if (pingAll && !isOwnerAuth(me) && !cid.startsWith('dm:')) { const ix0 = dc.channelIndex[cid], g0 = ix0 && dc.guilds[ix0.guildId]; if (!(g0 && g0.id !== GLOBAL_ID && g0.ownerId === me.id)) return sendJson(res, 403, { error: 'no-all', message: 'Only owners and co-owners can use @all.' }); }
     const cc = cosFull(me.id);
     const msg = {
-      id: rid(14), uid: me.id, name: me.username, role: me.role || null, color: cc.color, title: cc.title, titleFx: cc.titleFx, avatarFx: cc.avatarFx, avatar: cc.avatar, content,
+      id: rid(14), uid: me.id, name: me.username, role: me.role || null, color: cc.color, title: cc.title, titleFx: cc.titleFx, avatarFx: cc.avatarFx, avatar: cc.avatar, content, badge: (globalThis.SH_BADGE && globalThis.SH_BADGE.featured(me.id)) || undefined,
       attachments: atts.slice(0, 4).map((a) => ({ url: clean(a.url, 300), name: clean(a.name, 80), type: clean(a.type, 20), w: +a.w || 0, h: +a.h || 0 }))
         .filter((a) => a.url.startsWith('/dcf/') || /^https?:\/\//.test(a.url)),
       ts: Date.now(), edited: false, all: pingAll && !cid.startsWith('dm:') ? true : undefined,

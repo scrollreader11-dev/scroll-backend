@@ -47,7 +47,7 @@
     if (m.t === 'pos') { w.me.x = m.x; w.me.y = m.y; w.me.route = null; return; }
     if (m.t === 'say') {
       var who = m.id === N.myId ? w.me : w.others[m.id]; if (who) { who.say = m.text; who.sayT = w.t + 5; }
-      if (U()) U().chat(m.id === N.myId ? (w.me.nick || 'You') : m.nick, m.text, m.id === N.myId ? '#9ee7ff' : '#ffffff', false, m.mid, m.id === N.myId);
+      if (U()) U().chat(m.id === N.myId ? (w.me.nick || 'You') : m.nick, m.text, m.id === N.myId ? '#9ee7ff' : '#ffffff', false, m.mid, m.id === N.myId, m.b);
       return;
     }
     if (m.t === 'sayerr') { if (U()) U().toast(m.msg); return; }

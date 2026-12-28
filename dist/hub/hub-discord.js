@@ -324,7 +324,7 @@
       if (cont) el = h('div', { class: 'dm-msg cont' + (m.all ? ' pingall' : '') }, [h('span', { class: 'mtime', text: timeStr(m.ts) }), h('div', { class: 'mb' }, [content, atts]), acts]);
       else {
         var nm = h('span', { class: 'mn', style: m.color ? 'color:' + m.color : '', text: m.name }); nm.addEventListener('click', function () { location.hash = '#/profile/' + encodeURIComponent(m.name); });
-        el = h('div', { class: 'dm-msg' + (m.all ? ' pingall' : '') }, [avatar(m, 40), h('div', { class: 'mb' }, [h('div', { class: 'mh' }, [nm, m.role ? h('span', { class: 'adm-badge ' + m.role, text: m.role === 'owner' ? 'Owner' : m.role === 'coowner' ? 'Co-owner' : 'Mod' }) : null, m.title ? h('span', { class: 'mtag', text: Hub.clean(m.title) }) : null, h('span', { class: 'mts', text: timeStr(m.ts) })]), content, atts]), acts]);
+        el = h('div', { class: 'dm-msg' + (m.all ? ' pingall' : '') }, [avatar(m, 40), h('div', { class: 'mb' }, [h('div', { class: 'mh' }, [m.badge && window.SHBadge ? SHBadge.chip(m.badge, 17) : null, nm, m.role ? h('span', { class: 'adm-badge ' + m.role, text: m.role === 'owner' ? 'Owner' : m.role === 'coowner' ? 'Co-owner' : 'Mod' }) : null, m.title ? h('span', { class: 'mtag', text: Hub.clean(m.title) }) : null, h('span', { class: 'mts', text: timeStr(m.ts) })]), content, atts]), acts]);
       }
       sc.appendChild(el); prev = m;
     });

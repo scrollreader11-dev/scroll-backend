@@ -40,11 +40,14 @@ export function weeklyTick(now) {
   const rec = { start: prev, end: cur, places: top.map((c, k) => ({ id: c.id, uid: c.uid, by: c.by, title: c.title, game: c.game, thumb: !!c.thumb, likes: c.likes ? c.likes.length : 0, views: c.views || 0, prize: PRIZES[k] })) };
   W.weeks.unshift(rec); W.weeks = W.weeks.slice(0, 26); W.last = cur; saveW();
   try { if (onWeekly && rec.places.length) onWeekly(rec); } catch (e) {}
+  try { if (rec.places[0] && globalThis.SH_BADGE) globalThis.SH_BADGE.clipWeek(rec.places[0].uid, rec.places[0].by); } catch (e) {}
   return rec;
 }
 // Play counting: one play per viewer per clip every 6 hours, so refreshing doesn't pump the count.
 const seen = new Map();
-function countView(c, key) { const k = c.id + '|' + key, now = Date.now(), t = seen.get(k); if (t && now - t < 6 * 3600000) return false; seen.set(k, now); if (seen.size > 50000) { for (const [kk, tt] of seen) if (now - tt > 6 * 3600000) seen.delete(kk); } c.views = (c.views || 0) + 1; save(); return true; }
+function countView(c, key) { const k = c.id + '|' + key, now = Date.now(), t = seen.get(k); if (t && now - t < 6 * 3600000) return false; seen.set(k, now); if (seen.size > 50000) { for (const [kk, tt] of seen) if (now - tt > 6 * 3600000) seen.delete(kk); } c.views = (c.views || 0) + 1; save(); badgeStats(c.uid); return true; }
+// Badges for clips: the player's most-played clip and their likes across every clip.
+function badgeStats(uid) { try { if (!globalThis.SH_BADGE) return; let mx = 0, lk = 0; for (const id in L) { const c = L[id]; if (c.uid !== uid) continue; mx = Math.max(mx, c.views || 0); lk += c.likes ? c.likes.length : 0; } globalThis.SH_BADGE.clipStats(uid, mx, lk); } catch (e) {} }
 const likeRate = new Map();
 try { if (fs.existsSync(FILE)) L = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}; } catch (e) {}
 let saveT = null;
@@ -81,7 +84,8 @@ export async function handleClips(url, req, res, user, isStaff, origin) {
     fs.mkdirSync(CD, { recursive: true }); fs.writeFileSync(path.join(CD, id + '.mp4'), buf);
     const game = String(qs.get('game') || '').replace(/[^a-z0-9]/g, '').slice(0, 16);
     L[id] = { id, uid: user.id, by: user.username, game, title: (function (t) { return t && !badText(t) ? t : (GAMES[game] || 'ScrollHub') + ' clip'; })(String(qs.get('title') || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60)), secs: Math.max(1, Math.min(60, Number(qs.get('secs')) || 15)), w: Number(qs.get('w')) || 0, h: Number(qs.get('h')) || 0, bytes: buf.length, created: Date.now(), views: 0, thumb: false };
-    save(); return json(res, 200, { ok: true, id, clip: pub(L[id]) }), true;
+    save(); try { globalThis.SH_BADGE && globalThis.SH_BADGE.clipShared(user.id, user.username); } catch (e) {}
+    return json(res, 200, { ok: true, id, clip: pub(L[id]) }), true;
   }
   if (p === '/api/clips/top' && req.method === 'GET') {
     const now = Date.now(), ws = weekStart(now), uid = user ? user.id : '';
@@ -98,7 +102,7 @@ export async function handleClips(url, req, res, user, isStaff, origin) {
     if (!user) return json(res, 401, { error: 'login', message: 'Sign in to like clips.' }), true;
     if (c.uid === user.id) return json(res, 400, { error: 'own', message: 'You can’t like your own clip.' }), true;
     const now = Date.now(), r = (likeRate.get(user.id) || []).filter((t) => now - t < 60000); if (r.length >= 30) return json(res, 429, { error: 'slow', message: 'Slow down a little.' }), true; r.push(now); likeRate.set(user.id, r);
-    c.likes = c.likes || []; const i = c.likes.indexOf(user.id); if (i >= 0) c.likes.splice(i, 1); else c.likes.push(user.id); save();
+    c.likes = c.likes || []; const i = c.likes.indexOf(user.id); if (i >= 0) c.likes.splice(i, 1); else c.likes.push(user.id); save(); badgeStats(c.uid);
     return json(res, 200, { ok: true, liked: i < 0, likes: c.likes.length }), true;
   }
   let m = p.match(/^\/api\/clips\/([A-Za-z0-9]{6,12})\/(thumb|delete)$/);

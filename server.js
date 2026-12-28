@@ -28,7 +28,20 @@ const worldKick = (cid, ms) => { worldKick1(cid, ms); world2Kick(cid, ms); };
 import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
-import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom, bwWatchList } from './bedwars.js';
+import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom, bwWatchList, bwNotify } from './bedwars.js';
+import * as BADGE from './badges.js';
+// Badges: other modules report progress through globalThis.SH_BADGE; new badges are announced in Games and to phones.
+globalThis.SH_BADGE = {
+  game: (cid, nick, o) => BADGE.recordGame(cid, nick, o), bossHit: (cid, nick) => BADGE.recordBossHit(cid, nick), bossTop3: (cid, nick) => BADGE.recordBossTop3(cid, nick),
+  clipShared: (cid, nick) => BADGE.recordClipShared(cid, nick), clipStats: (cid, mx, lk) => BADGE.recordClipStats(cid, mx, lk), clipWeek: (cid, nick) => BADGE.recordClipWeek(cid, nick),
+  featured: (cid) => BADGE.featuredOf(cid)
+};
+BADGE.setUnlockHook((cid, list) => {
+  for (const d of list) {
+    try { bwNotify(cid, { t: 'badge', id: d.id }); } catch (e) {}
+    try { push.send(cid, 'badges', { title: 'New badge: ' + d.name, body: d.desc + '. Show it next to your name from your profile.', url: '/hub/#/profile', tag: 'badge-' + d.id }); } catch (e) {}
+  }
+});
 import { gcInit, gcGet, gcPut, runDoctor, isBroken, healthReport, healthTrusted } from './gamecache.js';
 import { initScrapfall, handleScrapfallUpgrade, scrapfallOnline, scrapfallBoard } from './scrapfall.js';
 import { worldIdentity, bwStats, hasProfile, grantPyramid, grantBoss, bossQuests } from './casino.js';
@@ -3236,6 +3249,17 @@ const httpServer = createServer(async (req, res) => {
     sprites.forEach((x) => add(x.by, x.likes)); maps.forEach((x) => add(x.by, x.likes));
     const makers = Object.values(mk).sort((a, b) => b.items - a.items || b.likes - a.likes).slice(0, 25);
     return sendJson(res, 200, { ok: true, sprites: sprites.slice(0, 200), maps: maps.slice(0, 100), makers, me: !!who });
+  }
+  // ---- badges ----
+  if (url.split('?')[0] === '/api/badges' && req.method === 'GET') {
+    const a = await resolveSession(req).catch(() => null), u = new URLSearchParams((parsed && parsed.search) || (url.split('?')[1] ? '?' + url.split('?')[1] : '')).get('u');
+    if (u && (!a || u.toLowerCase() !== String(a.username).toLowerCase())) { const acct = await accountByName(u).catch(() => null); if (!acct) return sendJson(res, 404, { error: 'missing', message: 'No player by that name.' }); return sendJson(res, 200, BADGE.badgesView(acct.id, false)); }
+    if (!a) return sendJson(res, 200, { ok: true, badges: [], featured: '', earned: 0, total: (globalThis.SH_BADGE_DEFS || []).length, guest: true });
+    return sendJson(res, 200, BADGE.badgesView(a.id, true));
+  }
+  if (url === '/api/badges/feature' && req.method === 'POST') {
+    const a = await resolveSession(req).catch(() => null); if (!a) return sendJson(res, 401, { error: 'login', message: 'Sign in first.' });
+    const body = await readBody(req); return sendJson(res, 200, BADGE.setFeatured(a.id, String(body.id || '')));
   }
   // ---- chat reports: a player reports one chat message ----
   if (url === '/api/chat/report' && req.method === 'POST') {

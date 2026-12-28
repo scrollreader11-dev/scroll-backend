@@ -994,4 +994,4 @@ function lateJoin(r, e) {
   r.teamsDirty = true; return true;
 }
 
-export const MINI = { trCfg: (m, old) => TRG.cleanCfg(m, old), trSay: (r, e, text, nick, mid) => r.game === 'traitor' && TRG.say(r, e, text, nick, mid), rgQuiz: (r, e, out) => RGS.quizReward(r, e, out), lateJoin, start, tick, die, respawn, checkEnd, isWinner, reward, endInfo, state, extra, snapExtra, swingBlocked, missProp, onMsg, snowHit, snowLand, adminInfo, kit, skip };
+export const MINI = { trCfg: (m, old) => TRG.cleanCfg(m, old), trSay: (r, e, text, nick, mid, b) => r.game === 'traitor' && TRG.say(r, e, text, nick, mid, b), rgQuiz: (r, e, out) => RGS.quizReward(r, e, out), lateJoin, start, tick, die, respawn, checkEnd, isWinner, reward, endInfo, state, extra, snapExtra, swingBlocked, missProp, onMsg, snowHit, snowLand, adminInfo, kit, skip };

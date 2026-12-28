@@ -123,7 +123,7 @@ export function handleWorld2Upgrade(req, socket, head) {
       if (m.t === 'say') {
         const r = chatSay({ scope: 'casino', place: 'casino2', cid, nick: me.nick, ip: me.ip, st: me.cst, staff: !!me.role }, m.text, now);
         if (r.err !== undefined && !r.ok) { if (r.err) send(ws, { t: 'sayerr', msg: r.err }); return; }
-        broadcast({ t: 'say', id: me.id, nick: me.nick, text: r.text, mid: r.mid });
+        broadcast({ t: 'say', id: me.id, nick: me.nick, text: r.text, mid: r.mid, b: (globalThis.SH_BADGE && globalThis.SH_BADGE.featured(cid)) || '' });
         return;
       }
       if (m.t === 'emote') {

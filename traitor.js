@@ -302,11 +302,11 @@ export function onMsg(r, e, m, now) {
   return false;
 }
 // Chat: only in meetings for the living. The dead talk among themselves at any time.
-export function say(r, e, text, nick, mid) {
+export function say(r, e, text, nick, mid, b) {
   const tr = r.tr; if (!tr || !e) return false;
-  if (e.dead || e.elim) { for (const o of r.ents.values()) if ((o.dead || o.elim) && o.conn) A.send(o.conn, { t: 'trsay', id: e.id, nick, text, ghost: 1, mid }); return true; }
+  if (e.dead || e.elim) { for (const o of r.ents.values()) if ((o.dead || o.elim) && o.conn) A.send(o.conn, { t: 'trsay', id: e.id, nick, text, ghost: 1, mid, b }); return true; }
   if (tr.phase === 'play') { if (e.conn) A.send(e.conn, { t: 'sayerr', msg: 'Shh. You can only talk in a meeting. Find a body or press the button.' }); return true; }
-  for (const o of r.ents.values()) if (o.conn) A.send(o.conn, { t: 'trsay', id: e.id, nick, text, mid });
+  for (const o of r.ents.values()) if (o.conn) A.send(o.conn, { t: 'trsay', id: e.id, nick, text, mid, b });
   return true;
 }
 

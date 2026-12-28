@@ -90,7 +90,7 @@
       if (m.shot === 1 && m.v === S.myId) { SFX.kill(); flash(); X.shake(10); showSplash('SHOT BY THE SHERIFF', 'You were caught. Haunt the ship as a ghost.', '#ffd166', 3600); return true; }
       if (m.v === S.myId) killScene(m.k, m.v); else if (m.k === S.myId) { SFX.kill(); flash(); X.shake(8); } return true;
     }
-    if (m.t === 'trsay') { st.say.push({ id: m.id, nick: m.nick, text: m.text, ghost: !!m.ghost, mid: m.mid }); if (st.say.length > 80) st.say.shift(); renderChat(); if (!m.ghost && phase() === 'play' && amDead()) X.toast(m.nick + ': ' + m.text, 2500); if (m.ghost && !st.meetOpen) X.toast('👻 ' + m.nick + ': ' + m.text, 3000); return true; }
+    if (m.t === 'trsay') { st.say.push({ id: m.id, nick: m.nick, text: m.text, ghost: !!m.ghost, mid: m.mid, b: m.b }); if (st.say.length > 80) st.say.shift(); renderChat(); if (!m.ghost && phase() === 'play' && amDead()) X.toast(m.nick + ': ' + m.text, 2500); if (m.ghost && !st.meetOpen) X.toast('👻 ' + m.nick + ': ' + m.text, 3000); return true; }
     return false;
   };
   TR.event = function (ev) {
@@ -1116,7 +1116,7 @@
     lg.innerHTML = (st.say.length ? '' : '<div class="sys">Discuss. Typing is how you talk in meetings.</div>') + st.say.map(function (s) {
       if (s.sys) return '<div class="sys">' + esc(s.text) + '</div>';
       var e = ent(s.id);
-      return '<div class="msg' + (s.id === S.myId ? ' me' : '') + (s.ghost ? ' g' : '') + '"' + (s.mid && s.id !== S.myId ? ' data-mid="' + esc(s.mid) + '" data-nick="' + esc(s.nick) + '"' : '') + '>' + (e ? face(e, 30) : '') + '<div class="bb"><b style="color:' + (e ? col(e.team) : '#fff') + '">' + esc(s.nick) + (s.ghost ? ' · ghost' : '') + '</b>' + esc(s.text) + '</div></div>';
+      return '<div class="msg' + (s.id === S.myId ? ' me' : '') + (s.ghost ? ' g' : '') + '"' + (s.mid && s.id !== S.myId ? ' data-mid="' + esc(s.mid) + '" data-nick="' + esc(s.nick) + '"' : '') + '>' + (e ? face(e, 30) : '') + '<div class="bb"><b style="color:' + (e ? col(e.team) : '#fff') + '">' + (s.b && window.SHBadge && SHBadge.chip(s.b, 15) ? SHBadge.chip(s.b, 15).outerHTML : '') + esc(s.nick) + (s.ghost ? ' · ghost' : '') + '</b>' + esc(s.text) + '</div></div>';
     }).join('');
     if (window.SHReport) lg.querySelectorAll('.msg[data-mid]').forEach(function (r) { var bb = r.querySelector('.bb'); SHReport.attach(bb || r, { scope: 'games', mid: r.getAttribute('data-mid'), nick: r.getAttribute('data-nick'), text: (bb && bb.lastChild ? bb.lastChild.textContent : '') }); });
     lg.scrollTop = lg.scrollHeight;

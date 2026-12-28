@@ -45,6 +45,7 @@ export function hitBoss(key, name, dmg, src, detail) {
   d = Math.min(d, CAP_HOUR - h.all); if (src === 'casino') d = Math.min(d, CASINO_CAP_HOUR - h.casino);
   if (d <= 0) return 0;
   h.all += d; if (src === 'casino') h.casino += d;
+  if (!B.dmg.has(key)) { try { globalThis.SH_BADGE && globalThis.SH_BADGE.bossHit(key, name); } catch (e) {} }
   const row = B.dmg.get(key) || { name: name || 'Player', dmg: 0, hits: 0 }; row.name = name || row.name; row.dmg += d; row.hits++; B.dmg.set(key, row);
   B.hp = Math.max(0, B.hp - d); B.hits++;
   B.recent.unshift({ name: row.name, dmg: d, src, detail: detail || '', ts: now }); if (B.recent.length > 20) B.recent.length = 20;
@@ -59,6 +60,7 @@ function finish(won) {
     const amt = won ? PAY_BASE + r.dmg * PAY_PER_DMG + (PAY_TOP[i] || 0) : PAY_ESCAPE;
     try { grantCoins(key, amt); } catch (e) {}
     r.paid = amt; paid.push({ key, name: r.name, dmg: r.dmg, amt, place: i + 1 });
+    if (won && i < 3) { try { globalThis.SH_BADGE && globalThis.SH_BADGE.bossTop3(key, r.name); } catch (e) {} }
   });
   B.result = { won, at: Date.now(), fighters: rows.length, top: paid.slice(0, 10).map(({ name, dmg, amt, place }) => ({ name, dmg, amt, place })) };
   save(); onChange && onChange(won ? 'down' : 'escaped', B);
