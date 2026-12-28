@@ -28,7 +28,7 @@ const worldKick = (cid, ms) => { worldKick1(cid, ms); world2Kick(cid, ms); };
 import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
-import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom } from './bedwars.js';
+import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom, bwWatchList } from './bedwars.js';
 import { gcInit, gcGet, gcPut, runDoctor, isBroken, healthReport, healthTrusted } from './gamecache.js';
 import { initScrapfall, handleScrapfallUpgrade, scrapfallOnline, scrapfallBoard } from './scrapfall.js';
 import { worldIdentity, bwStats, hasProfile, grantPyramid, grantBoss, bossQuests } from './casino.js';
@@ -1248,6 +1248,7 @@ async function handleStaff(req, res, inj) {
     const [j] = L.splice(i, 1); try { await saveState(); } catch (e) {} audit(who, 'sched.cancel', j.label, ''); return sendJson(res, 200, { ok: true, job: j });
   }
   if (action === 'clips.recent') return sendJson(res, 200, Object.assign({ ok: true, clips: recentClips(80) }, clipStats()));
+  if (action === 'rooms.watchlist') return sendJson(res, 200, { ok: true, rooms: bwWatchList() });
   if (action === 'chatrep.list') return sendJson(res, 200, reportList(owner));
   if (action === 'chatrep.act') { const r = reportAct(String(body.id || ''), String(body.act || ''), who.username, owner); if (r.ok) audit(who, 'chatrep.' + body.act, r.report.target.name, r.report.text.slice(0, 120)); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'clips.hide') { const r = setClipHidden(String(body.id || ''), !!body.hidden); if (r.ok) audit(who, body.hidden ? 'clip.hide' : 'clip.show', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }

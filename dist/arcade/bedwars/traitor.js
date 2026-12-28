@@ -21,7 +21,7 @@
   function nick(id) { var e = ent(id); return e ? e.nick : '?'; }
   function nameH(id) { var e = ent(id); return e ? '<b style="color:' + col(e.team) + '">' + esc(e.nick) + '</b>' : '?'; }
   function me() { return ent(S.myId); }
-  function amDead() { var p = P(); return !!(S.dead || S.elim || (p && p.dead)); }
+  function amDead() { if (st && st.watch) return true; var p = P(); return !!(S.dead || S.elim || (p && p.dead)); }   // watchers see everything, like ghosts
   function myPos() { var p = P(); return p ? { x: p.x, y: p.y } : { x: 0, y: 0 }; }
   function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
   function station(id) { return st && st.map.trSt[id]; }
@@ -60,7 +60,7 @@
   TR.attach = function (api) { X = api; c = api.ctx; S = api.S; wrapDraw(); buildUi(); };
   TR.reset = function () { st = null; var u = $('trUi'); if (u) u.classList.add('hidden'); closeTask(); hideMeeting(); };
   TR.init = function (m, map) {
-    st = { pets: {}, parts: [], lastPos: {}, map: map, me: (m.me || null), pub: m.tr || null, vis: null, visAt: 0, bodies: new Map(), ventOpen: {}, say: [], seenMeet: 0, eject: null, task: null, saboMenu: false, deadAt: 0, lastBodyNear: 0 };
+    st = { watch: !!m.watch, pets: {}, parts: [], lastPos: {}, map: map, me: (m.watch ? null : m.me || null), pub: m.tr || null, vis: null, visAt: 0, bodies: new Map(), ventOpen: {}, say: [], seenMeet: 0, eject: null, task: null, saboMenu: false, deadAt: 0, lastBodyNear: 0 };
     if (st.pub) setBodies(st.pub.bodies);
     chunkCache = {}; chunkOrder = [];
     $('trUi').classList.remove('hidden');
@@ -779,11 +779,12 @@
     var alv = 0, tot = 0; S.ents.forEach(function (e) { tot++; if (!e.dead && !e.elim) alv++; });
     var rkey = rk + alv + '/' + tot;
     if (role.dataset.k !== rkey && sbr) { role.dataset.k = rkey; role.innerHTML = '<span class="ic" style="background:' + sbr.bg.replace('.6)', '.25)') + ';color:' + sbr.c + '">' + ICON[sbr.ic] + '</span>' + sbr.n + '<small>' + alv + '/' + tot + ' aboard</small>'; role.style.color = sbr.c; }
-    if (role.dataset.k !== rkey) { role.dataset.k = rkey; role.innerHTML = '<span class="ic" style="background:' + (dead ? '#26324a' : trait ? 'rgba(255,64,87,.2);color:#ff8b98' : 'rgba(70,182,255,.2);color:#8fd2ff') + '">' + ICON[dead ? 'ghost' : trait ? 'kill' : 'shield'] + '</span>' + (dead ? 'GHOST' : trait ? 'TRAITOR' : 'CREW') + '<small>' + alv + '/' + tot + ' aboard</small>'; role.style.color = dead ? '#c8d2ea' : trait ? '#ff8b98' : '#8fd2ff'; }
+    if (role.dataset.k !== rkey) { role.dataset.k = rkey; role.innerHTML = '<span class="ic" style="background:' + (dead ? '#26324a' : trait ? 'rgba(255,64,87,.2);color:#ff8b98' : 'rgba(70,182,255,.2);color:#8fd2ff') + '">' + ICON[dead ? 'ghost' : trait ? 'kill' : 'shield'] + '</span>' + (st.watch ? 'WATCHING' : dead ? 'GHOST' : trait ? 'TRAITOR' : 'CREW') + '<small>' + alv + '/' + tot + ' aboard</small>'; role.style.color = dead ? '#c8d2ea' : trait ? '#ff8b98' : '#8fd2ff'; }
     var html = '';
-    if (mine) mine.tasks.forEach(function (id) { var q = station(id); if (!q) return; var d = mine.done.indexOf(id) >= 0, lk = !d && !taskOpen(id); html += '<div class="r' + (d ? ' d' : '') + (lk ? ' lk' : '') + '"><span class="ck"></span><span class="nt">' + esc(q.name) + (q.steps ? ' <em>' + q.step + '/' + q.steps + '</em>' : '') + '</span><span class="rm">' + esc(lk ? 'LOCKED' : roomName(q.room).toUpperCase()) + '</span></div>'; });
+    if (mine && mine.tasks) mine.tasks.forEach(function (id) { var q = station(id); if (!q) return; var d = mine.done.indexOf(id) >= 0, lk = !d && !taskOpen(id); html += '<div class="r' + (d ? ' d' : '') + (lk ? ' lk' : '') + '"><span class="ck"></span><span class="nt">' + esc(q.name) + (q.steps ? ' <em>' + q.step + '/' + q.steps + '</em>' : '') + '</span><span class="rm">' + esc(lk ? 'LOCKED' : roomName(q.room).toUpperCase()) + '</span></div>'; });
     var note = '', bad = false;
-    if (trait && !dead) { note = (mine && mine.mates && mine.mates.length ? 'Your partner: ' + mine.mates.map(nameH).join(', ') + '. ' : '') + 'These tasks are fake: stand at them to blend in.'; bad = true; }
+    if (st.watch) note = 'You are watching invisibly. Players can’t see you, and your chat stays with you.';
+    else if (trait && !dead) { note = (mine && mine.mates && mine.mates.length ? 'Your partner: ' + mine.mates.map(nameH).join(', ') + '. ' : '') + 'These tasks are fake: stand at them to blend in.'; bad = true; }
     else if (dead) note = 'You are a ghost. Your chat only reaches other ghosts.';
     else if (SUBS[sub()]) note = SUBS[sub()].tip;
     else note = 'Finish all tasks, or vote out every traitor.';

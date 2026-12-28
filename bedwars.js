@@ -1373,6 +1373,12 @@ function onMsg(c, m, now) {
   if (LOCKED && !c.owner && (t === 'quick' || t === 'practice' || t === 'create' || t === 'join')) return send(c, { t: 'err', msg: 'New Bedwars matches are paused by the owners. Try again soon!' });
   if (t === 'cqa') { classAnswer(c, m); return; }
   if (t === 'vote') { if (CLASS.vote && Date.now() < CLASS.vote.endAt && c.cid && CLASS.vote.games.includes(String(m.g))) { CLASS.vote.votes.set(c.cid, String(m.g)); voteBroadcast(); } return; }
+  if (t === 'staffwatch') {   // staff spectate any running match without being seen (opened from the owner panel)
+    if (!c.staff) return send(c, { t: 'err', msg: 'Only staff can do that.' });
+    const r0 = rooms.get(Number(m.room)); if (!r0 || r0.state !== 'play') return send(c, { t: 'err', msg: 'That match isn’t running any more.' });
+    console.log('[staff] ' + c.nick + ' is watching match #' + r0.id + ' (' + r0.game + ')');
+    startWatch(c, r0); send(c, { t: 'toast', msg: 'Watching match #' + r0.id + ' invisibly. Players can’t see you.' }); return;
+  }
   if (t === 'soc' || t === 'pinv' || t === 'pacc' || t === 'pdec' || t === 'pleave' || t === 'pkick' || t === 'plead' || t === 'fjoin' || t === 'fwatch') { socialMsg(c, m, now); return; }
   if (c.watch && (t === 'leave' || t === 'hub' || t === 'quick' || t === 'practice' || t === 'create' || t === 'join')) stopWatch(c, t !== 'leave' && t !== 'hub');
   if (c.watch) return;
@@ -1507,6 +1513,11 @@ function roomSummary(r) {
 function now0() { return Date.now(); }
 // Hub admin: live rooms (read-only snapshot + end). Server-side only; server.js checks the caller's role.
 export function bwAdminRooms() { return { rooms: [...rooms.values()].filter((r) => r.state !== 'dead').map(roomSummary), online: conns.size }; }
+// Staff "Watch live": every running match, for invisible spectating from the owner panel.
+export function bwWatchList() {
+  const now = Date.now();
+  return [...rooms.values()].filter((r) => r.state === 'play' && r.ents).map((r) => { const ps = [...r.ents.values()]; return { id: r.id, game: r.game, mode: r.mode, kind: r.kind, elapsed: Math.max(0, Math.round((now - r.goAt) / 1000)), humans: ps.filter((e) => e.cid && !e.bot).map((e) => e.nick), bots: ps.filter((e) => e.bot).length, watchers: r.watchers ? r.watchers.size : 0 }; });
+}
 export function bwEndRoom(id) { const r = rooms.get(Number(id)); if (!r || r.state === 'dead') return false; if (r.state === 'play') endMatch(r, -1); else return false; return true; }
 
 function adminInfo(c) {

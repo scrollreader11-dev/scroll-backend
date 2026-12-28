@@ -6,6 +6,7 @@
   var Hub = window.Hub; if (!Hub || !Hub.adminKit) return;
   var K = Hub.adminKit, P = K.PANES, h = Hub.h, card = K.card, btn = K.btn, post = K.post, empty = K.empty, loading = K.loading;
   function addTab(t, after) { if (K.TABS.some(function (x) { return x[0] === t[0]; })) return; var i = K.TABS.findIndex(function (x) { return x[0] === after; }); if (i < 0) K.TABS.push(t); else K.TABS.splice(i + 1, 0, t); }
+  addTab(['spectate', 'Watch live', 'eye', 0, 'Monitor', 'spectate watch live matches invisible games traitor bedwars check reports'], 'overview');
   addTab(['chatreports', 'Chat reports', 'flag', 0, 'Review', 'reports chat messages flagged bullying mean spam mute report queue'], 'subs');
   function css() {
     if (document.getElementById('crCss')) return;
@@ -76,5 +77,32 @@
       return el;
     }
     load();
+  };
+
+  // ---------- Watch live: spectate any running match without being seen ----------
+  var GN = { bw: 'Bedwars', traitor: 'Starship Traitor', royale: 'Royale', race: 'Racing', spleef: 'Spleef', hide: 'Hide and Seek', duel: 'Duels', murder: 'Murder Mystery', build: 'Build Battle', tag: 'Tag', ctf: 'Capture the Flag' };
+  function mmss(s) { return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  P.spectate = function (host) {
+    css();
+    var box = h('div'), q = h('input', { class: 'input', type: 'search', placeholder: 'Find a player in a match', 'aria-label': 'Find a player in a match' }), last = [];
+    host.appendChild(card('Watch live', 'Every match that is running now. Watch opens the match in a new tab. You are invisible: you aren’t in the player list, you can’t be hit, and nobody is told you’re there. Updates every few seconds.', [h('div', { style: 'max-width:320px;margin-bottom:12px' }, q), box]));
+    function paint() {
+      Hub.clear(box); var f = q.value.trim().toLowerCase();
+      var list = last.filter(function (r) { return !f || r.humans.some(function (n) { return n.toLowerCase().indexOf(f) >= 0; }); });
+      if (!list.length) { box.appendChild(empty(f ? 'No running match has a player called that.' : 'No matches are running right now.')); return; }
+      list.sort(function (a, b) { return b.humans.length - a.humans.length; }).forEach(function (r) {
+        var who = r.humans.length ? r.humans.join(', ') : 'Only bots';
+        box.appendChild(h('div', { class: 'cr', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, [
+          h('div', { style: 'flex:1;min-width:220px' }, [
+            h('div', { class: 'cr-h', style: 'margin-bottom:4px' }, [h('b', { text: (GN[r.game] || r.game) + ' · match #' + r.id }), h('span', { class: 'cr-pill', text: mmss(r.elapsed) + ' in' }), r.kind === 'private' ? h('span', { class: 'cr-pill warn', text: 'Private room' }) : null, r.watchers ? h('span', { class: 'cr-pill', text: r.watchers + ' watching' }) : null]),
+            h('div', { class: 'hint', text: who + (r.bots ? ' · ' + r.bots + ' bot' + (r.bots === 1 ? '' : 's') : '') })
+          ]),
+          h('a', { class: 'btn sm primary', href: '/arcade/bedwars/index.html#watch=' + r.id, target: '_blank', rel: 'noopener' }, [Hub.icon('eye'), 'Watch'])
+        ]));
+      });
+    }
+    q.addEventListener('input', paint);
+    function load() { post({ action: 'rooms.watchlist' }).then(function (r) { if (!host.isConnected) return; if (r && r.ok) { last = r.rooms; paint(); } }); }
+    load(); var t = setInterval(function () { if (!host.isConnected) { clearInterval(t); return; } if (!document.hidden) load(); }, 4000);
   };
 })();

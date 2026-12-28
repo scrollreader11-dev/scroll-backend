@@ -27,6 +27,7 @@
         var meta = (NAMES[x.game] || x.game) + (x.mode && x.mode !== x.game ? ' · ' + x.mode : '') + ' · ' + x.kind + (x.code ? ' · code ' + x.code : '');
         box.appendChild(h('div', { class: 'adm-row wrap rm' }, [
           h('div', { style: 'flex:1;min-width:200px' }, [h('b', { text: '#' + x.id + ' ' + (x.state === 'play' ? 'Playing' : x.state === 'lobby' ? 'Waiting' : 'Results') }), h('div', { class: 'hint', text: meta }), h('div', { class: 'hint', text: (names.length ? names.slice(0, 8).join(', ') + (names.length > 8 ? ' and ' + (names.length - 8) + ' more' : '') : 'No human players') + (x.elapsed ? ' · ' + Math.round(x.elapsed / 60 * 10) / 10 + ' min in' : '') })]),
+          x.state === 'play' ? h('a', { class: 'btn sm', href: '/arcade/bedwars/index.html#watch=' + x.id, target: '_blank', rel: 'noopener', text: 'Watch' }) : null,
           x.state === 'play' ? btn('End match', function (b) { confirmBox('End match #' + x.id + '?', 'Everyone in it goes back to the lobby. This cannot be undone.', 'End match').then(function (ok) { if (ok) K.busy(b, post({ action: 'rooms.end', id: x.id })).then(function (r2) { r2 && r2.ok ? Hub.toast('Match ended') : toastErr(r2); load(); }); }); }, { danger: true }) : null,
         ]));
       });
