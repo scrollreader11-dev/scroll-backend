@@ -116,6 +116,7 @@
     if (t === 'school') { var gWas = S.gamble; S.gamble = !!m.gamble; var qWas = S.squiz; S.squiz = m.quiz !== false; if (S.school === !!m.on && gWas === S.gamble && qWas !== S.squiz) { if (S.screen === 'game' && !S.squiz) closeQuiz(true); quizHud(); if (S.owner) { try { renderAdmin(); } catch (e2) {} } return; } if (S.school === !!m.on && gWas !== S.gamble) { if (S.screen === 'hub' && S.school) toast(S.gamble ? 'The casino is OPEN! Walk through the casino portal to gamble & play.' : 'The casino is closed again.', 3200); return; } S.school = !!m.on; document.body.classList.toggle('school', S.school); quizHud(); if (S.screen === 'hub') toast(S.school ? 'School Mode is ON — portals are locked, your teacher picks the games!' : 'School Mode is off — portals are open!', 3000); return; }
     if (t === 'say') { chatAdd(m.nick, m.text, '', m.mid, m.self, m.b); return; }
     if (t === 'badge') { badgeCard(m.id); return; }
+    if (t === 'tourney') { tourneyCard(m.code, m.msg); return; }
     if (t === 'emo1') { onEvent(['emo', m.id, m.r]); return; }
     if (t === 'lobbyemo') { chatAdd(m.nick, String(m.r || '').slice(0, 2) === 'u:' ? String(m.r).slice(2) : '(emote)'); return; }
     if (t === 'sayerr') { chatAdd('', m.msg, 'err'); toast(m.msg, 2200); return; }
@@ -139,7 +140,7 @@
     if (t === 'slow') { S.slowUntil = now() + m.ms; toast('You triggered a trap!', 2200); return; }
     if (t === 'fix') { setTileLocal(m.i, m.f, m.fc, m.w, m.wc, true); return; }
     if (t === 'buy') return onBuy(m);
-    if (t === 'hello') { (function () { var w = /^#watch=(\d+)$/.exec(location.hash); if (w && !S.watchAsked) { S.watchAsked = true; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} var tries = 0, iv = setInterval(function () { if (++tries > 80) return clearInterval(iv); if (booted && S.screen === 'hub') { clearInterval(iv); setTimeout(function () { send({ t: 'staffwatch', room: +w[1] }); }, 400); } }, 250); } })();   // staff Watch live link: ask once the page has finished loading into the hub
+    if (t === 'hello') { (function () { var w = /^#(watch|twatch)=(\d+)$/.exec(location.hash); if (w && !S.watchAsked) { S.watchAsked = true; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} var tries = 0, iv = setInterval(function () { if (++tries > 80) return clearInterval(iv); if (booted && S.screen === 'hub') { clearInterval(iv); setTimeout(function () { send({ t: w[1] === 'twatch' ? 'twatch' : 'staffwatch', room: +w[2] }); }, 400); } }, 250); } })();   // staff Watch live link: ask once the page has finished loading into the hub
       S.hello = m; S.myCid = m.cid || ''; if (m.season !== undefined && (m.season || '') !== S.season) applySeason(m.season); S.school = !!m.school; S.gamble = !!m.gamble; S.squiz = m.squiz !== false; document.body.classList.toggle('school', S.school); $('schoolTag').classList.toggle('hidden', !S.school); S.qc = m.qc || []; if (m.elo != null) S.myElo = m.elo; if (m.stats) S.mystats = m.stats; S.owner = !!m.owner; S.teacher = !!m.teacher; if (S.teacher && !S.owner && /teacher=1/.test(location.search)) setTimeout(function () { toast('Welcome! Click Teacher (top right) to start votes, ask the class questions and see scores.', 6000); }, 1500); S.mapper = !!m.mapper; S.motd = m.motd || ''; S.x2 = !!m.x2; S.hubfx = m.hubfx !== false; hubFxSync(); ownerSync(); helloArrived(); testFromBuilder(); return; }
     if (t === 'adminfo') { S.adm = m; renderAdmin(); return; }
     if (t === 'admres') { toast((m.ok ? '' : '') + m.msg, 2200); SC.sfx(m.ok ? 'pop' : 'no'); if ($('mAdmin') && !$('mAdmin').classList.contains('hidden')) send({ t: 'adm', a: 'info' }); return; }
@@ -2080,6 +2081,18 @@
   // ------------------------------------------------------------------ typed chat (hub, room lobby and matches)
   var chatEl = $('bwchat'), chatLog = $('bwlog'), chatIn = $('bwin'), chatLines = [], chatHidden = false;
   try { chatHidden = localStorage.getItem('bw_chat_hidden') === '1'; } catch (e) {}
+  // A tournament match is ready: a card with a Join button that stays until you join or close it.
+  function tourneyCard(code, msg) {
+    var old = document.getElementById('bwTourney'); if (old) old.remove();
+    var el = document.createElement('div'); el.id = 'bwTourney'; el.setAttribute('role', 'alert');
+    el.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:121;display:flex;gap:12px;align-items:center;padding:12px 14px 12px 18px;border-radius:18px;background:rgba(14,12,36,.96);border:2px solid #ffd166;box-shadow:0 18px 40px rgba(0,0,0,.55);color:#fff;font:600 15px Fredoka,Inter,system-ui,sans-serif;max-width:calc(100vw - 24px)';
+    var tx = document.createElement('span'); tx.textContent = '🏆 ' + msg; tx.style.minWidth = '0';
+    var go = document.createElement('button'); go.type = 'button'; go.textContent = 'Join match'; go.style.cssText = 'border:0;border-radius:12px;padding:10px 16px;background:#ffd166;color:#1b1636;font:800 15px Fredoka,Inter,system-ui,sans-serif;cursor:pointer;flex:none';
+    var x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.textContent = '×'; x.style.cssText = 'border:0;background:none;color:#c9c3ef;font-size:22px;cursor:pointer;flex:none';
+    go.onclick = function () { if (S.screen === 'game' && !S.watching) { toast('Finish or leave this match first.', 2000); return; } send({ t: 'join', code: code }); el.remove(); };
+    x.onclick = function () { el.remove(); };
+    el.appendChild(tx); el.appendChild(go); el.appendChild(x); document.body.appendChild(el);
+  }
   // A new badge: a card slides in at the top for a few seconds.
   function badgeCard(id) {
     var d = window.SHBadge && SHBadge.get(id); if (!d) return;

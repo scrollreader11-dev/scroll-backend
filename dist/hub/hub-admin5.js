@@ -7,6 +7,7 @@
   var K = Hub.adminKit, P = K.PANES, h = Hub.h, card = K.card, btn = K.btn, post = K.post, empty = K.empty, loading = K.loading;
   function addTab(t, after) { if (K.TABS.some(function (x) { return x[0] === t[0]; })) return; var i = K.TABS.findIndex(function (x) { return x[0] === after; }); if (i < 0) K.TABS.push(t); else K.TABS.splice(i + 1, 0, t); }
   addTab(['spectate', 'Watch live', 'eye', 0, 'Monitor', 'spectate watch live matches invisible games traitor bedwars check reports'], 'overview');
+  addTab(['tourneys', 'Tournaments', 'trophy', 1, 'Fun and events', 'tournament bracket weekend competition sign up prizes bedwars traitor'], 'events');
   addTab(['chatreports', 'Chat reports', 'flag', 0, 'Review', 'reports chat messages flagged bullying mean spam mute report queue'], 'subs');
   function css() {
     if (document.getElementById('crCss')) return;
@@ -104,5 +105,38 @@
     q.addEventListener('input', paint);
     function load() { post({ action: 'rooms.watchlist' }).then(function (r) { if (!host.isConnected) return; if (r && r.ok) { last = r.rooms; paint(); } }); }
     load(); var t = setInterval(function () { if (!host.isConnected) { clearInterval(t); return; } if (!document.hidden) load(); }, 4000);
+  };
+
+  // ---------- Tournaments ----------
+  P.tourneys = function (host) {
+    css();
+    var field = K.field, inp = K.inp;
+    function sel(opts, val) { var x = h('select', { class: 'input' }); opts.forEach(function (o) { x.appendChild(h('option', { value: o[0], text: o[1] })); }); x.value = String(val); return x; }
+    function localInput(ts) { var d = new Date(ts - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+    var name = inp('Weekend Bedwars Cup'), game = sel([['bw', 'Bedwars 1v1 (knockout bracket)'], ['traitor', 'Starship Traitor (3 rounds, points)']], 'bw'), size = sel([['4', '4 players'], ['8', '8 players'], ['16', '16 players'], ['32', '32 players']], '16');
+    var at = inp('', { type: 'datetime-local' }); at.value = localInput(Date.now() + 60 * 60000);
+    var p1 = inp('', { type: 'number', value: 250000 }), p2 = inp('', { type: 'number', value: 100000 }), p3 = inp('', { type: 'number', value: 50000 });
+    game.addEventListener('change', function () { if (game.value === 'traitor') { size.innerHTML = ''; [['4', '4 players'], ['6', '6 players'], ['8', '8 players']].forEach(function (o) { size.appendChild(h('option', { value: o[0], text: o[1] })); }); size.value = '8'; } else { size.innerHTML = ''; [['4', '4 players'], ['8', '8 players'], ['16', '16 players'], ['32', '32 players']].forEach(function (o) { size.appendChild(h('option', { value: o[0], text: o[1] })); }); size.value = '16'; } });
+    var list = h('div');
+    host.appendChild(card('Create a tournament', 'Players sign up on the Tournaments page (it also shows on Home). At the start time it runs by itself: matches open, missing players lose after 4 minutes, and prizes are paid at the end. To run one every weekend, use the Scheduler and pick “Tournament”.', [
+      h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:2;min-width:220px' }, field('Name', name)), h('div', { style: 'flex:2;min-width:220px' }, field('Game', game)), h('div', { style: 'flex:1;min-width:140px' }, field('Size', size)), h('div', { style: 'flex:1.4;min-width:200px' }, field('Starts', at))]),
+      h('div', { class: 'adm-row wrap' }, [h('div', { style: 'flex:1;min-width:140px' }, field('1st place prize', p1)), h('div', { style: 'flex:1;min-width:140px' }, field('2nd place prize', p2)), h('div', { style: 'flex:1;min-width:140px' }, field('3rd place prize', p3))]),
+      h('div', { class: 'adm-row' }, btn('Create tournament', function (b) { var ts = new Date(at.value).getTime(); K.busy(b, post({ action: 'tourney.create', name: name.value, game: game.value, size: +size.value, startAt: ts, prizes: [+p1.value, +p2.value, +p3.value] })).then(function (r) { if (r && r.ok) { Hub.toast('Tournament created. Sign-ups are open.'); load(); } else Hub.toast((r && r.message) || 'Could not create it.', { bad: true }); }); }, { primary: true }))
+    ]));
+    host.appendChild(card('Tournaments', '', list));
+    var ST = { signup: 'Sign-ups open', live: 'Live', done: 'Finished', cancelled: 'Cancelled' };
+    function load() {
+      post({ action: 'tourney.list' }).then(function (r) {
+        Hub.clear(list); if (!r || !r.ok) { list.appendChild(empty('Could not load tournaments.')); return; }
+        if (!r.tourneys.length) { list.appendChild(empty('No tournaments yet.')); return; }
+        r.tourneys.forEach(function (t) {
+          var acts = h('div', { class: 'cr-acts', style: 'margin-top:0' }, [h('a', { class: 'btn sm', href: '#/tournaments', text: 'Open page' })]);
+          if (t.status === 'signup') acts.appendChild(btn('Start now', function (b) { K.busy(b, post({ action: 'tourney.start', id: t.id })).then(load); }));
+          if (t.status === 'signup' || t.status === 'live') acts.appendChild(btn('Cancel', function (b) { K.confirmBox('Cancel ' + t.name + '?', 'Matches close and nobody is paid. Players are told.', 'Cancel tournament').then(function (ok) { if (ok) K.busy(b, post({ action: 'tourney.cancel', id: t.id })).then(load); }); }, { danger: true }));
+          list.appendChild(h('div', { class: 'cr', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, [h('div', { style: 'flex:1;min-width:220px' }, [h('div', { class: 'cr-h', style: 'margin-bottom:4px' }, [h('b', { text: t.name }), h('span', { class: 'cr-pill' + (t.status === 'live' ? ' bad' : t.status === 'signup' ? ' warn' : '') , text: ST[t.status] || t.status })]), h('div', { class: 'hint', text: (t.game === 'traitor' ? 'Starship Traitor' : 'Bedwars 1v1') + ' · ' + t.players + ' / ' + t.size + ' players · starts ' + new Date(t.startAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ' · prizes ' + t.prizes.join(' / ') })]), acts]));
+        });
+      });
+    }
+    load();
   };
 })();

@@ -28,7 +28,16 @@ const worldKick = (cid, ms) => { worldKick1(cid, ms); world2Kick(cid, ms); };
 import './dist/arcade/bedwars/shared.js';
 import './dist/arcade/bedwars/mg.js';
 import * as GMS from './gamemaps.js';
-import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom, bwWatchList, bwNotify } from './bedwars.js';
+import { handleBedwarsUpgrade, bwOnline, bwAdminRooms, bwEndRoom, bwWatchList, bwNotify, bwTourneyRoom, bwTourneyState, bwTourneyStart, bwTourneyKill, bwTourneyJoinMsg } from './bedwars.js';
+import * as TOUR from './tournaments.js';
+TOUR.setTourneyHooks({
+  createRoom: (o) => bwTourneyRoom(o), roomState: (id) => bwTourneyState(id), startRoom: (id) => bwTourneyStart(id), killRoom: (id) => bwTourneyKill(id),
+  pay: (cid, amt) => grantCoins(cid, amt),
+  notify: (cid, n) => { try { if (n.code) bwTourneyJoinMsg(cid, n.code, n.title + '. ' + n.body); else bwNotify(cid, { t: 'toast', msg: n.title + '. ' + n.body }); } catch (e) {} try { push.send(cid, 'tourney', { title: n.title, body: n.body, url: n.code ? '/arcade/bedwars/index.html?room=' + n.code : '/hub/#/tournaments', tag: 'tourney' }); } catch (e) {} },
+  alert: (text) => staffAlert({ channel: 'reports', text })
+});
+globalThis.SH_TOURNEY = { matchEnd: (info, res, w) => TOUR.matchEnd(info, res, w) };
+setInterval(() => { try { TOUR.tick(Date.now()); } catch (e) { console.error('tourney tick', e && e.message); } }, 5000).unref();
 import * as BADGE from './badges.js';
 // Badges: other modules report progress through globalThis.SH_BADGE; new badges are announced in Games and to phones.
 globalThis.SH_BADGE = {
@@ -1261,6 +1270,10 @@ async function handleStaff(req, res, inj) {
     const [j] = L.splice(i, 1); try { await saveState(); } catch (e) {} audit(who, 'sched.cancel', j.label, ''); return sendJson(res, 200, { ok: true, job: j });
   }
   if (action === 'clips.recent') return sendJson(res, 200, Object.assign({ ok: true, clips: recentClips(80) }, clipStats()));
+  if (action === 'tourney.list') return sendJson(res, 200, TOUR.adminList());
+  if (action === 'tourney.create') { if (!owner) return needOwner(); const startAt = body.startAt ? Number(body.startAt) : Date.now() + Math.max(1, Math.min(1440, Number(body.signupMins) || 60)) * 60000; const r = TOUR.createTourney({ ...body, startAt }, who.username); if (r.ok) { audit(who, 'tourney.create', r.tourney.name, new Date(startAt).toISOString()); staffAlert({ channel: 'reports', text: '🏆 New tournament: ' + r.tourney.name + ' starts ' + new Date(startAt).toLocaleString('en-US', { timeZone: 'America/Chicago' }) + ' (Chicago).' }); } return sendJson(res, r.ok ? 200 : 400, r); }
+  if (action === 'tourney.cancel') { if (!owner) return needOwner(); const r = TOUR.cancelTourney(String(body.id || '')); if (r.ok) audit(who, 'tourney.cancel', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }
+  if (action === 'tourney.start') { if (!owner) return needOwner(); const r = TOUR.startNow(String(body.id || '')); if (r.ok) audit(who, 'tourney.start', String(body.id), ''); return sendJson(res, r.ok ? 200 : 400, r); }
   if (action === 'rooms.watchlist') return sendJson(res, 200, { ok: true, rooms: bwWatchList() });
   if (action === 'chatrep.list') return sendJson(res, 200, reportList(owner));
   if (action === 'chatrep.act') { const r = reportAct(String(body.id || ''), String(body.act || ''), who.username, owner); if (r.ok) audit(who, 'chatrep.' + body.act, r.report.target.name, r.report.text.slice(0, 120)); return sendJson(res, r.ok ? 200 : 400, r); }
@@ -3134,6 +3147,7 @@ const SCHED_KINDS = {
   'fun.rain': { clean: (w) => ({ action: 'fun.rain', amount: Math.max(1, Math.min(10000000, Math.floor(Number(w.amount) || 0))) }), label: (w) => 'Scroll rain: ' + w.amount + ' each' },
   'boost.set': { clean: (w) => ({ action: 'boost.set', mult: [1.5, 2, 3, 5].includes(Number(w.mult)) ? Number(w.mult) : 2, mins: Math.max(5, Math.min(1440, Number(w.mins) || 60)), label: String(w.label || '').slice(0, 40) }), label: (w) => 'x' + w.mult + ' boost for ' + w.mins + ' min' },
   'live.countdown': { clean: (w) => ({ action: 'live.countdown', label: String(w.label || '').slice(0, 60), mins: Math.max(1, Math.min(1440, Number(w.mins) || 10)) }), label: (w) => 'Countdown: ' + w.label + ' (' + w.mins + ' min)' },
+  'tourney.create': { clean: (w) => ({ action: 'tourney.create', name: String(w.name || '').slice(0, 50), game: w.game === 'traitor' ? 'traitor' : 'bw', size: Math.max(2, Math.min(32, Number(w.size) || 16)), signupMins: Math.max(5, Math.min(1440, Number(w.signupMins) || 60)), prizes: (Array.isArray(w.prizes) ? w.prizes : [250000, 100000, 50000]).slice(0, 3).map((n) => Math.max(0, Math.min(5e7, Math.floor(Number(n) || 0)))) }), label: (w) => 'Tournament: ' + (w.name || (w.game === 'traitor' ? 'Starship Traitor' : 'Bedwars 1v1')) + ' (sign-ups open ' + w.signupMins + ' min)' },
   'maint.set': { clean: (w) => ({ action: 'maint.set', on: !!w.on, msg: String(w.msg || '').slice(0, 300), mins: Math.max(0, Math.min(1440, Number(w.mins) || 0)) }), label: (w) => w.on ? 'Maintenance on' + (w.mins ? ' for ' + w.mins + ' min' : '') : 'Maintenance off' }
 };
 function schedJobs() { return (admin.settings.sched || []).slice().sort((a, b) => a.at - b.at); }
@@ -3250,6 +3264,12 @@ const httpServer = createServer(async (req, res) => {
     const makers = Object.values(mk).sort((a, b) => b.items - a.items || b.likes - a.likes).slice(0, 25);
     return sendJson(res, 200, { ok: true, sprites: sprites.slice(0, 200), maps: maps.slice(0, 100), makers, me: !!who });
   }
+  // ---- tournaments ----
+  if (url.split('?')[0] === '/api/tourneys' && req.method === 'GET') { const a = await resolveSession(req).catch(() => null); return sendJson(res, 200, TOUR.tourneyList(a ? String(a.id) : '')); }
+  { const tm = /^\/api\/tourneys\/([a-z0-9]{4,20})\/(signup|leave)$/.exec(url); if (tm && req.method === 'POST') {
+    const a = await resolveSession(req).catch(() => null); if (!a) return sendJson(res, 401, { error: 'login', message: 'Sign in to enter tournaments.' });
+    const r = tm[2] === 'signup' ? TOUR.signUp(tm[1], String(a.id), a.username) : TOUR.leave(tm[1], String(a.id)); return sendJson(res, r.ok ? 200 : 400, r);
+  } }
   // ---- badges ----
   if (url.split('?')[0] === '/api/badges' && req.method === 'GET') {
     const a = await resolveSession(req).catch(() => null), u = new URLSearchParams((parsed && parsed.search) || (url.split('?')[1] ? '?' + url.split('?')[1] : '')).get('u');

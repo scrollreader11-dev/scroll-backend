@@ -219,6 +219,7 @@
     ['fun.rain', 'Scroll rain', [['amount', 'Scrolls each', 'number']]],
     ['fun.party', 'Party', []],
     ['boss.start', 'Release King Bust', [['hp', 'Health', 'number'], ['hours', 'Hours', 'number']]],
+    ['tourney.create', 'Tournament (opens sign-ups)', [['game', 'Game (bw = Bedwars 1v1, traitor = Starship Traitor)', 'select', ['bw', 'traitor']], ['name', 'Name', 'text'], ['size', 'Players', 'select', ['16', '8', '4', '32']], ['signupMins', 'Minutes of sign-ups before it starts', 'number']]],
     ['maint.set', 'Maintenance', [['on', 'Turn it', 'select', ['on', 'off']], ['msg', 'Message for players', 'text'], ['mins', 'Minutes (0 = until you turn it off)', 'number']]]
   ];
   function toLocalInput(t) { var d = new Date(t), p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }

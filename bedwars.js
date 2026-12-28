@@ -221,8 +221,8 @@ function leaveRoom(c, quiet) {
   c.room = null;
   if (r.state === 'lobby') {
     r.members = r.members.filter((m) => m.conn !== c && m.cid !== c.cid);
-    if (!r.members.length) return killRoom(r);
-    if (r.host === c.cid) r.host = r.members[0].cid;
+    if (!r.members.length) return r.tourney ? undefined : killRoom(r);
+    if (r.host === c.cid && !r.tourney) r.host = r.members[0].cid;
     pushRoom(r);
   } else if (r.state === 'play') {
     const e = c.ent; c.ent = null;
@@ -842,6 +842,7 @@ function endMatch(r, winner) {
     try { if (globalThis.SH_BOSS_HIT) { const scale = r.kind === 'public' ? 1 : r.kind === 'private' ? .75 : .4, long = Date.now() - (r.goAt || 0) > 60000, base = win ? (r.game === 'bw' ? 40 : r.game === 'traitor' ? 32 : 24) : (long ? 3 : 0); if (base) globalThis.SH_BOSS_HIT(e.cid, e.nick, Math.max(1, Math.round(base * scale)), r.game === 'bw' ? 'bedwars' : r.game, win ? 'won' : 'played'); } } catch (err) {}
     if (e.conn) send(e.conn, { t: 'end', game: r.game, winner, win, you: e.id, team: e.team, stats, reward: rew, mins: Math.max(0, (Date.now() - r.goAt) / 60000), ...extra });
   }
+  if (r.tourney) { try { const res = [...r.ents.values()].filter((e) => e.cid && !e.bot).map((e) => ({ cid: String(e.cid), win: winner >= 0 && (r.game !== 'bw' ? MINI.isWinner(r, e, winner) : e.team === winner), survived: !e.dead && !e.elim, tasks: (e.stats && e.stats.tasks) | 0, role: e.stats && e.stats.role, kills: (e.stats && e.stats.kills) | 0, beds: (e.stats && e.stats.beds) | 0 })); globalThis.SH_TOURNEY && globalThis.SH_TOURNEY.matchEnd(r.tourney, res, winner); } catch (err) { console.error('tourney end', err && err.message); } }
   if (r.watchers) for (const w of r.watchers) { send(w, { t: 'end', game: r.game, winner, win: false, watch: true, you: -1, team: -1, stats, reward: null, mins: Math.max(0, (Date.now() - r.goAt) / 60000), ...extra }); }
   setTimeout(() => { if (r.watchers) for (const w of [...r.watchers]) stopWatch(w); }, 9000);
   setTimeout(() => killRoom(r), 60000);
@@ -1136,6 +1137,7 @@ function physics(r, e, dt) {
 }
 function tickRoom(r, now) {
   if (r.state === 'lobby') {
+    if (r.tourney && !r.startAt && r.members.length && [...r.tourney.cids].every((cid) => r.members.some((mb) => String(mb.cid) === cid && mb.conn))) { r.startAt = now + 5000; pushRoom(r); }
     if (r.startAt && now >= r.startAt) startMatch(r);
     else if (r.kind === 'public' && now - (r.pushAt || 0) > 1000) { r.pushAt = now; pushRoom(r); }
     return;
@@ -1284,7 +1286,7 @@ let spaceTick = 0;
 // Drop dead sockets.
 setInterval(() => {
   for (const c of conns) { if (c.alive === false) { try { c.ws.terminate(); } catch (e) {} continue; } c.alive = false; try { c.ws.ping(); } catch (e) {} }
-  for (const r of rooms.values()) if (r.state === 'lobby' && !r.members.length) killRoom(r);
+  for (const r of rooms.values()) if (r.state === 'lobby' && !r.members.length && !r.tourney) killRoom(r);   // tournament rooms wait for their players; tournaments.js closes them
 }, 15000);
 
 // ============================================================ connections
@@ -1374,6 +1376,10 @@ function onMsg(c, m, now) {
   if (LOCKED && !c.owner && (t === 'quick' || t === 'practice' || t === 'create' || t === 'join')) return send(c, { t: 'err', msg: 'New Bedwars matches are paused by the owners. Try again soon!' });
   if (t === 'cqa') { classAnswer(c, m); return; }
   if (t === 'vote') { if (CLASS.vote && Date.now() < CLASS.vote.endAt && c.cid && CLASS.vote.games.includes(String(m.g))) { CLASS.vote.votes.set(c.cid, String(m.g)); voteBroadcast(); } return; }
+  if (t === 'twatch') {   // anyone can watch a live tournament match (from the bracket page)
+    const r0 = rooms.get(Number(m.room)); if (!r0 || !r0.tourney || r0.state !== 'play') return send(c, { t: 'err', msg: 'That match isn’t live right now.' });
+    startWatch(c, r0); send(c, { t: 'toast', msg: 'Watching a tournament match.' }); return;
+  }
   if (t === 'staffwatch') {   // staff spectate any running match without being seen (opened from the owner panel)
     if (!c.staff) return send(c, { t: 'err', msg: 'Only staff can do that.' });
     const r0 = rooms.get(Number(m.room)); if (!r0 || r0.state !== 'play') return send(c, { t: 'err', msg: 'That match isn’t running any more.' });
@@ -1407,6 +1413,7 @@ function onMsg(c, m, now) {
   if (t === 'join') {
     const room = codes.get(String(m.code || '').toUpperCase().trim());
     if (!room || room.state !== 'lobby') return send(c, { t: 'err', msg: 'No open room with that code.' });
+    if (room.tourney) { if (!room.tourney.cids.has(String(c.cid))) return send(c, { t: 'err', msg: 'That room is for a tournament match you aren’t in.' }); return joinLobby(c, room); }
     return joinWithParty(c, room);
   }
   if (t === 'leave' || t === 'hub') { if (c.room) leaveRoom(c); else goHub(c); return; }
@@ -1516,6 +1523,18 @@ function now0() { return Date.now(); }
 export function bwAdminRooms() { return { rooms: [...rooms.values()].filter((r) => r.state !== 'dead').map(roomSummary), online: conns.size }; }
 // Staff "Watch live": every running match, for invisible spectating from the owner panel.
 export function bwNotify(cid, msg) { cid = String(cid || ''); let n = 0; for (const c of conns) if (String(c.cid) === cid) { send(c, msg); n++; } return n; }
+// ---- Tournament matches (tournaments.js drives these): a private room only the listed players can join.
+// It starts by itself once everyone is in; the tournament can also start it with whoever came, or close it.
+export function bwTourneyRoom(o) {
+  const r = makeRoom('private', 'solo', 'normal', '', o.game);
+  r.noBots = !!o.noBots; r.host = '';
+  r.tourney = { tid: o.tid, key: o.key, cids: new Set(o.cids.map(String)), label: o.label || 'Tournament match' };
+  return { id: r.id, code: r.code };
+}
+export function bwTourneyState(id) { const r = rooms.get(Number(id)); if (!r) return null; return { state: r.state, present: r.state === 'lobby' ? r.members.filter((m) => m.conn).map((m) => String(m.cid)) : [...(r.ents ? r.ents.values() : [])].filter((e) => e.cid && !e.bot).map((e) => String(e.cid)) }; }
+export function bwTourneyStart(id) { const r = rooms.get(Number(id)); if (!r || r.state !== 'lobby' || !r.members.length) return false; if (!r.startAt) { r.startAt = Date.now() + 3000; pushRoom(r); } return true; }
+export function bwTourneyKill(id) { const r = rooms.get(Number(id)); if (!r) return; if (r.state === 'lobby') { for (const mb of r.members) if (mb.conn) { mb.conn.room = null; send(mb.conn, { t: 'toast', msg: 'The tournament match was closed.' }); goHub(mb.conn); } killRoom(r); } }
+export function bwTourneyJoinMsg(cid, code, text) { return bwNotify(cid, { t: 'tourney', code, msg: text }); }
 export function bwWatchList() {
   const now = Date.now();
   return [...rooms.values()].filter((r) => r.state === 'play' && r.ents).map((r) => { const ps = [...r.ents.values()]; return { id: r.id, game: r.game, mode: r.mode, kind: r.kind, elapsed: Math.max(0, Math.round((now - r.goAt) / 1000)), humans: ps.filter((e) => e.cid && !e.bot).map((e) => e.nick), bots: ps.filter((e) => e.bot).length, watchers: r.watchers ? r.watchers.size : 0 }; });
